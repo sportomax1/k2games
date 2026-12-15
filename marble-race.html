@@ -157,35 +157,43 @@ function camera(dt){
  else if(mode==="finish"){const a=tr.at(tr.finish-14),p=tr.point(tr.finish-13);look=add(p,V(0,4,0));pos=add(p,V((a.nx*28+a.tx*31)/zoom,24/zoom,(a.nz*28+a.tz*31)/zoom))}
  else{const s=target.s,a=tr.at(s),p=tr.point(s,target.l*.25,1),ahead=tr.point(s+(mode==="follow"?15:23),0,1);const dist=(mode==="follow"?35:57)/zoom,side=(mode==="follow"?13:35)/zoom,high=(mode==="follow"?23:42)/zoom;look=mix(p,ahead,.52);pos=add(p,V(-a.tx*dist+a.nx*side,high,-a.tz*dist+a.nz*side))}
  const smoothing=camMode!==mode||!camPos?1:1-Math.exp(-dt*5.5);camPos=camPos?mix(camPos,pos,smoothing):pos;camLook=camLook?mix(camLook,look,smoothing):look;camMode=mode;
- const forward=norm(sub(camLook,camPos)),right=norm(cross(forward,V(0,1,0))),up=cross(right,forward),focal=H*.94;
- return{project(p){const v=sub(p,camPos),depth=dot(v,forward);if(depth<1.5)return null;return{x:W/2+dot(v,right)*focal/depth,y:H*.51-dot(v,up)*focal/depth,d:depth,k:focal/depth}},depth(p){return dot(sub(p,camPos),forward)}};
+ const forward=norm(sub(camLook,camPos)),right=norm(cross(forward,V(0,1,0))),up=cross(right,forward),focal=H*.94,near=.8;
+ const depth=p=>dot(sub(p,camPos),forward);
+ function project(p){const v=sub(p,camPos),d=dot(v,forward);if(d<near-1e-6)return null;return{x:W/2+dot(v,right)*focal/d,y:H*.51-dot(v,up)*focal/d,d,k:focal/d}}
+ function clip(pts){const out=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],da=depth(a),db=depth(b),ia=da>=near,ib=db>=near;if(ia)out.push(a);if(ia!==ib)out.push(mix(a,b,(near-da)/(db-da)))}return out.length>=3?out.map(project).filter(Boolean):[]}
+ return{project,depth,clip,position:camPos,forward,right,up,focal,near};
 }
 let geometryTrack=null,geometry=[];
 function makeGeometry(tr){
  geometry=[];geometryTrack=tr;const w=tr.def.width/2,point=tr.point,def=tr.def;
  const face=(pts,color,edge=null)=>geometry.push({kind:"face",pts,color,edge});
- const strip=(s0,s1,l0,l1,h,color)=>face([point(s0,l0,h),point(s1,l0,h),point(s1,l1,h),point(s0,l1,h)],color);
- for(let s=0;s<tr.L;s+=5){
-  const e=Math.min(s+5,tr.L);strip(s,e,-w,w,0,Math.floor(s/5)%2?def.deck:shade(def.deck,-7));
+ const STEP=2;
+ const strip=(s0,s1,l0,l1,h,color)=>{s0=clamp(s0,0,tr.L);s1=clamp(s1,0,tr.L);for(let a=s0;a<s1-1e-6;){const b=Math.min(s1,(Math.floor(a/STEP+1e-7)+1)*STEP);face([point(a,l0,h),point(b,l0,h),point(b,l1,h),point(a,l1,h)],color);a=b}};
+ const column=(p,half)=>{const a=[V(p.x-half,0,p.z-half),V(p.x+half,0,p.z-half),V(p.x+half,0,p.z+half),V(p.x-half,0,p.z+half)],b=a.map(q=>V(q.x,p.y,q.z));for(let i=0;i<4;i++){const j=(i+1)%4;face([a[i],a[j],b[j],b[i]],i%2?"#53636a":"#44545a")}face(b,"#596870")};
+ for(let s=0;s<tr.L;s+=STEP){
+  const e=Math.min(s+STEP,tr.L);strip(s,e,-w,w,0,Math.floor(s/6)%2?def.deck:shade(def.deck,-7));
   for(const side of [-1,1]){const l=side*w;face([point(s,l,0),point(e,l,0),point(e,l,-2.0),point(s,l,-2.0)],shade(def.deck,-48));face([point(s,l,.05),point(e,l,.05),point(e,l,1.5),point(s,l,1.5)],shade(def.rail,-18));strip(s,e,l-.24,l+.24,1.5,def.rail)}
-  if(Math.floor(s/5)%3===0)strip(s,e,-.10,.10,.025,"#ffffff52");
-  if(Math.floor(s/5)%8===0&&s>2){const p=point(s,0),a=tr.at(s),base=V(p.x,0,p.z);for(const side of [-1,1]){const top=point(s,w*.65*side,-2);face([V(top.x-.7,0,top.z-.7),V(top.x+.7,0,top.z+.7),V(top.x+.7,top.y,top.z+.7),V(top.x-.7,top.y,top.z-.7)],"#44545a")}face([point(s,-w*.8,-2),point(s,w*.8,-2),point(s,w*.8,-3.4),point(s,-w*.8,-3.4)],"#46515a")}
+  if(s%14<6&&Math.abs(s-19)>4&&Math.abs(s-tr.finish)>4&&!tr.features.some(f=>Math.abs(s-f.s)<7))strip(s,e,-.10,.10,.10,shade(def.deck,35));
+  if(s%40===0&&s>2){for(const side of [-1,1])column(point(s,w*.65*side,-2),.75);face([point(s,-w*.8,-2),point(s,w*.8,-2),point(s,w*.8,-3.4),point(s,-w*.8,-3.4)],"#46515a")}
  }
- for(const s of [19,tr.finish])for(let i=0;i<2;i++)for(let j=0;j<12;j++){strip(s-1+i,s+i,-w+j*2*w/12,-w+(j+1)*2*w/12,.055,(i+j)%2?"#303942":"#f2eee1")}
- for(const f of tr.features){if(f.type==="boost"){const c=f.side*w*.36;strip(f.s-2,f.s+2,clamp(c-w*.60,-w,w),clamp(c+w*.60,-w,w),.065,"#527c68");for(let j=0;j<3;j++){const a=f.s-1.4+j*1.2;face([point(a,c-2,.09),point(a+.65,c,.09),point(a,c+2,.09),point(a+.3,c,.09)],"#e9e2b4")}}
- else if(f.type==="rough"){strip(f.s-5,f.s+5,-w,w,.06,"#987b58");for(let j=-4;j<=4;j+=2)strip(f.s+j,f.s+j+.24,-w,w,.07,"#c4ab86")}
- else{strip(f.s-.5,f.s+.5,-w,w,.06,f.type==="gate"?"#b99159":"#8894a1")}}
+ for(const s of [19,tr.finish])for(let i=0;i<2;i++)for(let j=0;j<12;j++){strip(s-1+i,s+i,-w+j*2*w/12,-w+(j+1)*2*w/12,.12,(i+j)%2?"#303942":"#f2eee1")}
+ const finish=tr.finish;
+ for(const side of [-1,1]){const l=side*(w+.45);face([point(finish,l-.35,0),point(finish,l+.35,0),point(finish,l+.35,7),point(finish,l-.35,7)],"#49545d");face([point(finish-.38,l,0),point(finish+.38,l,0),point(finish+.38,l,7),point(finish-.38,l,7)],"#66747d")}
+ for(let j=0;j<12;j++){const a=-w+j*2*w/12,b=-w+(j+1)*2*w/12;face([point(finish,a,5.8),point(finish,b,5.8),point(finish,b,7),point(finish,a,7)],j%2?"#35414a":"#e7e2d4")}
+ for(const f of tr.features){if(f.type==="boost"){const c=f.side*w*.36;strip(f.s-2,f.s+2,clamp(c-w*.60,-w,w),clamp(c+w*.60,-w,w),.13,"#527c68");for(let j=0;j<3;j++){const a=f.s-1.4+j*1.2;face([point(a,c-2,.20),point(a+.65,c,.20),point(a,c+2,.20),point(a+.3,c,.20)],"#e9e2b4")}}
+ else if(f.type==="rough"){strip(f.s-5,f.s+5,-w,w,.13,"#987b58");for(let j=-4;j<=4;j+=2)strip(f.s+j,f.s+j+.24,-w,w,.19,"#c4ab86")}
+ else{strip(f.s-.5,f.s+.5,-w,w,.13,f.type==="gate"?"#b99159":"#8894a1")}}
 }
 function shade(hex,d){const n=parseInt(hex.slice(1),16);return "#"+[n>>16,(n>>8)&255,n&255].map(v=>clamp(v+d,0,255).toString(16).padStart(2,"0")).join("")}
 function drawPoly(points,color,edge){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=color;ctx.fill();if(edge){ctx.strokeStyle=edge;ctx.stroke()}}
-function drawScene(dt){
+function drawCanvasScene(dt){
  if(geometryTrack!==race.tr)makeGeometry(race.tr);const tr=race.tr,C=camera(dt),items=[];
  const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,"#354b60");sky.addColorStop(.55,"#a1b1b7");sky.addColorStop(1,tr.def.ground);ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
  // Ground is a finite landscape, projected with the same camera as the course.
  const bounds=tr.bounds,loX=Math.floor((bounds.minX-150)/50)*50,hiX=bounds.maxX+150,loZ=Math.floor((bounds.minZ-150)/50)*50,hiZ=bounds.maxZ+150;
  for(let x=loX;x<hiX;x+=50)for(let z=loZ;z<hiZ;z+=50){const pts=[V(x,0,z),V(x+50,0,z),V(x+50,0,z+50),V(x,0,z+50)].map(C.project);if(pts.every(Boolean))items.push({kind:"ground",p:pts,color:(Math.round(x/50)+Math.round(z/50))%2?tr.def.ground:shade(tr.def.ground,-5),d:pts.reduce((s,p)=>s+p.d,0)/4})}
  items.sort((a,b)=>b.d-a.d);for(const a of items)drawPoly(a.p,a.color);items.length=0;
- const addFace=(pts,color,edge)=>{const p=pts.map(C.project);if(p.every(Boolean))items.push({kind:"face",p,color,edge,d:p.reduce((s,v)=>s+v.d,0)/p.length})};
+ const addFace=(pts,color,edge)=>{const p=C.clip(pts);if(p.length>=3)items.push({kind:"face",p,color,edge,d:p.reduce((s,v)=>s+v.d,0)/p.length})};
  const sphere=(world,r,color,m=null)=>{const p=C.project(world);if(p&&p.k*r>.15)items.push({kind:"sphere",p,r:r*p.k,color,m,d:p.d})};
  for(const g of geometry)addFace(g.pts,g.color,g.edge);
  for(const f of tr.features){const w=tr.def.width/2;
@@ -193,7 +201,7 @@ function drawScene(dt){
   if(f.type==="gate"){const g=gateOffset(f,race.time,tr.def.width),a=g-w*.38,b=g+w*.38,s=f.s;const l0=clamp(a,-w,w),l1=clamp(b,-w,w);addFace([tr.point(s,l0,.2),tr.point(s,l1,.2),tr.point(s,l1,2.3),tr.point(s,l0,2.3)],"#a36a49");addFace([tr.point(s-.35,l0,2.3),tr.point(s+.35,l0,2.3),tr.point(s+.35,l1,2.3),tr.point(s-.35,l1,2.3)],"#f1c985")}
  }
  if(race.state==="ready"||race.state==="countdown"){const w=tr.def.width/2;addFace([tr.point(20,-w,0),tr.point(20,w,0),tr.point(20,w,2.5),tr.point(20,-w,2.5)],"#b7654d")}
- for(const m of race.marbles){const s=m.finish!==null?tr.finish+3+(m.place||race.marbles.filter(x=>x.finish!==null&&x.finish<m.finish).length+1)%3*2:m.s;const l=m.finish!==null?((m.id%8)-3.5)*(tr.def.width-3)/8:m.l;const center=tr.point(s,l,m.r+.12);const sh=C.project(tr.point(s,l,.07));if(sh)items.push({kind:"shadow",p:sh,r:sh.k*m.r,d:sh.d+.12});sphere(center,m.r,m.color,m)}
+ for(const m of race.marbles){const {s,l}=marbleWorld(tr,m);const center=tr.point(s,l,m.r+.12);const sh=C.project(tr.point(s,l,.07));if(sh)items.push({kind:"shadow",p:sh,r:sh.k*m.r,d:sh.d+.12});sphere(center,m.r,m.color,m)}
  items.sort((a,b)=>b.d-a.d);
  for(const a of items){
   if(a.kind==="face"){drawPoly(a.p,a.color,a.edge);continue}
@@ -206,6 +214,110 @@ function drawScene(dt){
  // Finish marker in world space, not attached to the viewport.
  const end=C.project(tr.point(tr.finish,0,6));if(end&&end.x>20&&end.x<W-20&&end.y>20&&end.y<H-20){ctx.font="800 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#18212ad9";ctx.fillRect(end.x-26,end.y-9,52,15);ctx.fillStyle="#fff";ctx.fillText("FINISH",end.x,end.y+2)}
 }
+
+/* DEPTH_RENDERER_START — actual per-pixel 3D depth; Canvas remains a fallback. */
+let depthRenderer=null, depthFailed=false;
+function marbleWorld(tr,m){
+ if(m.finish===null)return {s:m.s,l:m.l};
+ const rank=m.place||rankRace(race).findIndex(x=>x.id===m.id)+1;
+ const lanes=Math.max(1,Math.floor((tr.def.width-1.5)/2.4)),row=Math.floor((rank-1)/lanes),col=(rank-1)%lanes;
+ return{s:Math.min(tr.L-.8,tr.finish+2.1+row*2.45),l:(col-(lanes-1)/2)*2.4};
+}
+function rgb(hex){const s=hex.slice(1);return[parseInt(s.slice(0,2),16)/255,parseInt(s.slice(2,4),16)/255,parseInt(s.slice(4,6),16)/255]}
+function meshFace(out,pts,color){
+ const col=typeof color==="string"?rgb(color):color;
+ for(let i=1;i+1<pts.length;i++){const a=pts[0],b=pts[i],c=pts[i+1],n=norm(cross(sub(b,a),sub(c,a)));for(const p of [a,b,c])out.push(p.x,p.y,p.z,n.x,n.y,n.z,...col)}
+}
+function sphereMesh(){
+ const out=[],nLat=16,nLon=24;
+ function p(i,j){const a=Math.PI*i/nLat,b=2*Math.PI*j/nLon;return V(Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b))}
+ function tri(a,b,c){for(const q of [a,b,c])out.push(q.x,q.y,q.z,q.x,q.y,q.z,1,1,1)}
+ for(let i=0;i<nLat;i++)for(let j=0;j<nLon;j++){const a=p(i,j),b=p(i+1,j),c=p(i+1,j+1),d=p(i,j+1);if(i!==nLat-1)tri(a,b,c);if(i!==0)tri(a,c,d)}
+ return new Float32Array(out);
+}
+function createDepthRenderer(){
+ const surface=document.createElement("canvas");surface.setAttribute("aria-hidden","true");surface.style.cssText="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;display:block";
+ const gl=surface.getContext("webgl",{alpha:true,depth:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false});
+ if(!gl)return null;
+ const vert="attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;uniform vec3 uEye,uRight,uUp,uForward,uCenter,uTint,uAxis;uniform float uScale,uKind,uRoll,uSelected;uniform vec2 uFocal;uniform vec2 uClip;varying vec3 vNormal,vWorld,vColor,vLocal;void main(){vec3 p=aPos*uScale+uCenter;vec3 q=p-uEye;float d=dot(q,uForward);gl_Position=vec4(dot(q,uRight)*uFocal.x,dot(q,uUp)*uFocal.y-.02*d,uClip.x*d+uClip.y,d);vNormal=aNormal;vWorld=p;vColor=aColor*uTint;vLocal=aPos;}";
+ const frag="precision mediump float;uniform vec3 uEye,uAxis;uniform float uKind,uRoll,uSelected,uAlpha;varying vec3 vNormal,vWorld,vColor,vLocal;void main(){vec3 n=normalize(vNormal);vec3 view=normalize(uEye-vWorld);vec3 light=normalize(vec3(-.45,.83,-.38));if(uKind<.5){float diffuse=abs(dot(n,light));gl_FragColor=vec4(vColor*(.78+.22*diffuse),uAlpha);return;}float diff=max(0.,dot(n,light));vec3 h=normalize(light+view);float spec=pow(max(0.,dot(n,h)),38.);float rim=pow(1.-max(0.,dot(n,view)),3.);vec3 col=vColor; if(uKind>1.5){vec3 ax=normalize(uAxis);vec3 p=vLocal*cos(uRoll)+cross(ax,vLocal)*sin(uRoll)+ax*dot(ax,vLocal)*(1.-cos(uRoll));float band=1.-smoothstep(.10,.22,abs(dot(p,normalize(vec3(.4,.8,.5)))));col=mix(col,vec3(.92,.92,.87),band*.34);}vec3 lit=col*(.34+.66*diff)+vec3(.86,.89,.92)*spec*.75+col*rim*.15;if(uSelected>.5)lit=mix(lit,vec3(.96,.82,.53),rim*.82);gl_FragColor=vec4(lit,uAlpha);}";
+ function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||"Shader compilation failed");return s}
+ const vs=shader(gl.VERTEX_SHADER,vert),fs=shader(gl.FRAGMENT_SHADER,frag),program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||"Shader link failed");gl.deleteShader(vs);gl.deleteShader(fs);
+ const attrib=["aPos","aNormal","aColor"].map(n=>gl.getAttribLocation(program,n)),u={};for(const n of ["uEye","uRight","uUp","uForward","uCenter","uTint","uAxis","uScale","uKind","uRoll","uSelected","uFocal","uClip","uAlpha"])u[n]=gl.getUniformLocation(program,n);
+ const buffers={static:gl.createBuffer(),dynamic:gl.createBuffer(),ball:gl.createBuffer(),shadow:gl.createBuffer()};let cached=null,staticCount=0;
+ const ball=sphereMesh();gl.bindBuffer(gl.ARRAY_BUFFER,buffers.ball);gl.bufferData(gl.ARRAY_BUFFER,ball,gl.STATIC_DRAW);
+ const set3=(k,p)=>gl.uniform3f(u[k],p.x,p.y,p.z),set1=(k,n)=>gl.uniform1f(u[k],n);
+ function bind(buffer){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);for(let i=0;i<3;i++){if(attrib[i]<0)continue;gl.enableVertexAttribArray(attrib[i]);gl.vertexAttribPointer(attrib[i],3,gl.FLOAT,false,36,i*12)}}
+ function mat(center=V(),tint=[1,1,1],scale=1,kind=0,roll=0,axis=V(0,0,1),sel=0,alpha=1){set3("uCenter",center);gl.uniform3f(u.uTint,...tint);set1("uScale",scale);set1("uKind",kind);set1("uRoll",roll%(Math.PI*2));set3("uAxis",axis);set1("uSelected",sel);set1("uAlpha",alpha)}
+ function staticMesh(tr){
+  const arr=[],b=tr.bounds,loX=Math.floor((b.minX-220)/50)*50,hiX=b.maxX+220,loZ=Math.floor((b.minZ-220)/50)*50,hiZ=b.maxZ+220;
+  for(let x=loX;x<hiX;x+=50)for(let z=loZ;z<hiZ;z+=50)meshFace(arr,[V(x,0,z),V(x+50,0,z),V(x+50,0,z+50),V(x,0,z+50)],(Math.round(x/50)+Math.round(z/50))%2?tr.def.ground:shade(tr.def.ground,-5));
+  for(const g of geometry)meshFace(arr,g.pts,g.color);
+  const data=new Float32Array(arr);gl.bindBuffer(gl.ARRAY_BUFFER,buffers.static);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);staticCount=data.length/9;cached=tr;
+ }
+ function box(arr,tr,s,l0,l1,h0,h1,thickness,color,topColor){
+  const q=[tr.point(s-thickness,l0,h0),tr.point(s+thickness,l0,h0),tr.point(s+thickness,l1,h0),tr.point(s-thickness,l1,h0)],t=[tr.point(s-thickness,l0,h1),tr.point(s+thickness,l0,h1),tr.point(s+thickness,l1,h1),tr.point(s-thickness,l1,h1)];
+  for(let i=0;i<4;i++){const j=(i+1)%4;meshFace(arr,[q[i],q[j],t[j],t[i]],color)}meshFace(arr,t,topColor);meshFace(arr,q,color)
+ }
+ function render(tr,C){
+  if(gl.isContextLost())throw Error("WebGL context lost");
+  if(surface.width!==cv.width||surface.height!==cv.height){surface.width=cv.width;surface.height=cv.height}
+  if(cached!==tr)staticMesh(tr);
+  gl.viewport(0,0,surface.width,surface.height);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(program);
+  set3("uEye",C.position);set3("uRight",C.right);set3("uUp",C.up);set3("uForward",C.forward);gl.uniform2f(u.uFocal,2*C.focal/W,2*C.focal/H);const n=C.near,f=4000;gl.uniform2f(u.uClip,(f+n)/(f-n),-2*f*n/(f-n));
+  mat();bind(buffers.static);gl.drawArrays(gl.TRIANGLES,0,staticCount);
+  const dynamic=[],shadows=[],balls=[],half=tr.def.width/2;
+  for(const feature of tr.features){
+   if(feature.type==="slalom")for(const l of [-half*.58,half*.02,half*.60])balls.push({p:tr.point(feature.s,l,1.35),r:1.4,c:"#b36c56",kind:1,roll:0,axis:V(0,0,1),sel:0});
+   if(feature.type==="gate"){const g=gateOffset(feature,race.time,tr.def.width);box(dynamic,tr,feature.s,clamp(g-half*.38,-half,half),clamp(g+half*.38,-half,half),.14,2.3,.32,"#a36a49","#f1c985")}
+  }
+  if(race.state==="ready"||race.state==="countdown")box(dynamic,tr,20,-half,half,0,2.5,.22,"#b7654d","#e1a48b");
+  for(const m of race.marbles){
+   const {s,l}=marbleWorld(tr,m),a=tr.at(s),center=tr.point(s,l,m.r+.12);
+   balls.push({p:center,r:m.r,c:m.color,kind:2,roll:m.roll,axis:V(a.nx,0,a.nz),sel:m.id===selected?1:0});
+   const middle=tr.point(s,l,.25),rim=[];
+   for(let i=0;i<16;i++){const t=i*Math.PI/8;rim.push(tr.point(s+Math.cos(t)*m.r*1.15,clamp(l+Math.sin(t)*m.r*.9,-half,half),.25))}
+   for(let i=0;i<16;i++)meshFace(shadows,[middle,rim[i],rim[(i+1)%16]],"#26343a");
+  }
+  if(dynamic.length){gl.bindBuffer(gl.ARRAY_BUFFER,buffers.dynamic);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(dynamic),gl.DYNAMIC_DRAW);bind(buffers.dynamic);mat();gl.drawArrays(gl.TRIANGLES,0,dynamic.length/9)}
+  if(shadows.length){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.bindBuffer(gl.ARRAY_BUFFER,buffers.shadow);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(shadows),gl.DYNAMIC_DRAW);bind(buffers.shadow);mat(V(),[1,1,1],1,0,0,V(0,0,1),0,.28);gl.drawArrays(gl.TRIANGLES,0,shadows.length/9);gl.depthMask(true);gl.disable(gl.BLEND)}
+  bind(buffers.ball);for(const b of balls){mat(b.p,rgb(b.c),b.r,b.kind,b.roll,b.axis,b.sel);gl.drawArrays(gl.TRIANGLES,0,ball.length/9)}
+ }
+ cv.parentNode.insertBefore(surface,cv);cv.style.position="relative";cv.style.zIndex="1";cv.style.pointerEvents="none";
+ // The transparent canvas above WebGL carries only deliberate screen-space labels.
+ // Keep the HUD above both rendering surfaces.
+ const hud=cv.parentNode.querySelector(".hud"),announcement=cv.parentNode.querySelector(".announcement");if(hud)hud.style.zIndex="2";if(announcement)announcement.style.zIndex="3";
+ cv.parentNode.style.background="linear-gradient(#354b60,#a1b1b7 55%,#62766d)";
+ surface.addEventListener("webglcontextlost",e=>{e.preventDefault();surface.style.visibility="hidden";depthFailed=true;depthRenderer=null});
+ surface.addEventListener("webglcontextrestored",()=>{surface.remove();depthFailed=false});
+ return{surface,render};
+}
+function rayHitsTriangle(origin,dir,a,b,c,maxT){
+ const e1=sub(b,a),e2=sub(c,a),p=cross(dir,e2),det=dot(e1,p);if(Math.abs(det)<1e-7)return false;
+ const inv=1/det,tv=sub(origin,a),u=dot(tv,p)*inv;if(u<0||u>1)return false;
+ const q=cross(tv,e1),v=dot(dir,q)*inv;if(v<0||u+v>1)return false;
+ const t=dot(e2,q)*inv;return t>.8&&t<maxT;
+}
+function labelVisible(C,world,r){
+ const delta=sub(world,C.position),dist=Math.hypot(delta.x,delta.y,delta.z),dir=mul(delta,1/(dist||1)),maxT=dist-r*.85;
+ for(const g of geometry){const a=g.pts[0];for(let i=1;i+1<g.pts.length;i++)if(rayHitsTriangle(C.position,dir,a,g.pts[i],g.pts[i+1],maxT))return false}
+ return true;
+}
+function drawDepthLabels(tr,C){
+ ctx.clearRect(0,0,W,H);
+ const m=race.marbles.find(x=>x.id===selected);if(m){const {s,l}=marbleWorld(tr,m),world=tr.point(s,l,m.r+.12),p=C.project(world);if(p&&p.k*m.r>4&&p.x>30&&p.x<W-30&&p.y>30&&p.y<H&&labelVisible(C,world,m.r)){const y=p.y-p.k*m.r-18;ctx.font="700 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#18212ae8";ctx.fillRect(p.x-26,y,52,14);ctx.fillStyle="#fff";ctx.fillText(m.name,p.x,y+10)}}
+ const world=tr.point(tr.finish,0,7.8),p=C.project(world);if(p&&p.x>30&&p.x<W-30&&p.y>20&&p.y<H-20&&labelVisible(C,world,.5)){ctx.font="800 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#18212ad9";ctx.fillRect(p.x-26,p.y-8,52,14);ctx.fillStyle="#fff";ctx.fillText("FINISH",p.x,p.y+2)}
+}
+function drawScene(dt){
+ if(!depthRenderer&&!depthFailed){try{depthRenderer=createDepthRenderer();if(!depthRenderer)depthFailed=true}catch(e){depthFailed=true;console.warn("Depth renderer unavailable; using Canvas.",e)}}
+ if(!depthRenderer){drawCanvasScene(dt);return}
+ try{
+  const tr=race.tr;if(geometryTrack!==tr)makeGeometry(tr);
+  const C=camera(dt);depthRenderer.render(tr,C);drawDepthLabels(tr,C);
+ }catch(e){console.warn("Depth renderer fallback.",e);depthRenderer.surface.remove();depthRenderer=null;depthFailed=true;drawCanvasScene(dt)}
+}
+/* DEPTH_RENDERER_END */
+
 function drawMap(){
  const tr=race.tr,b=tr.bounds,w=map.width,h=map.height,pad=14,scale=Math.min((w-pad*2)/(b.maxX-b.minX),(h-pad*2)/(b.maxZ-b.minZ)),cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
  const P=p=>({x:w/2+(p.x-cx)*scale,y:h/2+(p.z-cz)*scale});mc.clearRect(0,0,w,h);mc.beginPath();for(let s=0;s<=tr.L;s+=4){const p=P(tr.point(s));s?mc.lineTo(p.x,p.y):mc.moveTo(p.x,p.y)}mc.strokeStyle="#82909b";mc.lineWidth=7;mc.lineCap="round";mc.stroke();
