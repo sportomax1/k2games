@@ -16,7 +16,7 @@ export const CITY_KITS=[
 export const CITY_COLORS={road:0x343d45,sideRoad:0x3b4349,sidewalk:0x676e73,white:0xc4c9c9,center:0xb7a689,curb:0x899096,metal:0x555e66,lamp:0xffdba5,grass:0x35473f,tree:0x3c5645,trunk:0x59493c,water:0x385665,foam:0xc0dce0,concrete:0x777e83,rail:0x9da8ad,sign:0xe4cfaa,door:0x354550,roof:0x3a4249,containerA:0x855b48,containerB:0x526d7a,containerC:0x837f60,signalRed:0xc15b4a,signalGreen:0x8ab49b};
 export const CITY_VIEWS=[
  {name:'Downtown',eye:[-5,3,-278],target:[6,12,-190]},
- {name:'Industrial Harbor',eye:[472,4,267],target:[530,12,302]},
+ {name:'Industrial Harbor',eye:[480,4.3,300],target:[574,7,300]},
  {name:'Westside',eye:[-361,3,-144],target:[-346,7,-75]}
 ];
 export const DISTRICT=(x,z)=>x<-120?'Westside':z>120?'Industrial Harbor':'Downtown';
@@ -70,7 +70,7 @@ export function makeCityPlan(){
    put('sidewalk',x,.045,z,94,.09,94);
    // Local north/south street through every other block, joined to the main grid.
    const local=area!=='Industrial Harbor'&&((gx/120+gz/120)%2===0);
-   if(local){put('sideRoad',x,.102,z,9,.025,120);sideStreets.push({x,z,w:9,d:120});for(let i=-42;i<=42;i+=14)put('center',x,.124,z+i,.10,.012,4);for(const s of [-1,1])put('curb',x+s*4.65,.13,z,.23,.15,94)}
+   if(local){put('sideRoad',x,.102,z,9,.025,96);sideStreets.push({x,z,w:9,d:120});for(let i=-42;i<=42;i+=14)put('center',x,.124,z+i,.10,.012,4);for(const s of [-1,1])put('curb',x+s*4.65,.13,z,.23,.15,94)}
    const pool=area==='Downtown'?[0,1,2,3,4]:area==='Westside'?[9,10,11]:[5,6,7,8];
    if(area==='Industrial Harbor'&&rnd()<.40){building(CITY_KITS[5],x-20,z,34,65,12);for(let i=-2;i<=2;i++)put(['containerA','containerB','containerC'][(i+3)%3],x+22,1.4,z+i*14,15,2.8,5);colliders.push({x:x+22,z,w:8,d:31})}
    else for(const dx of [-25,25])for(const dz of [-25,25]){let kit=CITY_KITS[pool[Math.floor(rnd()*pool.length)]],w=Math.min(33,kit.w),d=Math.min(34,kit.d),h=kit.h*(.84+rnd()*.31);building(kit,x+dx,z+dz,w,d,h)}
@@ -100,7 +100,7 @@ export function installCity(THREE,scene,plan){
   const color=CITY_COLORS[key]??0x999999,glow=['lamp','signalRed','signalGreen','foam'].includes(key);
   return mats[key]=glow?new THREE.MeshBasicMaterial({color}):new THREE.MeshStandardMaterial({color,roughness:key==='water'?.20:key==='road'?.35:.82,metalness:key==='water'?.38:key==='road'?.16:0});
  };
- function queue(g,key,x,y,z,w,h,d,a=0){const tile=Math.floor((x+600)/240)+':'+Math.floor((z+600)/240),id=g.uuid+':'+key+':'+tile;if(!batches.has(id))batches.set(id,{g,key,items:[]});batches.get(id).items.push([x,y,z,w,h,d,a])}
+ function queue(g,key,x,y,z,w,h,d,a=0){const tile=Math.floor((x+600)/360)+':'+Math.floor((z+600)/360),id=g.uuid+':'+key+':'+tile;if(!batches.has(id))batches.set(id,{g,key,items:[]});batches.get(id).items.push([x,y,z,w,h,d,a])}
  for(const b of plan.boxes)queue(geo,b.m,b.x,b.y,b.z,b.w,b.h,b.d,b.a);
  const trunk=new THREE.CylinderGeometry(.5,.65,1,6),leaf=new THREE.IcosahedronGeometry(1,0);
  for(const t of plan.trees){queue(trunk,'trunk',t.x,t.h*.38,t.z,.36,t.h*.76,.36);queue(leaf,'tree',t.x,t.h*.82,t.z,1.55,1.85,1.55);queue(leaf,'tree',t.x+.65,t.h*.7,t.z+.35,1.05,1.25,1.05)}
