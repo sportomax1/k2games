@@ -45,6 +45,7 @@ export function install(api){
  const routes=roads.map(laneLoop);
  const traffic=[];
  for(let i=0;i<12;i++){const path=routes[i%routes.length],seg=(Math.floor(i/2)%4)*5+4,a=path[seg],b=path[(seg+1)%path.length],t=.25+(i%2)*.48,p={...profiles[i%4],color:[0x788897,0x5c6159,0x92715a,0x9e9b90,0x684c4d][i%5]};const car=makeCar(p).group;scene.add(car);traffic.push({car,path,seg,x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t,speed:11+i%5*2,yaw:Math.atan2(b[0]-a[0],b[1]-a[1])});car.position.set(traffic[i].x,0,traffic[i].z);car.rotation.y=traffic[i].yaw}
+ api.getTraffic=()=>traffic.map(v=>({x:v.x,z:v.z,vx:Math.sin(v.yaw)*v.speed,vz:Math.cos(v.yaw)*v.speed}));
  let last=0;
  frameHooks.push(dt=>{last=Math.max(0,last-dt);for(const v of traffic){let b=v.path[(v.seg+1)%v.path.length],dx=b[0]-v.x,dz=b[1]-v.z,d=Math.hypot(dx,dz),travel=v.speed*dt;if(d<=travel){v.x=b[0];v.z=b[1];v.seg=(v.seg+1)%v.path.length}else{v.x+=dx/d*travel;v.z+=dz/d*travel;v.yaw=Math.atan2(dx,dz)}v.car.position.set(v.x,0,v.z);v.car.rotation.y=v.yaw;
  const px=state.x-v.x,pz=state.z-v.z,pd=Math.hypot(px,pz);if(pd<3&&pd>.01&&mode!=='countdown'){const nx=v.x+px/pd*3.1,nz=v.z+pz/pd*3.1;if(!api.hit(nx,nz)){state.x=nx;state.z=nz}state.vx*=.45;state.vz*=.45;state.driftChain=0;state.driftTime=0;state.driftMultiplier=1;state.driftGrace=0;if(last===0){toast('Traffic collision');last=1.5}}}});
