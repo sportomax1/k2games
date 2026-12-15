@@ -77,7 +77,7 @@ window.addEventListener('keydown',e=>{
  if(!$('comparison').hidden){if(e.code==='Escape'&&!e.repeat)closeBenchmark();return}
  if(!e.repeat&&e.code==='KeyT'){startTour();return}
  if(!started){if(e.code==='Escape'&&!e.repeat&&$('menu').hidden)openGarage();return}
- if(!e.repeat){if(e.code==='KeyC')cameraCycle();if(e.code==='KeyR')reset();if(e.code==='KeyP'&&inspection<0&&$('menu').hidden){if(paused)ensureAudio();setPause(!paused)}if(e.code==='Escape'){if(inspection>=0)exitInspection();else $('menu').hidden?openGarage():closeGarage()}}
+ if(!e.repeat){if(e.code==='KeyC'&&$('menu').hidden)cameraCycle();if(e.code==='KeyR'&&$('menu').hidden)reset();if(e.code==='KeyP'&&inspection<0&&$('menu').hidden){if(paused)ensureAudio();setPause(!paused)}if(e.code==='Escape'){if(inspection>=0)exitInspection();else $('menu').hidden?openGarage():closeGarage()}}
  if(!paused)keys.add(e.code)
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{clearInput();if(started&&!tour)setPause(true);audio?.mute()});document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();if(started)setPause(true);audio?.mute()}});
@@ -113,7 +113,8 @@ function physics(dt){
  const p=profiles[state.car],gas=active('ArrowUp','KeyW'),brake=active('ArrowDown','KeyS'),hand=active('Space'),steer=Number(active('ArrowLeft','KeyA'))-Number(active('ArrowRight','KeyD'));
  const streetDist=Math.min(Math.abs(state.x-Math.round(state.x/step)*step),Math.abs(state.z-Math.round(state.z/step)*step));
  const onLocal=cityPlan&&cityPlan.sideStreets.some(b=>Math.abs(state.x-b.x)<=b.w/2&&Math.abs(state.z-b.z)<=b.d/2);
- const result=driveModel.stepDrive(state,p,{gas,brake,hand,steer},dt,{wet:wetness,paved:streetDist<=road/2+1||!!onLocal},hit);
+ const vehicleHit=(x,z)=>{if(hit(x,z))return true;const reach=Math.max(0,p.l/2-1.1),dx=Math.sin(state.yaw)*reach,dz=Math.cos(state.yaw)*reach;return hit(x+dx,z+dz)||hit(x-dx,z-dz)};
+ const result=driveModel.stepDrive(state,p,{gas,brake,hand,steer},dt,{wet:wetness,paved:streetDist<=road/2+1||!!onLocal},vehicleHit);
  if(state.impact>3&&performance.now()-lastHit>850){toast('Impact · drift combo lost');lastHit=performance.now()}
  player.position.set(state.x,0,state.z);player.rotation.y=state.yaw;
  const roll=clamp(-state.latAccel*.006,-.07,.07),pitch=clamp(-state.longAccel*.004,-.055,.055);carBody.group.rotation.z=roll;carBody.group.rotation.x=pitch;
@@ -137,6 +138,7 @@ box(genericDash,dashMat,0,.63,-.1,.20,.22,.9);
 const armGeo=new THREE.CylinderGeometry(.043,.065,1,8),handGeo=new THREE.SphereGeometry(.057,10,8),armAxis=new THREE.Vector3(0,1,0);
 const armPairs=[-1,1].map(sign=>{const glove=new THREE.Mesh(handGeo,gloveMat),arm=new THREE.Mesh(armGeo,sleeveMat),cuff=new THREE.Mesh(new THREE.CylinderGeometry(.048,.048,.06,8),gloveMat);hands.add(glove,arm,cuff);return{sign,glove,arm,cuff}});
 function animateCockpit(){
+ if(inspection>=0||state.mode!==2){cockpit.visible=false;return}
  const detailed=!!carBody.steeringWheel;cockpit.scale.set(...(carBody.cabinScale||[1,1,1]));cockpit.rotation.x=carBody.group.rotation.x;cockpit.rotation.z=carBody.group.rotation.z;genericDash.visible=!detailed;cockpit.visible=inspection<0&&state.mode===2;const angle=state.steering*1.25;
  fallbackWheel.rotation.z=angle;
  for(const o of armPairs){const a=(o.sign<0?Math.PI*.91:Math.PI*.09)+angle;const target=new THREE.Vector3(-.42+Math.cos(a)*.158,1.02+Math.sin(a)*.158,.212),elbow=new THREE.Vector3(-.42+o.sign*.22,.79,-.24);
