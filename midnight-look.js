@@ -16,7 +16,7 @@ export function createLook(THREE,scene,renderer,plan,cityRuntime){
  const glowTex=texture('glow'),shadowTex=texture('shadow'),dummy=new THREE.Object3D(),plane=new THREE.PlaneGeometry(1,1);
  const lamps=(plan?.boxes||[]).filter(b=>['lamp','signalRed','signalGreen'].includes(b.m)),signs=plan?.signs||[];
  const sources=lamps.map(b=>({x:b.x,y:b.y,z:b.z,color:b.m==='signalRed'?0xd65e4d:b.m==='signalGreen'?0x91b69f:0xffc889,size:b.m==='lamp'?4.5:1.3}));
- for(const s of signs)sources.push({x:s.x,y:s.y,z:s.z,color:0xe7c39a,size:5});
+ for(const s of signs){let hash=0;for(const c of s.text||'')hash=(hash*31+c.charCodeAt(0))>>>0;const palette=[0xe7c39a,0x9db8d0,0xcfa59b,0xb7c5ac];sources.push({x:s.x,y:s.y,z:s.z,color:palette[hash%palette.length],size:5})}
  const haloMat=new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.43,side:THREE.DoubleSide,toneMapped:false});
  const halos=new THREE.InstancedMesh(plane,haloMat,Math.max(1,sources.length));halos.frustumCulled=false;halos.count=0;layer.add(halos);
  const reflectionMat=new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.35,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,toneMapped:false});
@@ -39,7 +39,7 @@ export function createLook(THREE,scene,renderer,plan,cityRuntime){
  vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
  fragmentShader:'varying vec2 vUv;uniform sampler2D tex;uniform vec2 pixel;uniform float speed,glow,exposure;vec3 bright(vec3 c){return max(c-vec3(.66),vec3(0.));}void main(){vec2 d=(vUv-.5)*speed*.021;vec3 c=texture2D(tex,vUv).rgb; c=c*.58+texture2D(tex,clamp(vUv-d,0.,1.)).rgb*.23+texture2D(tex,clamp(vUv+d,0.,1.)).rgb*.19;vec3 b=bright(texture2D(tex,vUv+vec2(pixel.x*3.,0.)).rgb)+bright(texture2D(tex,vUv-vec2(pixel.x*3.,0.)).rgb)+bright(texture2D(tex,vUv+vec2(0.,pixel.y*3.)).rgb)+bright(texture2D(tex,vUv-vec2(0.,pixel.y*3.)).rgb);c=(c+b*glow*.25)*exposure;c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);gl_FragColor=vec4(c,1.); \n #include <colorspace_fragment> \n }'});
  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat));
- let enabled=true,auto=true,scale=1,clock=0,wet=.45,quality='medium',lastW=0,lastH=0,frame=0,perfCooldown=0;const color=new THREE.Color(),fogColor=new THREE.Color();
+ let enabled=true,auto=true,scale=1,clock=0,wet=.45,quality='medium',lastW=0,lastH=0,frame=0,perfCooldown=0;const color=new THREE.Color(),fogColor=new THREE.Color(),drawSize=new THREE.Vector2();
  function setEnabled(v){enabled=v;layer.visible=v;if(!v){scene.background=baseBackground;baseFog.density=baseDensity;baseFog.color.copy(baseFogColor);renderer.toneMappingExposure=baseExposure;if(hemi)hemi.intensity=baseHemi;if(moon)moon.intensity=baseMoon;cityRuntime?.setLook?.(false,0)}}
  function resize(){lastW=lastH=0}
  function tick(dt,mode,state,camera,profile,q,inspection=false,freeze=false){quality=q;if(!freeze)clock+=dt;const rain=weatherSample(mode,clock);if(!freeze)wet+=(rain-wet)*(1-Math.exp(-dt*(rain>wet?.25:.045)));if(!enabled)return {rain,wet};
@@ -57,7 +57,7 @@ export function createLook(THREE,scene,renderer,plan,cityRuntime){
  postMat.uniforms.exposure.value=renderer.toneMappingExposure;postMat.uniforms.speed.value=inspection?0:Math.max(0,(ratio-.55)/.45)*.72;postMat.uniforms.glow.value=q==='low'?.12:.36;return {rain,wet}
  }
  function render(camera,forceFull=false){if(!enabled||quality==='low'){renderer.setRenderTarget(null);renderer.render(scene,camera);return}
- const size=renderer.getDrawingBufferSize(new THREE.Vector2()),factor=forceFull?1:scale,w=Math.max(1,Math.floor(size.x*factor)),h=Math.max(1,Math.floor(size.y*factor));
+ const size=renderer.getDrawingBufferSize(drawSize),factor=forceFull?1:scale,w=Math.max(1,Math.floor(size.x*factor)),h=Math.max(1,Math.floor(size.y*factor));
  if(w!==lastW||h!==lastH){target.setSize(w,h);postMat.uniforms.pixel.value.set(1/w,1/h);lastW=w;lastH=h}
  renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera)
  }
