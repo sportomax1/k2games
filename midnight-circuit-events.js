@@ -27,12 +27,12 @@ export function install(api){
  $('raceStatus').textContent=mode==='countdown'?'Start in '+Math.ceil(countdown):mode==='racing'?'Checkpoint '+(target+1)+' / '+def.route.length+' · '+fmt(elapsed):mode==='finished'?'Finished · '+fmt(finish)+' · '+medal(finish,def)+(place?' · Place '+place+'/3':''):'Choose an event, then press Start trial.';
  $('raceButton').textContent=mode==='racing'||mode==='countdown'?'Restart race':mode==='idle'&&!$('race').style.display.includes('block')?'Race':'Start trial';select.disabled=mode==='racing'||mode==='countdown';rivalCheck.disabled=select.disabled}
  function cancel(){mode='idle';group.visible=false;hideRivals();$('race').style.display='none';update()}
- function start(){target=0;elapsed=0;countdown=3;place=0;mode='countdown';resetRivals();state.x=0;state.z=-240;state.yaw=routeIndex===2?-Math.PI/2:0;state.vx=state.vz=state.speed=0;state.drift=0;group.visible=false;update();toast('Get ready')}
+ function start(){target=0;elapsed=0;countdown=3;place=0;mode='countdown';resetRivals();state.x=0;state.z=-240;state.yaw=routeIndex===2?-Math.PI/2:0;state.vx=state.vz=state.speed=0;state.drift=0;api.resetDynamics?.();group.visible=false;update();toast('Get ready')}
  $('raceButton').disabled=false;$('raceButton').onclick=()=>{if($('race').style.display!=='block'){$('race').style.display='block';update()}else start()};select.onchange=()=>{routeIndex=Number(select.value);mode='idle';group.visible=false;hideRivals();update()};stop.onclick=cancel;
  resetHooks.push(cancel);
  let uiTime=0;
  frameHooks.push(dt=>{
-  if(mode==='countdown'){state.x=0;state.z=-240;state.yaw=routeIndex===2?-Math.PI/2:0;state.vx=state.vz=state.speed=0;countdown-=dt;if(countdown<=0){mode='racing';showGate();toast('GO!')}}
+  if(mode==='countdown'){state.x=0;state.z=-240;state.yaw=routeIndex===2?-Math.PI/2:0;state.vx=state.vz=state.speed=0;api.resetDynamics?.();countdown-=dt;if(countdown<=0){mode='racing';showGate();toast('GO!')}}
   else if(mode==='racing'){elapsed+=dt;advanceRivals(dt);const [x,z]=routeDefs[routeIndex].route[target];if(Math.hypot(state.x-x,state.z-z)<10){target++;if(target>=routeDefs[routeIndex].route.length){finish=elapsed;place=rivalCheck.checked?1+rivals.filter(r=>r.finished).length:0;mode='finished';group.visible=false;hideRivals();const k=recordKey();if(!Number.isFinite(records[k])||finish<records[k]){records[k]=finish;try{localStorage.setItem(key,JSON.stringify(records))}catch{}toast('New personal best! '+fmt(finish))}else toast('Trial complete! '+fmt(finish));update()}else{showGate();toast('Checkpoint '+target+' cleared')}}}
   if((uiTime+=dt)>.10){uiTime=0;if($('race').style.display==='block')update()}
  });
@@ -47,7 +47,7 @@ export function install(api){
  for(let i=0;i<12;i++){const path=routes[i%routes.length],seg=(Math.floor(i/2)%4)*5+4,a=path[seg],b=path[(seg+1)%path.length],t=.25+(i%2)*.48,p={...profiles[i%4],color:[0x788897,0x5c6159,0x92715a,0x9e9b90,0x684c4d][i%5]};const car=makeCar(p).group;scene.add(car);traffic.push({car,path,seg,x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t,speed:11+i%5*2,yaw:Math.atan2(b[0]-a[0],b[1]-a[1])});car.position.set(traffic[i].x,0,traffic[i].z);car.rotation.y=traffic[i].yaw}
  let last=0;
  frameHooks.push(dt=>{last=Math.max(0,last-dt);for(const v of traffic){let b=v.path[(v.seg+1)%v.path.length],dx=b[0]-v.x,dz=b[1]-v.z,d=Math.hypot(dx,dz),travel=v.speed*dt;if(d<=travel){v.x=b[0];v.z=b[1];v.seg=(v.seg+1)%v.path.length}else{v.x+=dx/d*travel;v.z+=dz/d*travel;v.yaw=Math.atan2(dx,dz)}v.car.position.set(v.x,0,v.z);v.car.rotation.y=v.yaw;
- const px=state.x-v.x,pz=state.z-v.z,pd=Math.hypot(px,pz);if(pd<3&&pd>.01&&mode!=='countdown'){const nx=v.x+px/pd*3.1,nz=v.z+pz/pd*3.1;if(!api.hit(nx,nz)){state.x=nx;state.z=nz}state.vx*=.45;state.vz*=.45;if(last===0){toast('Traffic collision');last=1.5}}}});
+ const px=state.x-v.x,pz=state.z-v.z,pd=Math.hypot(px,pz);if(pd<3&&pd>.01&&mode!=='countdown'){const nx=v.x+px/pd*3.1,nz=v.z+pz/pd*3.1;if(!api.hit(nx,nz)){state.x=nx;state.z=nz}state.vx*=.45;state.vz*=.45;state.driftChain=0;state.driftTime=0;state.driftMultiplier=1;state.driftGrace=0;if(last===0){toast('Traffic collision');last=1.5}}}});
  mapHooks.push((ctx,point)=>{ctx.fillStyle='#b3bec8';for(const v of traffic){const [x,y]=point(v.x,v.z);ctx.fillRect(x-1,y-1,2,2)}});
  update();
 }
