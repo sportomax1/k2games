@@ -39,13 +39,17 @@ export function createAudio(AudioContext){
 // Continuous, looping city fly-through. Coordinates match the existing road grid.
 // Catmull-Rom interpolation produces smooth camera position and aim without touching the player's car.
 export const TOUR_POINTS=[
- [0,8,-300],[0,6,-120],[0,7,0],[120,10,0],[240,8,120],[480,8,240],[480,10,300],[480,13,360],[240,12,360],[0,12,360],[-240,9,360],[-360,8,240],[-360,7,0],[-360,8,-240],[-240,15,-360],[0,22,-420]
+ [0,8,-360],[0,7,0],[240,8,0],[240,8,240],[480,8,240],[480,9,360],[0,10,360],[-360,8,360],[-360,7,-360],[0,8,-360]
 ];
-export const TOUR_DURATION=100;
-export function tourSample(seconds){
- const n=TOUR_POINTS.length,t=((seconds%TOUR_DURATION)+TOUR_DURATION)%TOUR_DURATION/TOUR_DURATION*n,i=Math.floor(t),u=t-i;
- function at(index){return TOUR_POINTS[(index+n)%n]}
- function spline(j,v){const a=at(j-1),b=at(j),c=at(j+1),d=at(j+2);return b.map((x,k)=>.5*((2*x)+(-a[k]+c[k])*v+(2*a[k]-5*x+4*c[k]-d[k])*v*v+(-a[k]+3*x-3*c[k]+d[k])*v*v*v))}
- const pos=spline(i,u),ahead=u+.22,j=i+Math.floor(ahead),target=spline(j,ahead%1);target[1]=Math.max(2,target[1]-4);
- return {pos,target,progress:((seconds%TOUR_DURATION)+TOUR_DURATION)%TOUR_DURATION/TOUR_DURATION};
-}
+export const TOUR_DURATION=150;
+// Round each road intersection inside a 7m radius; interpolate by arc length.
+const path=[];
+const points=TOUR_POINTS.slice(0,-1),n=points.length;
+function lerp(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t)}
+function corner(a,b,r){return lerp(b,a,Math.min(.45,r/Math.hypot(a[0]-b[0],a[2]-b[2])))}
+for(let i=0;i<n;i++){const b=points[i],a=corner(points[(i+n-1)%n],b,7),c=corner(points[(i+1)%n],b,7);
+ for(let j=0;j<=16;j++){const t=j/16;path.push(lerp(lerp(a,b,t),lerp(b,c,t),t))}}
+path.push(path[0]);const lengths=[0];for(let i=1;i<path.length;i++)lengths.push(lengths[i-1]+Math.hypot(...path[i].map((v,k)=>v-path[i-1][k])));
+const length=lengths[lengths.length-1];
+function sample(distance){let d=((distance%length)+length)%length,i=1;while(i<lengths.length-1&&lengths[i]<d)i++;return lerp(path[i-1],path[i],(d-lengths[i-1])/(lengths[i]-lengths[i-1]||1))}
+export function tourSample(seconds){const progress=((seconds%TOUR_DURATION)+TOUR_DURATION)%TOUR_DURATION/TOUR_DURATION,d=progress*length,pos=sample(d),target=sample(d+27);target[1]=Math.max(2,target[1]-4);return {pos,target,progress}}
