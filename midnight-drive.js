@@ -7,7 +7,7 @@ export function stepDrive(s,p,input,dt,surface,hit){
  const gas=!!input.gas,brake=!!input.brake,hand=!!input.hand,gripScale=(surface.wet?.76:1)*(surface.paved?1:.48);
  let sx=Math.sin(s.yaw),cz=Math.cos(s.yaw),f=s.vx*sx+s.vz*cz,l=s.vx*cz-s.vz*sx,oldF=f,oldL=l;
  const speed=Math.hypot(s.vx,s.vz),speedRatio=clamp(speed/p.max,0,1);
- s.steering=approach(s.steering,clamp(input.steer,-1,1),input.steer?7:10,dt);
+ s.steering=approach(s.steering,clamp(input.steer||0,-1,1),input.steer?7:10,dt);
  s.throttle=approach(s.throttle,gas?1:0,gas?5.5:9,dt);
  s.braking=approach(s.braking,brake?1:0,brake?12:16,dt);
  // Stop before reverse engages, rather than abruptly changing direction.
