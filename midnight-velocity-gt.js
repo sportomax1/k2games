@@ -46,3 +46,19 @@ export function buildVelocityGT(THREE,recipe){
  for(const p of batches.values()){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p.verts.flat(),3));g.setIndex(p.idx);g.computeVertexNormals();const m=new THREE.Mesh(g,materials[p.mat]);m.name=p.name;(/^steering_(wheel|hub|spoke)/.test(p.name)?steeringWheel:p.wheel<0?group:p.spin?wheels[p.wheel].tire:wheels[p.wheel].pivot).add(m)}
  return {group,wheels,steeringWheel,paint:materials.paint,triangleCount:parts.reduce((n,p)=>n+p.idx.length/3,0),dispose:()=>{group.traverse(o=>{if(o.isMesh)o.geometry.dispose()});Object.values(materials).forEach(m=>m.dispose())}};
 }
+
+// All four player cars share the efficient detailed chassis, with their own
+// roof height, proportions, colors, trim and wing configuration. Traffic stays lightweight.
+export function buildPlayerCar(THREE,base,profile,index){
+ const recipe=JSON.parse(JSON.stringify(base));
+ if(index!==0){recipe.materials.paint.color='#'+profile.color.toString(16).padStart(6,'0');recipe.materials.accent.color=recipe.materials.paint.color;
+  if(index===1||index===3){recipe.body=recipe.body.filter(p=>!p[0].startsWith('rear_wing'));recipe.symmetric=recipe.symmetric.filter(p=>p[0]!=='wing_support')}
+  if(index===2){const wing=recipe.body.find(p=>p[0]==='rear_wing');if(wing){wing[3][3]=1.83;wing[3][5]=.36}}
+  if(index===3){for(const x of [-.43,.43])recipe.body.push(['roof_rail_'+x,'carbon','box',[x,1.43,-.22,.055,.085,.90]]);}
+ }
+ const car=buildVelocityGT(THREE,recipe),sx=profile.w/1.95,sy=profile.h/1.24,sz=profile.l/4.7;
+ car.group.scale.set(sx,sy,sz);car.cabinScale=[sx,sy,sz];
+ // Keep tires circular and at road height on the differently proportioned chassis.
+ for(const w of car.wheels){w.pivot.position.y=.39/sy;w.pivot.scale.set(1/sx,1/sy,1/sz)}
+ return car;
+}
