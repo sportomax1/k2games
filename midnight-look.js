@@ -45,7 +45,7 @@ export function createLook(THREE,scene,renderer,plan,cityRuntime){
  function tick(dt,mode,state,camera,profile,q,inspection=false,freeze=false){quality=q;if(!freeze)clock+=dt;const rain=weatherSample(mode,clock);if(!freeze)wet+=(rain-wet)*(1-Math.exp(-dt*(rain>wet?.25:.045)));if(!enabled)return {rain,wet};
  const phase=.5+.5*Math.sin(clock*.006-.6);sky.visible=!inspection;sky.position.copy(camera.position);sky.material.uniforms.clock.value=clock;sky.material.uniforms.storm.value=rain;sky.material.uniforms.phase.value=phase;
  scene.background=baseBackground;baseFog.density=.0025+rain*.0023;baseFog.color.copy(fogColor.setRGB(.055+phase*.018,.073+phase*.016,.105+phase*.02));renderer.toneMappingExposure=1.18+phase*.13-rain*.06;if(hemi)hemi.intensity=1.75+phase*.45;if(moon)moon.intensity=1.15+phase*.5;
- if(frame++%8===0)cityRuntime?.setLook?.(true,wet);
+ if(frame++%8===0||freeze)cityRuntime?.setLook?.(true,wet);
  const density=auto?Math.max(.65,scale):1,max=(q==='low'?100:q==='medium'?180:245)*density,cap=Math.floor((q==='low'?45:q==='medium'?100:180)*density);
  let n=0;for(const s of sources){if(n>=cap)break;if(Math.hypot(s.x-camera.position.x,s.z-camera.position.z)>max)continue;dummy.position.set(s.x,s.y,s.z);dummy.quaternion.copy(camera.quaternion);dummy.scale.set(s.size,s.size,1);dummy.updateMatrix();halos.setMatrixAt(n,dummy.matrix);halos.setColorAt(n,color.setHex(s.color));n++}halos.count=n;halos.instanceMatrix.needsUpdate=true;if(halos.instanceColor)halos.instanceColor.needsUpdate=true;
  n=0;reflectionMat.opacity=wet*.45;for(const s of reflSources){if(n>=cap)break;if(Math.hypot(s.x-camera.position.x,s.z-camera.position.z)>max)continue;dummy.position.set(s.x,.045,s.z);dummy.rotation.set(-Math.PI/2,0,s.alongZ?0:Math.PI/2);dummy.scale.set(s.size*.7,s.size*2.6,1);dummy.updateMatrix();reflections.setMatrixAt(n,dummy.matrix);reflections.setColorAt(n,color.setHex(s.color));n++}reflections.count=n;reflections.instanceMatrix.needsUpdate=true;if(reflections.instanceColor)reflections.instanceColor.needsUpdate=true;
@@ -61,6 +61,6 @@ export function createLook(THREE,scene,renderer,plan,cityRuntime){
  if(w!==lastW||h!==lastH){target.setSize(w,h);postMat.uniforms.pixel.value.set(1/w,1/h);lastW=w;lastH=h}
  renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera)
  }
- function reportFps(fps){if(!auto||!enabled||quality==='low')return;if(perfCooldown-->0)return;let next=adaptiveScale(scale,fps);if(next!==scale){scale=next;perfCooldown=2}}
- return {tick,render,setEnabled,resize,reportFps,setAuto:v=>{auto=v;if(!v)scale=1},get enabled(){return enabled},get scale(){return scale},get clock(){return clock},get wet(){return wet}};
+ function reportFps(fps){if(!auto||!enabled)return;if(perfCooldown-->0)return;let next=adaptiveScale(scale,fps);if(next!==scale){scale=next;perfCooldown=2}}
+ return {tick,render,setEnabled,resize,reportFps,setAuto:v=>{auto=v;perfCooldown=0;if(!v)scale=1},get enabled(){return enabled},get scale(){return scale},get clock(){return clock},get wet(){return wet}};
 }
