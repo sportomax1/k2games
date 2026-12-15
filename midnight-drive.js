@@ -14,10 +14,10 @@ export function stepDrive(s,p,input,dt,surface,hit){
  if(brake&&!gas&&Math.abs(f)<.45&&speed<1.3)s.reverseDelay+=dt;
  else if(!brake||gas||f>1.3)s.reverseDelay=0;
  const reverse=brake&&!gas&&(f<-.45||s.reverseDelay>.28);
- let drive=s.throttle*p.accel*Math.max(.10,1-.77*speedRatio*speedRatio);
+ let drive=s.throttle*p.accel*.58*Math.max(.10,1-.77*speedRatio*speedRatio);
  if(gas&&f<-.4)drive=24*s.throttle;
- if(reverse)drive-=s.braking*7.2;
- else if(brake&&f>0)drive-=Math.min(f/dt,22*s.braking*gripScale);
+ if(reverse)drive-=s.braking*6.5;
+ else if(brake&&f>0)drive-=Math.min(f/dt,11.5*s.braking*gripScale);
  const drag=(.20+.0085*f*f/p.max)*Math.sign(f);
  f+= (drive-drag)*dt;
  if(!gas&&!reverse&&oldF>=0&&f<0)f=0;
