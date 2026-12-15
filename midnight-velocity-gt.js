@@ -41,8 +41,8 @@ export function buildVelocityGT(THREE,recipe){
  for(const [key,m] of Object.entries(recipe.materials))materials[key]=new THREE.MeshStandardMaterial({color:m.color,metalness:m.metal||0,roughness:m.rough??.5,transparent:m.opacity!=null,opacity:m.opacity??1,depthWrite:m.opacity==null,side:THREE.DoubleSide,emissive:m.emissive?m.color:0x000000,emissiveIntensity:m.emissive||0});
  recipe.wheels.centers.forEach((c,i)=>{const pivot=new THREE.Group(),spin=new THREE.Group();pivot.position.set(...c);pivot.add(spin);group.add(pivot);wheels.push({pivot,tire:spin,rim:spin,front:c[2]>0})});
  // Merge static pieces by material; preserve independent front steering and wheel spin groups.
- const batches=new Map();
- for(const p of parts){const key=p.wheel+':'+p.spin+':'+p.mat;if(!batches.has(key))batches.set(key,{...p,verts:[],idx:[]});const b=batches.get(key),off=b.verts.length;b.verts.push(...p.verts);b.idx.push(...p.idx.map(i=>i+off))}
- for(const p of batches.values()){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p.verts.flat(),3));g.setIndex(p.idx);g.computeVertexNormals();const m=new THREE.Mesh(g,materials[p.mat]);m.name=p.name;(p.wheel<0?group:p.spin?wheels[p.wheel].tire:wheels[p.wheel].pivot).add(m)}
- return {group,wheels,paint:materials.paint,triangleCount:parts.reduce((n,p)=>n+p.idx.length/3,0),dispose:()=>{group.traverse(o=>{if(o.isMesh)o.geometry.dispose()});Object.values(materials).forEach(m=>m.dispose())}};
+ const batches=new Map(),steeringWheel=new THREE.Group();steeringWheel.position.set(-.42,1.02,.24);group.add(steeringWheel);
+ for(const p of parts){const steering=/^steering_(wheel|hub|spoke)/.test(p.name);const key=p.wheel+':'+p.spin+':'+p.mat+':'+steering;if(!batches.has(key))batches.set(key,{...p,verts:[],idx:[]});const b=batches.get(key),off=b.verts.length;b.verts.push(...(steering?p.verts.map(v=>[v[0]+.42,v[1]-1.02,v[2]-.24]):p.verts));b.idx.push(...p.idx.map(i=>i+off))}
+ for(const p of batches.values()){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p.verts.flat(),3));g.setIndex(p.idx);g.computeVertexNormals();const m=new THREE.Mesh(g,materials[p.mat]);m.name=p.name;(/^steering_(wheel|hub|spoke)/.test(p.name)?steeringWheel:p.wheel<0?group:p.spin?wheels[p.wheel].tire:wheels[p.wheel].pivot).add(m)}
+ return {group,wheels,steeringWheel,paint:materials.paint,triangleCount:parts.reduce((n,p)=>n+p.idx.length/3,0),dispose:()=>{group.traverse(o=>{if(o.isMesh)o.geometry.dispose()});Object.values(materials).forEach(m=>m.dispose())}};
 }
