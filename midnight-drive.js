@@ -4,7 +4,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const approach=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
 export function resetDynamics(s){s.steering=0;s.throttle=0;s.braking=0;s.yawRate=0;s.slipAngle=0;s.longAccel=0;s.latAccel=0;s.driftChain=0;s.driftTime=0;s.driftGrace=0;s.driftMultiplier=1;s.reverseDelay=0;s.impact=0;s.gear=1}
 export function stepDrive(s,p,input,dt,surface,hit){
- const gas=!!input.gas,brake=!!input.brake,hand=!!input.hand,gripScale=(surface.wet?.76:1)*(surface.paved?1:.48);
+ const gas=!!input.gas,brake=!!input.brake,hand=!!input.hand,gripScale=(1-.24*clamp(typeof surface.wet==='number'?surface.wet:Number(!!surface.wet),0,1))*(surface.paved?1:.48);
  let sx=Math.sin(s.yaw),cz=Math.cos(s.yaw),f=s.vx*sx+s.vz*cz,l=s.vx*cz-s.vz*sx,oldF=f,oldL=l;
  const speed=Math.hypot(s.vx,s.vz),speedRatio=clamp(speed/p.max,0,1);
  s.steering=approach(s.steering,clamp(input.steer||0,-1,1),input.steer?7:10,dt);
@@ -36,7 +36,7 @@ export function stepDrive(s,p,input,dt,surface,hit){
  // Rotate velocity into new body coordinates, then limit lateral tire acceleration.
  const delta=s.yawRate*dt,co=Math.cos(delta),si=Math.sin(delta);
  const rotatedF=f*co+l*si;
- l=l*co-f*si; f=rotatedF;s.yaw+=delta;
+ l=l*co-f*si; f=rotatedF;s.yaw=Math.atan2(Math.sin(s.yaw+delta),Math.cos(s.yaw+delta));
  const rearGrip=p.grip*gripScale*(hand?.19:1-.70*oversteer);
  const lateralLimit=9.81*gripScale*(hand?.32:1-.48*oversteer);
  const correction=clamp(-l*rearGrip,-lateralLimit,lateralLimit)*dt;
