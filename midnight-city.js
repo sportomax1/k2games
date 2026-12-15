@@ -122,7 +122,9 @@ export function installCity(THREE,scene,plan){
   waterfall.visible=Math.hypot(wf.x-state.x,wf.z-state.z)<300;
   if(waterfall.visible){for(let i=0;i<80;i++){const y=wf.h-((t*10+i*.71)%wf.h),z=wf.z-wf.w/2+(i%17)/16*wf.w,j=i*6;pos[j]=576.5-y*.012;pos[j+1]=y;pos[j+2]=z;pos[j+3]=pos[j]-.12;pos[j+4]=Math.max(.05,y-.8);pos[j+5]=z+.08}stream.attributes.position.needsUpdate=true}
  }
- return {step,instances,drawBatches:batches.size};
+ const surfaceBase=new Map();for(const key of ['road','sideRoad','water'])if(mats[key])surfaceBase.set(key,{color:mats[key].color.clone(),roughness:mats[key].roughness,metalness:mats[key].metalness});
+ function setLook(enabled,wet){for(const [key,base] of surfaceBase){const m=mats[key];m.color.copy(base.color);m.roughness=base.roughness;m.metalness=base.metalness;if(enabled){m.color.multiplyScalar(1-wet*.36);m.roughness=Math.max(.09,base.roughness*(1-wet*.68));m.metalness=Math.min(.8,base.metalness+wet*.26)}}}
+ return {step,instances,drawBatches:batches.size,setLook};
 }
 export function drawCityMap(ctx,plan,w,h){
  const p=(x,z)=>[(x+630)/1260*w,(z+630)/1260*h],rw=w/1260,rh=h/1260;
