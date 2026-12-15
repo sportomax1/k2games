@@ -15,7 +15,7 @@ export function install(api){
  const select=document.createElement('select');select.id='raceRoute';select.setAttribute('aria-label','Race route');for(let i=0;i<routeDefs.length;i++){const o=document.createElement('option');o.value=String(i);o.textContent=routeDefs[i].name;select.append(o)}$('race').insertBefore(select,$('raceStatus'));select.style.maxWidth='100%';select.style.marginTop='5px';
  const rivalLabel=document.createElement('label');rivalLabel.style.cssText='display:flex;align-items:center;gap:5px;margin:5px 0;font-size:11px';const rivalCheck=document.createElement('input');rivalCheck.type='checkbox';rivalLabel.append(rivalCheck,document.createTextNode('Pace rivals (non-contact)'));$('race').append(rivalLabel);
  const stop=document.createElement('button');stop.textContent='Cancel / free drive';stop.style.fontSize='11px';$('race').append(stop);
- const fmt=s=>{const m=Math.floor(s/60),ss=(s%60).toFixed(2).padStart(5,'0');return m+':'+ss};
+ const fmt=api.formatRaceTime|| (s=>s.toFixed(2)+'s');
  const recordKey=()=>routeIndex+':'+state.car;
  function distance(def){let x=0,z=-240,n=0;for(const [a,b] of def.route){n+=Math.hypot(a-x,b-z);x=a;z=b}return n}
  function medal(t,def){const d=distance(def);return t<=d/25?'Gold':t<=d/18?'Silver':t<=d/12?'Bronze':'Completed'}
@@ -27,7 +27,7 @@ export function install(api){
  $('raceStatus').textContent=mode==='countdown'?'Start in '+Math.ceil(countdown):mode==='racing'?'Checkpoint '+(target+1)+' / '+def.route.length+' · '+fmt(elapsed):mode==='finished'?'Finished · '+fmt(finish)+' · '+medal(finish,def)+(place?' · Place '+place+'/3':''):'Choose an event, then press Start trial.';
  $('raceButton').textContent=mode==='racing'||mode==='countdown'?'Restart race':mode==='idle'&&!$('race').style.display.includes('block')?'Race':'Start trial';select.disabled=mode==='racing'||mode==='countdown';rivalCheck.disabled=select.disabled}
  function cancel(){mode='idle';group.visible=false;hideRivals();$('race').style.display='none';update()}
- function start(){target=0;elapsed=0;countdown=3;place=0;mode='countdown';resetRivals();state.x=0;state.z=-240;state.yaw=routeIndex===2?-Math.PI/2:0;state.vx=state.vz=state.speed=0;state.drift=0;api.resetDynamics?.();group.visible=false;update();toast('Get ready')}
+ function start(){api.resumeDrive?.();target=0;elapsed=0;countdown=3;place=0;mode='countdown';resetRivals();state.x=0;state.z=-240;state.yaw=routeIndex===2?-Math.PI/2:0;state.vx=state.vz=state.speed=0;state.drift=0;api.resetDynamics?.();group.visible=false;update();toast('Get ready')}
  $('raceButton').disabled=false;$('raceButton').onclick=()=>{if($('race').style.display!=='block'){$('race').style.display='block';update()}else start()};select.onchange=()=>{routeIndex=Number(select.value);mode='idle';group.visible=false;hideRivals();update()};stop.onclick=cancel;
  resetHooks.push(cancel);
  let uiTime=0;
@@ -47,8 +47,8 @@ export function install(api){
  for(let i=0;i<12;i++){const path=routes[i%routes.length],seg=(Math.floor(i/2)%4)*5+4,a=path[seg],b=path[(seg+1)%path.length],t=.25+(i%2)*.48,p={...profiles[i%4],color:[0x788897,0x5c6159,0x92715a,0x9e9b90,0x684c4d][i%5]};const car=makeCar(p).group;scene.add(car);traffic.push({car,path,seg,x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t,speed:11+i%5*2,yaw:Math.atan2(b[0]-a[0],b[1]-a[1])});car.position.set(traffic[i].x,0,traffic[i].z);car.rotation.y=traffic[i].yaw}
  api.getTraffic=()=>traffic.map(v=>({x:v.x,z:v.z,vx:Math.sin(v.yaw)*v.speed,vz:Math.cos(v.yaw)*v.speed}));
  let last=0;
- function stepTraffic(dt,collide=true){last=Math.max(0,last-dt);for(const v of traffic){let b=v.path[(v.seg+1)%v.path.length],dx=b[0]-v.x,dz=b[1]-v.z,d=Math.hypot(dx,dz),travel=v.speed*dt;if(d<=travel){v.x=b[0];v.z=b[1];v.seg=(v.seg+1)%v.path.length}else{v.x+=dx/d*travel;v.z+=dz/d*travel;v.yaw=Math.atan2(dx,dz)}v.car.position.set(v.x,0,v.z);v.car.rotation.y=v.yaw;
- const px=state.x-v.x,pz=state.z-v.z,pd=Math.hypot(px,pz);if(collide&&pd<3&&pd>.01&&mode!=='countdown'){const nx=v.x+px/pd*3.1,nz=v.z+pz/pd*3.1;if(!api.hit(nx,nz)){state.x=nx;state.z=nz}state.vx*=.45;state.vz*=.45;state.driftChain=0;state.driftTime=0;state.driftMultiplier=1;state.driftGrace=0;if(last===0){toast('Traffic collision');last=1.5}}}} 
+ function stepTraffic(dt,collide=true){last=Math.max(0,last-dt);for(const v of traffic){let travel=v.speed*dt;for(let i=0;i<20&&travel>1e-6;i++){const b=v.path[(v.seg+1)%v.path.length],dx=b[0]-v.x,dz=b[1]-v.z,d=Math.hypot(dx,dz);if(d>1e-6)v.yaw=Math.atan2(dx,dz);if(d<=travel){v.x=b[0];v.z=b[1];v.seg=(v.seg+1)%v.path.length;travel-=d}else{v.x+=dx/d*travel;v.z+=dz/d*travel;travel=0}}v.car.position.set(v.x,0,v.z);v.car.rotation.y=v.yaw;
+ const px=state.x-v.x,pz=state.z-v.z,pd=Math.hypot(px,pz);if(collide&&pd<3&&pd>.01&&mode!=='countdown'){const nx=v.x+px/pd*3.1,nz=v.z+pz/pd*3.1;if(!api.hit(nx,nz)){state.x=nx;state.z=nz}state.vx*=.45;state.vz*=.45;state.speed=Math.hypot(state.vx,state.vz);state.driftChain=0;state.driftTime=0;state.driftMultiplier=1;state.driftGrace=0;if(last===0){toast('Traffic collision');last=1.5}}}} 
  api.stepTourTraffic=dt=>stepTraffic(dt,false);
  frameHooks.push(dt=>stepTraffic(dt,true));
  mapHooks.push((ctx,point)=>{ctx.fillStyle='#b3bec8';for(const v of traffic){const [x,y]=point(v.x,v.z);ctx.fillRect(x-1,y-1,2,2)}});
