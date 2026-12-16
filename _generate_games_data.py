@@ -8,6 +8,7 @@ EXCLUDED_FILES = {
     "index.html",
     "back-it-up.html",
     "rig-master-articulated-precision.html",
+    "crazy-kitchen.html",  # Redirect to Sizzle Shift: World Tour
 }
 
 icon_rules = [
