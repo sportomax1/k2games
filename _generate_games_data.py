@@ -12,10 +12,18 @@ EXCLUDED_FILES = {
 }
 
 icon_rules = [
+    (re.compile(r"weather|forecast", re.I), "🌦️"),
+    (re.compile(r"\bseat(s|ing)?\b", re.I), "🪑"),
+    (re.compile(r"duck|mallard|quack", re.I), "🦆"),
+    (re.compile(r"boomerang", re.I), "🪃"),
+    (re.compile(r"pizza", re.I), "🍕"),
+    (re.compile(r"chef|kitchen|sizzle", re.I), "👨‍🍳"),
+    (re.compile(r"basketball|hoops|dunk|court[- ]?vision", re.I), "🏀"),
+    (re.compile(r"racing|speedway|drift", re.I), "🏎️"),
     (re.compile(r"tool|repair|fix|scrub|clean|mower", re.I), "🛠️"),
     (re.compile(r"hog|pig", re.I), "🐷"),
     (re.compile(r"lasso|frontier|cowboy|bull|rodeo", re.I), "🤠"),
-    (re.compile(r"truck|parking|back[- ]?it[- ]?up|rig|road|drive|traffic|street|route|subway|train|rail|bus|taxi|delivery|courier", re.I), "🚚"),
+    (re.compile(r"truck|parking|back[- ]?it[- ]?up|\brig\b|road|drive|traffic|street|route|subway|train|rail|bus|taxi|delivery|courier", re.I), "🚚"),
     (re.compile(r"basket|hoops|dunk|rim|court|nashball|half[- ]?court", re.I), "🏀"),
     (re.compile(r"baseball|slugger|home[- ]?run|hits?[- ]?and[- ]?outs|duel[- ]?at[- ]?the[- ]?plate", re.I), "⚾"),
     (re.compile(r"football|gridiron|fieldgoal|touchdown", re.I), "🏈"),
@@ -31,7 +39,7 @@ icon_rules = [
     (re.compile(r"farm|garden|harvest|tree|leaf|flora|nature|jungle|forest|island|beach|canopy|canyon|desert|valley|mountain|expedition|wild|zoo|animal|critter|sheep|cow|duck|mallard|panda|turtle|dog|cat|mouse|frog|bird|snake|fox|wolf|bear|rabbit|giraffe|rhino|donkey|worm|centipede|fetch|leash|lumberjack", re.I), "🌿"),
     (re.compile(r"space|orbit|galaxy|star|moon|solar|planet|astro|cosmic|alien|spacecraft|rocket|satellite|meteor|nebula|quantum|asteroids|lunar", re.I), "🚀"),
     (re.compile(r"card|blackjack|poker|slots|roulette|craps|dice|mahjong|reversi|checkers|chess|backgammon|shutthebox|claim|tiles?|yahtzee|domino|rack[- ]?o|call[- ]?the[- ]?card|push|suit|qwingo", re.I), "🃏"),
-    (re.compile(r"cook|kitchen|pizza|burger|food|fruit|banana|tomato|cookie|chef|baker|sizzle|flavor|grill|eat|restaurant|seat", re.I), "🍔"),
+    (re.compile(r"cook|kitchen|pizza|burger|food|fruit|banana|tomato|cookie|chef|baker|sizzle|flavor|grill|\beat\b|restaurant", re.I), "🍔"),
     (re.compile(r"city|town|control|tycoon|builder|tower|castle|bridge|house|home|shop|mall|market|real[- ]?life|life[- ]?sim|room", re.I), "🏙️"),
     (re.compile(r"music|mix|drum|beat|dj|piano|guitar|song|audio|sound|symphony", re.I), "🎵"),
     (re.compile(r"claw|coin|cash|bank|crypto|money|treasure|loot|gem|diamond|gold|collector", re.I), "💰"),
