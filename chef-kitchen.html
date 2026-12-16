@@ -67,6 +67,21 @@ main{padding:5px}header{gap:4px}header button{padding:6px}.logo{font-size:1.5em}
 #hint{font-size:12px}#hero{margin:4px auto}#intro button{font-size:1em}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#plate{background:transparent;box-shadow:none;border:none;padding:0;flex:none!important}
+#plate:active,#plate:hover{transform:none}
+#plate:before{pointer-events:none}
+.counter,.counter *{cursor:none;touch-action:manipulation}
+.target{outline:3px dashed #ffdc53;outline-offset:1px}
+#plate.target{border-radius:50%;outline-color:#bf431a}
+#hand{position:fixed;left:0;top:0;width:clamp(72px,9vw,119px);pointer-events:none;z-index:10;filter:drop-shadow(3px 7px 3px #27151455);will-change:transform}
+#hand svg{width:100%;overflow:visible;transform-origin:24% 3%;transform:rotate(-23deg)}
+#held{position:absolute;width:83%;left:-30%;top:-31%;transform:rotate(-10deg)}
+#hand.full .point,#hand:not(.full) .grip{display:none}
+#hand.full svg{transform:translate(-9%,-21%) rotate(-23deg)}
+#game{padding-bottom:65px}
+#hint{min-height:3.2em}
+@media(max-width:650px){#pass #plate{width:min(34vw,17vh)}}
+@media(pointer:coarse){.counter{touch-action:none}}
 </style>
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-CCZ9JJGEDP"></script>
     <script>
@@ -86,7 +101,7 @@ main{padding:5px}header{gap:4px}header button{padding:6px}.logo{font-size:1.5em}
 <div id="hero"></div>
 <div id="intro"><small id="best"></small>
 <button class="red" id="start">Start shift · 2:30</button><button id="practice">Practice</button>
-<div>Tap patties to grill. Chop veggies with three taps.<br>Stack the ticket ingredients in any order and serve!</div></div>
+<div>Pick up food, then tap a highlighted station or drag it there.<br>Grill patties, chop veggies three times and carry each layer to the plate.</div></div>
 </div>
 <div id="game" hidden>
 <div id="tickets"></div><div id="hint" role="status"></div>
@@ -94,12 +109,28 @@ main{padding:5px}header{gap:4px}header button{padding:6px}.logo{font-size:1.5em}
 <div class="work">
 <section id="stove"><small>Double grill</small><div class="pans"><button class="pan" id="left"></button><button class="pan" id="right"></button></div></section>
 <button id="board"></button>
-<section id="pass"><small id="count"></small><div id="plate"></div>
+<section id="pass"><small id="count"></small><button id="plate" aria-label="Place food on plate"></button>
 <div class="line"><button id="undo">↶ Undo</button><button class="red" id="serve">Serve</button></div></section>
 </div>
 <div id="bins"></div></div>
 </div>
 </main>
+<div id="hand" hidden aria-hidden="true">
+<div id="held"></div>
+<svg viewBox="0 0 110 200" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <radialGradient id="glove" cx=".38" cy=".28" r=".77"><stop stop-color="#fff"/><stop offset=".6" stop-color="#fffaf1"/><stop offset="1" stop-color="#a6bcc4"/></radialGradient>
+ <linearGradient id="sleeve"><stop stop-color="#8a2119"/><stop offset=".36" stop-color="#ff5941"/><stop offset=".74" stop-color="#d33524"/><stop offset="1" stop-color="#91251b"/></linearGradient>
+</defs>
+<g stroke="#50251c" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" fill="url(#glove)">
+ <path fill="url(#sleeve)" d="M35 103L22 211H111L84 102Z"/>
+ <path class="point" d="M32 100Q18 90 7 66C1 52 12 47 24 58L16 19C12 0 34 -2 38 15L45 43C47 31 61 32 65 43C69 36 82 39 84 51C92 45 103 54 102 68Q102 88 84 106Z"/>
+ <path class="grip" d="M33 104C19 91 8 75 6 60C4 49 15 45 24 56L29 63L24 43C20 27 37 21 44 36C48 21 64 26 66 39C74 30 86 37 86 49C96 44 104 55 102 68Q102 89 84 106Z"/>
+ <path d="M45 42L48 55M65 43L68 56M84 51L85 61M24 58L33 70" fill="none" stroke="#907269" stroke-width="2.7"/>
+ <path d="M28 99Q25 91 39 94L85 99Q98 101 92 116Q90 122 79 120L34 115Q24 114 28 99Z"/>
+ <path d="M35 131L31 175" stroke="#ff9676" stroke-width="4"/>
+ <circle cx="77" cy="136" r="5"/>
+</g></svg></div>
 <dialog id="modal"><h2 id="heading"></h2><p id="summary"></p><button class="gold" id="resume">Resume</button><button id="again">Restart</button><button id="home">Menu</button></dialog>
 <script>
 'use strict';
@@ -128,17 +159,17 @@ $('sound').onclick=()=>{
  $('sound').textContent=enabled?'Sound on':'Sound off';beep();
 };
 function menu(){
- $('modal').close();s=null;
+ $('modal').close();s=null;hideHand();
  $('game').hidden=$('stats').hidden=$('pause').hidden=true;
  $('menu').hidden=$('brand').hidden=false;
  $('best').textContent='Best shift · $'+best;
 }
 function start(practice){
  $('modal').close();
- s={practice,time:150,score:0,combo:1,served:0,missed:0,orders:[],next:0,pans:[null,null],plate:[],veg:0,chops:0,msg:'',ttl:0,paused:false};
+ s={held:0,practice,time:150,score:0,combo:1,served:0,missed:0,orders:[],next:0,pans:[null,null],plate:[],veg:0,chops:0,msg:'',ttl:0,paused:false};
  $('menu').hidden=$('brand').hidden=true;
  $('game').hidden=$('stats').hidden=$('pause').hidden=false;
- addOrder(0);last=performance.now();draw();
+ addOrder(0);last=performance.now();draw();rest();
 }
 function addOrder(index=Math.floor(Math.random()*recipes.length)){
  const [name,price,time,items]=recipes[index];
@@ -149,30 +180,43 @@ function put(id){
  if(s.plate.length>=6){notify('Plate full · Undo a layer first');return false}
  s.plate.push(id);s.ttl=0;beep(550);return true;
 }
+function destination(){
+ if(s.held===3)return 'Place patty in an empty pan';
+ if(s.held>=8)return 'Place on the chopping board';
+ return 'Place on the plate';
+}
+function take(id){
+ s.held=id;s.ttl=0;beep(410);
+}
 function ingredient(id){
- if(id===3){
-  const i=s.pans.indexOf(null);
-  if(i<0)return notify('Both pans are busy');
-  s.pans[i]=0;notify('Grilling · Tap the pan when ready',180);
- }else if(id>=8){
-  if(s.veg)return notify('Finish chopping first');
-  s.veg=id;s.chops=0;s.ttl=0;
- }else if(id===2){
-  if(s.plate.includes(1))return notify('Both bun halves are on the plate');
-  put(s.plate.includes(2)?1:2);
- }else put(id);
+ if(s.held)return notify(destination()+' · Cancel to put back');
+ if(id===2&&s.plate.includes(1))return notify('Both bun halves are on the plate');
+ take(id===2&&s.plate.includes(2)?1:id);
+}
+function place(){
+ if(!s.held)return notify('Pick up food first');
+ if(s.held===3||s.held>=8)return notify(destination());
+ if(put(s.held))s.held=0;
 }
 function chop(){
- if(!s.veg)return notify('Choose lettuce or tomato');
- if(s.chops<2){s.chops++;s.ttl=0;beep(210)}
- else if(put(s.veg-2)){s.veg=0;s.chops=0}
+ if(!s.veg){
+  if(s.held<8)return notify('Bring lettuce or tomato here');
+  s.veg=s.held;s.held=0;s.chops=0;s.ttl=0;beep(260);return;
+ }
+ if(s.held)return notify('Free your hand first');
+ if(s.chops===3){take(s.veg-2);s.veg=0;s.chops=0;return}
+ s.chops++;s.ttl=0;beep(190);
 }
 function pan(i){
  const t=s.pans[i];
- if(t===null)return ingredient(3);
+ if(t===null){
+  if(s.held!==3)return notify('Bring a raw patty here');
+  s.pans[i]=0;s.held=0;notify('Grilling · Pick up when ready',180);return;
+ }
  if(t>=11){s.score=Math.max(0,s.score-30);s.pans[i]=null;notify('Burnt patty cleared · −$30',110)}
  else if(t<5)notify('Wait for the green light');
- else if(put(4))s.pans[i]=null;
+ else if(s.held)notify('Free your hand first');
+ else {take(4);s.pans[i]=null}
 }
 // Consume each plated ingredient once, including the two patties on a Double Smash.
 function check(order){
@@ -210,12 +254,12 @@ function advance(dt){
   const n=s.pans[i]=t+dt;
   if(n>=11)notify('Burnt! Tap the pan to clear',100);
   else if(t<8.5&&n>=8.5)notify('Grab that patty now!',750);
-  else if(t<5&&n>=5)notify('Patty ready · Tap to plate',880);
+  else if(t<5&&n>=5)notify('Patty ready · Tap to pick up',880);
  });
 }
 function renderPan(id,t){
  const el=$(id),empty=t===null,burnt=t>=11,ready=t>=5;
- const text=empty?'Grill patty':burnt?'Clear −$30':ready?'Plate · '+Math.ceil(11-t)+'s':'Cook · '+Math.ceil(5-t)+'s';
+ const text=empty?'Pan ready':burnt?'Clear −$30':ready?'Take · '+Math.ceil(11-t)+'s':'Cook · '+Math.ceil(5-t)+'s';
  el.className='pan '+(t>=8.5?'warn':ready?'ready':'');
  const art=empty?11:burnt?10:ready?4:3;
  if(el.dataset.art!=art){
@@ -240,18 +284,23 @@ function draw(){
   '<meter min="0" low=".25" high=".5" optimum="1" max="1" value="'+(o.left/o.time).toFixed(2)+'"></meter></article>';
  }).join(''));
  $('serve').classList.toggle('match',match);
- const hint=match?'Ready to serve!':!valid?'Extra ingredient · Undo to fix':s.veg?'Tap the chopping board':s.pans.some(t=>t>=5&&t<11)?'Tap a cooked patty to plate it':'Tap ingredients to match any ticket · Use two buns';
+ const targets=s.held===3?['left','right'].filter((v,i)=>s.pans[i]===null):s.held>=8?(s.veg?[]:['board']):s.held?['plate']:[];
+ for(const id of ['left','right','board','plate'])$(id).classList.toggle('target',targets.includes(id));
+ $('undo').textContent=s.held?'Cancel':'↶ Undo';
+ $('hand').classList.toggle('full',!!s.held);
+ html('held',s.held?sprite(s.held):'');
+ const hint=s.held?names[s.held]+' in hand · '+(targets.length?destination():'Station busy · Cancel to free your hand'):s.chops===3?'Pick up chopped veggies':match?'Ready to serve!':!valid?'Extra ingredient · Undo to fix':s.veg?'Tap the chopping board':s.pans.some(t=>t>=5&&t<11)?'Tap a cooked patty to pick it up':'Pick up an ingredient · Tap its destination';
  const msg=s.ttl>0?s.msg:hint;
  if($('hint').textContent!==msg)$('hint').textContent=msg;
  renderPan('left',s.pans[0]);renderPan('right',s.pans[1]);
- html('board','<small>Chopping board</small>'+sprite(s.veg||11)+(s.veg?'Chop · '+(3-s.chops)+' left':'Pick veggies'));
+ html('board','<small>Chopping board</small>'+sprite(s.veg?(s.chops===3?s.veg-2:s.veg):11)+(s.veg?s.chops===3?'Pick up':'Chop · '+(3-s.chops)+' left':'Pick veggies'));
  $('count').textContent='Plate · '+s.plate.length+'/6';
  const layers=s.plate.slice().sort((a,b)=>[2,4,5,7,6,1].indexOf(a)-[2,4,5,7,6,1].indexOf(b));
  html('plate',layers.map((id,i)=>sprite(id,'bottom:'+(-3+i*10)+'%;transform:scaleY('+(id===1?.73:id===2?.52:.42)+')')).join(''));
 }
 function pause(end=false){
  if(!s||s.paused)return;
- s.paused=true;
+ s.paused=true;hideHand();
  if(end&&!s.practice){
   best=Math.max(best,s.score);try{localStorage.burgerMasterBest=best}catch{}
  }
@@ -259,16 +308,63 @@ function pause(end=false){
  $('summary').textContent='$'+s.score+' · '+s.served+' served · '+s.missed+' missed';
  $('resume').hidden=end;$('again').textContent=end?'Play again':'Restart';$('modal').showModal();
 }
-function bind(id,fn){$(id).onclick=()=>{if(s&&!s.paused){fn();draw()}}}
+const counter=document.querySelector('.counter'),hand=$('hand');
+let drag=null,returnTimer;
+function hideHand(){clearTimeout(returnTimer);drag=null;hand.hidden=true}
+function reach(x,y,animate=false){
+ clearTimeout(returnTimer);
+ hand.hidden=false;
+ hand.style.transition=animate?'transform .19s ease-out':'none';
+ hand.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-24%,-4%)';
+}
+function rest(){
+ if(!s||s.paused)return;
+ const r=$('bins').getBoundingClientRect();
+ reach(r.left+r.width*.58,Math.min(innerHeight-36,r.bottom+44),true);
+}
+function act(button){
+ if(!button?.action||!s||s.paused)return;
+ const chopping=button.id==='board'&&s.veg&&!s.held&&s.chops<3;
+ button.action();draw();
+ hand.querySelector('svg').animate(chopping?[{rotate:'-25deg',translate:'0 -18px'},{rotate:'8deg',translate:'0 5px'},{rotate:'0deg'}]:[{scale:1},{scale:.83},{scale:1}],{duration:170});
+}
+function bind(id,fn){
+ const b=$(id);b.action=fn;
+ b.onclick=e=>{if(!e.detail){const r=b.getBoundingClientRect();reach(r.x+r.width/2,r.y+r.height/2,true);act(b)}};
+}
+function at(e){return document.elementFromPoint(e.clientX,e.clientY)?.closest('.counter button')}
+counter.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0||drag)return;
+ const b=at(e);if(!b)return;
+ counter.setPointerCapture(e.pointerId);
+ reach(e.clientX,e.clientY);
+ const pickup=!s.held&&(b.closest('#bins')||b.id==='board'&&s.chops===3||b.matches('.pan')&&s.pans[Number(b.id==='right')]>=5);
+ drag={id:e.pointerId,b,pickup};
+ if(pickup)act(b);
+};
+counter.onpointermove=e=>{
+ if(e.isPrimary&&s&&!s.paused)reach(e.clientX,e.clientY);
+};
+counter.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return;
+ const b=at(e);
+ if(b&&(drag.b===b?!drag.pickup:s.held&&['plate','left','right','board'].includes(b.id)))act(b);
+ drag=null;
+ if(e.pointerType!=='mouse')returnTimer=setTimeout(rest,130);
+};
+counter.onpointercancel=()=>{drag=null;rest()};
+counter.onpointerleave=()=>{if(!drag)returnTimer=setTimeout(rest,150)};
+window.addEventListener('resize',rest);
+
 for(const id of [2,3,5,8,9]){
  const b=document.createElement('button');b.id='bin'+id;
  b.innerHTML=sprite(id===2?1:id)+names[id];$('bins').append(b);
  bind(b.id,()=>ingredient(id));
 }
-bind('board',chop);bind('serve',serve);bind('undo',()=>{s.plate.pop();s.ttl=0});
+bind('board',chop);bind('serve',serve);bind('plate',place);bind('undo',()=>{if(s.held)s.held=0;else s.plate.pop();s.ttl=0});
 bind('left',()=>pan(0));bind('right',()=>pan(1));
 $('pause').onclick=()=>pause();$('modal').oncancel=e=>e.preventDefault();
-$('resume').onclick=()=>{$('modal').close();last=performance.now();s.paused=false};
+$('resume').onclick=()=>{$('modal').close();last=performance.now();s.paused=false;rest()};
 $('again').onclick=()=>start(s.practice);$('home').onclick=menu;
 $('start').onclick=()=>start(false);$('practice').onclick=()=>start(true);
 document.onvisibilitychange=()=>{if(document.hidden)pause()};
