@@ -56,7 +56,8 @@ let record={wins:0,matches:0,goals:0};try{record={...record,...JSON.parse(localS
 const save=()=>{try{localStorage.setItem('pond-league-settings',JSON.stringify(cfg));localStorage.setItem('pond-league-record',JSON.stringify(record))}catch{}};
 let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance',alpha:false});}catch(err){$('loadText').textContent='WebGL is unavailable on this device. Try another browser with hardware acceleration.';throw err}
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.14;$('world').appendChild(renderer.domElement);
+const maxRatio=()=>Math.min(devicePixelRatio,1.5,Math.sqrt(1350000/(innerWidth*innerHeight)));
+let renderRatio=maxRatio(),fpsEMA=1/60,scaleFrames=0;renderer.setPixelRatio(renderRatio);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.14;$('world').appendChild(renderer.domElement);
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.1,180);
 scene.background=new THREE.Color(venues.harbor.sky);scene.fog=new THREE.Fog(venues.harbor.sky,65,130);
 const hemi=new THREE.HemisphereLight(0xe1f7f4,0x638997,2.0);scene.add(hemi);
@@ -65,7 +66,7 @@ const fill=new THREE.DirectionalLight(0xc6eafd,1.1);fill.position.set(15,12,-19)
 const arena=new THREE.Group();scene.add(arena);
 const mat=(color,roughness=.56,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const mGold=mat(0xf9bd39,.37),mCream=mat(0xffedc4,.44),mBeak=mat(0xf28c35,.38),mDark=mat(0x102f40,.25),mWhite=mat(0xfffcf0,.37),mBlue=mat(0x36a8b9,.48),mRed=mat(0xe97c4c,.49),mDeck=mat(0xe2bb87),mEdge=mat(0xffe7be),mSeat=mat(0x31576b),mRail=mat(0xf9dfaf,.4,.05),mStripe=mat(0xf7f1d8),mTile=mat(0x238b9a,.6);
-const sphereGeo=new THREE.SphereGeometry(1,24,16), boxGeo=new THREE.BoxGeometry(1,1,1), cylGeo=new THREE.CylinderGeometry(1,1,1,24), torusGeo=new THREE.TorusGeometry(1,.10,10,48);
+const sphereGeo=new THREE.SphereGeometry(1,24,16), lowSphere=new THREE.SphereGeometry(1,12,8), boxGeo=new THREE.BoxGeometry(1,1,1), cylGeo=new THREE.CylinderGeometry(1,1,1,24), torusGeo=new THREE.TorusGeometry(1,.10,10,48);
 function mesh(g,m,p,x=0,y=0,z=0,sx=1,sy=1,sz=1){const q=new THREE.Mesh(g,m);q.position.set(x,y,z);q.scale.set(sx,sy,sz);p.add(q);return q}
 const sphere=(p,m,x,y,z,sx,sy=sx,sz=sx)=>mesh(sphereGeo,m,p,x,y,z,sx,sy,sz);
 const box=(p,m,x,y,z,sx,sy,sz)=>mesh(boxGeo,m,p,x,y,z,sx,sy,sz);
@@ -134,12 +135,12 @@ function goal(side,m){
 }
 goal(-1,mRed);goal(1,mBlue);
 // Spectator seats with colorful stylized crowd figures, pooled in instancing.
-const people=new THREE.InstancedMesh(sphereGeo,mWhite,144), heads=new THREE.InstancedMesh(sphereGeo,mWhite,144);let k=0;
+const people=new THREE.InstancedMesh(lowSphere,mWhite,144), heads=new THREE.InstancedMesh(lowSphere,mWhite,144);let k=0;
 const o=new THREE.Object3D(),palette=[0xd39d69,0xffd09f,0x97654f,0xeeb58d],shirt=[0xfcdf85,0x69b6bd,0xe88961,0x9cb6aa,0xd4e7e4,0x677f99];
 for(let s of [-1,1])for(let r=0;r<3;r++)for(let z=-20;z<21;z+=1.8){if(k>=144)break;let yy=1.7+r*.86,xx=s*(23.3+r*1.25);o.position.set(xx,yy,z);o.scale.set(.29,.48,.30);o.updateMatrix();people.setMatrixAt(k,o.matrix);people.setColorAt(k,new THREE.Color(shirt[k%shirt.length]));o.position.y+=.55;o.scale.set(.23,.24,.23);o.updateMatrix();heads.setMatrixAt(k,o.matrix);heads.setColorAt(k,new THREE.Color(palette[k%palette.length]));k++}
 people.count=heads.count=k;arena.add(people,heads);
 const palmTrunk=mat(0xb78755),palmLeaf=mat(0x496f52),palmLight=mat(0x6b9966);
-function palm(x,z,seed){let height=rand(5.7,8.1),p=new THREE.Group();arena.add(p);p.position.set(x,.5,z);const dx=Math.sin(seed)*.8, dz=Math.cos(seed)*.7;for(let i=0;i<9;i++){const f=i/9,n=(i+1)/9;pipe(p,palmTrunk,[dx*f*f,height*f,dz*f*f],[dx*n*n,height*n,dz*n*n],.19-.07*f);}for(let i=0;i<8;i++){let ang=i*TAU/8+seed;for(let j=0;j<5;j++){let f=j/4;let leaf=sphere(p,j%2?palmLeaf:palmLight,dx+Math.cos(ang)*f*2.2,height+.2+Math.sin(f*Math.PI)*.8-f*.65,dz+Math.sin(ang)*f*2.2,.84-.1*f,.09,.36-.12*f);leaf.rotation.y=-ang;leaf.rotation.z=-.2+.35*f;}}}
+function palm(x,z,seed){let height=rand(5.7,8.1),p=new THREE.Group();arena.add(p);p.position.set(x,.5,z);const dx=Math.sin(seed)*.8, dz=Math.cos(seed)*.7;for(let i=0;i<9;i++){const f=i/9,n=(i+1)/9;pipe(p,palmTrunk,[dx*f*f,height*f,dz*f*f],[dx*n*n,height*n,dz*n*n],.19-.07*f);}for(let i=0;i<8;i++){let ang=i*TAU/8+seed;for(let j=0;j<5;j++){let f=j/4;let leaf=mesh(lowSphere,j%2?palmLeaf:palmLight,p,dx+Math.cos(ang)*f*2.2,height+.2+Math.sin(f*Math.PI)*.8-f*.65,dz+Math.sin(ang)*f*2.2,.84-.1*f,.09,.36-.12*f);leaf.rotation.y=-ang;leaf.rotation.z=-.2+.35*f;}}}
 for(let s of [-1,1])for(let x of [-30,-18,18,30])palm(x,s*29,x*.7+s);
 for(let s of [-1,1])for(let z of [-25,0,25]){let x=s*31;pipe(arena,mRail,[x,0,z],[x,9.5,z],.18);pipe(arena,mRail,[x,9.5,z],[x-s*2.2,9.5,z],.13);box(arena,mCream,x-s*2.2,9.5,z,2.7,.45,.9);for(let i=0;i<3;i++)box(arena,mWhite,x-s*2.2+i*.7-.7,9.3,z,.6,.14,.75);}
 // Merge static arena primitives into instance batches to keep mobile GPU draw calls low.
@@ -296,7 +297,7 @@ $('pauseBtn').onclick=pause;$('cameraBtn').onclick=cameraChange;$('soundBtn').on
 const j=$('joystick');function moveJoy(e){let bb=j.getBoundingClientRect(),dx=e.clientX-bb.left-bb.width/2,dz=e.clientY-bb.top-bb.height/2,lim=bb.width*.32,m=Math.hypot(dx,dz);if(m>lim){dx*=lim/m;dz*=lim/m}joy.x=dx/lim;joy.z=dz/lim;$('stick').style.transform='translate('+dx+'px,'+dz+'px)'}
 j.onpointerdown=e=>{e.preventDefault();if(joy.id!==null)return;joy.id=e.pointerId;j.setPointerCapture(e.pointerId);moveJoy(e)};j.onpointermove=e=>{if(e.pointerId===joy.id)moveJoy(e)};function unJoy(e){if(e.pointerId!==joy.id)return;joy.id=null;joy.x=joy.z=0;$('stick').style.transform=''}j.onpointerup=j.onpointercancel=j.onlostpointercapture=unJoy;
 $('kickBtn').onpointerdown=e=>{e.preventDefault();kickQueued=true;$('kickBtn').classList.add('active');$('kickBtn').setPointerCapture(e.pointerId)};$('kickBtn').onpointerup=$('kickBtn').onpointercancel=$('kickBtn').onlostpointercapture=()=>{$('kickBtn').classList.remove('active')};$('switchBtn').onclick=switchPlayer;$('dashBtn').onpointerdown=e=>{e.preventDefault();boostHeld=true;$('dashBtn').classList.add('active');$('dashBtn').setPointerCapture(e.pointerId)};$('dashBtn').onpointerup=$('dashBtn').onpointercancel=$('dashBtn').onlostpointercapture=()=>{boostHeld=false;$('dashBtn').classList.remove('active')};
-function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();forceCam=true}window.addEventListener('resize',resize);
+function resize(){renderRatio=Math.min(renderRatio,maxRatio());renderer.setPixelRatio(renderRatio);renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();forceCam=true}window.addEventListener('resize',resize);
 const map=$('minimap').getContext('2d');function drawMap(){const w=130,h=150,x=12,y=8,ww=w-24,hh=h-16;map.clearRect(0,0,w,h);map.fillStyle='#184852';map.fillRect(x,y,ww,hh);map.strokeStyle='#b8e4dc80';map.lineWidth=1;map.strokeRect(x,y,ww,hh);map.beginPath();map.moveTo(x,h/2);map.lineTo(w-x,h/2);map.stroke();map.beginPath();map.arc(w/2,h/2,13,0,TAU);map.stroke();const mp=(X,Z)=>[x+(X+W)/(W*2)*ww,y+(Z+L)/(L*2)*hh];map.fillStyle='#df8b61';map.fillRect(w/2-18,y-4,36,5);map.fillStyle='#5dbec9';map.fillRect(w/2-18,h-y-1,36,5);ducks.forEach((d,i)=>{const [xx,zz]=mp(d.x,d.z);map.beginPath();map.arc(xx,zz,i===controlled?6:4.2,0,TAU);map.fillStyle=d.team?'#e88961':i===controlled?'#ffda70':'#5dbec9';map.fill();if(i===controlled){map.strokeStyle='#fff6df';map.lineWidth=1.5;map.stroke()}});const [bx,bz]=mp(ball.x,ball.z);map.beginPath();map.arc(bx,bz,3.8,0,TAU);map.fillStyle='#fff9e9';map.fill()}
 let forceCam=true;const look=new THREE.Vector3(0,0,0),targetLook=new THREE.Vector3(),targetCam=new THREE.Vector3();
 function updateCamera(dt,now){
@@ -306,7 +307,7 @@ function updateCamera(dt,now){
   let a=.28+Math.sin(now*.15)*.13;targetCam.set(43*Math.sin(a)+7,22,36*Math.cos(a));targetLook.set(portrait?0:-4,0,-5);
  }else if(cfg.camera==='follow'&&d){
   let depth=portrait?21:15.8,height=portrait?17:12.8;
-  targetCam.set(clamp(d.x*.84,-10,10),height,clamp(d.z+depth,-13,L+19));targetLook.set(lerp(d.x,ball.x,.26),.4,clamp(d.z-5,-L+2,L-5))
+  targetCam.set(clamp(d.x*.84,-10,10),height,clamp(d.z+depth,-13,L+19));targetLook.set(lerp(d.x,ball.x,.26),.4,clamp(d.z-7,-L+2,L-5))
  }else{
   // Fit the whole playing surface at both desktop and portrait aspect ratios.
   let factor=Math.max(1,.72/aspect);targetCam.set(0,69*factor,24*factor);targetLook.set(0,0,1.1);
@@ -314,7 +315,7 @@ function updateCamera(dt,now){
  let a=forceCam?1:1-Math.exp(-dt*4.4);cam.position.lerp(targetCam,a);look.lerp(targetLook,a);cam.lookAt(look);forceCam=false;
 }
 let prev=performance.now(),acc=0,lastHud=0,frameTime=0;
-function animate(nowMs){requestAnimationFrame(animate);let dt=Math.min(.052,Math.max(.001,(nowMs-prev)/1000));prev=nowMs;let t=nowMs/1000;waterMat.uniforms.t.value=t;
+function animate(nowMs){requestAnimationFrame(animate);let rawDt=Math.max(.001,(nowMs-prev)/1000),dt=Math.min(.65,rawDt);prev=nowMs;let t=nowMs/1000;fpsEMA=.82*fpsEMA+.18*Math.min(rawDt,1);scaleFrames++;if(scaleFrames>=8&&fpsEMA>.048&&renderRatio>.52){renderRatio=Math.max(.52,renderRatio*.76);renderer.setPixelRatio(renderRatio);scaleFrames=0}else if(scaleFrames>=180&&fpsEMA<.019&&renderRatio<maxRatio()-.08){renderRatio=Math.min(maxRatio(),renderRatio*1.12);renderer.setPixelRatio(renderRatio);scaleFrames=0}waterMat.uniforms.t.value=t;
  if(state!=='paused'&&state!=='finished'&&state!=='menu'){acc+=dt;while(acc>=1/60){step(1/60);acc-=1/60}}else{acc=0}
  ducks.forEach((d,i)=>{let moving=Math.hypot(d.vx,d.vz),bob=Math.sin(t*3.5+i*1.7)*.08;d.root.position.set(d.x,bob,d.z);d.root.rotation.y=d.angle;d.body.rotation.z=Math.sin(t*5+i)*.045*(.4+moving/7);d.body.rotation.x=d.boosting?-.13:Math.sin(t*3+i)*.035;d.wings.forEach((w,k)=>{w.rotation.z=(k===0?-1:1)*(.25+Math.sin(t*(moving>1?11:3)+i)*.15)});d.r.position.set(d.x,.054,d.z);d.sh.position.set(d.x,.027,d.z);d.sh.material.opacity=.65;});
  const b=ball;ballMesh.position.set(b.x,.71+b.y+Math.sin(t*2.6)*.045,b.z);ballMesh.rotation.x+=b.vz*dt/BR;ballMesh.rotation.z-=b.vx*dt/BR;b.sh.position.set(b.x,.029,b.z);b.sh.material.opacity=.65/(1+b.y*.65);
