@@ -45,7 +45,6 @@ window.K2_GAMES = [
   { f: 'fieldgoal.html', t: 'Field Goal', i: '🏈', c: '2026-02-28T11:40:48-07:00', u: '2026-07-26T22:39:26-06:00', cl: false },
   { f: 'rim-rush-dunk.html', t: 'Rim Rush Dunk', i: '🏀', c: '2026-05-04T10:47:02-06:00', u: '2026-07-26T22:36:29-06:00', cl: false },
   { f: 'flight-controller.html', t: 'Global Flight Controller', i: '🛩️', c: '2026-03-27T21:12:56-06:00', u: '2026-07-26T22:35:45-06:00', cl: false },
-  { f: 'go-fast.html', t: 'Go Fast', i: '🏎️', c: '2026-02-27T15:58:53-07:00', u: '2026-07-26T22:32:54-06:00', cl: false },
   { f: 'scrub-squad.html', t: 'Scrub Squad', i: '🧽', c: '2026-04-10T17:38:01-06:00', u: '2026-07-26T22:32:22-06:00', cl: false },
   { f: 'charge.html', t: 'Rhino Rampage', i: '🦏', c: '2026-03-31T14:26:49-06:00', u: '2026-07-26T22:30:09-06:00', cl: false },
   { f: 'soccer-8bit.html', t: 'Stadium Striker', i: '⚽', c: '2026-03-04T15:44:25-07:00', u: '2026-07-26T22:29:32-06:00', cl: true },
