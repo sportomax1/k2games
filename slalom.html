@@ -1,703 +1,119 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pro Slalom Waterski</title>
-    <style>
-        :root {
-            --ui-font: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            --primary: #00d2ff;
-            --secondary: #3a7bd5;
-        }
-
-        body {
-            margin: 0;
-            overflow: hidden;
-            background: #000;
-            font-family: var(--ui-font);
-            color: white;
-            user-select: none;
-        }
-
-        #game-container {
-            width: 100vw;
-            height: 100vh;
-        }
-
-        #ui-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            padding: 20px;
-            box-sizing: border-box;
-            z-index: 10;
-        }
-
-        .hud-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-        }
-
-        .stat-box {
-            background: rgba(0, 0, 0, 0.5);
-            padding: 10px 20px;
-            border-radius: 8px;
-            border-left: 4px solid var(--primary);
-            backdrop-filter: blur(5px);
-        }
-
-        .stat-label {
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            opacity: 0.8;
-        }
-
-        .stat-value {
-            font-size: 24px;
-            font-weight: bold;
-        }
-
-        .instructions {
-            position: absolute;
-            bottom: 40px;
-            left: 50%;
-            transform: translateX(-50%);
-            text-align: center;
-            background: rgba(0, 0, 0, 0.6);
-            padding: 15px 30px;
-            border-radius: 50px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            transition: opacity 0.5s;
-        }
-
-        .key {
-            display: inline-block;
-            padding: 5px 10px;
-            border: 1px solid white;
-            border-radius: 4px;
-            margin: 0 5px;
-            font-size: 14px;
-        }
-
-        #start-screen {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.8);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            z-index: 20;
-            pointer-events: auto;
-            text-align: center;
-        }
-
-        h1 {
-            font-size: 48px;
-            margin-bottom: 10px;
-            background: linear-gradient(to right, var(--primary), var(--secondary));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        button {
-            padding: 15px 40px;
-            font-size: 20px;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 50px;
-            cursor: pointer;
-            transition: transform 0.2s, background 0.2s;
-            font-family: var(--ui-font);
-            font-weight: bold;
-            margin-top: 20px;
-        }
-
-        button:hover {
-            transform: scale(1.05);
-            background: var(--secondary);
-        }
-
-        #game-over {
-            display: none;
-            color: #ff4b2b;
-        }
-    </style>
-    <!-- Google Analytics -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-CCZ9JJGEDP"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-CCZ9JJGEDP');
-    </script>
-</head>
-<body>
-    <div id="ui-overlay">
-        <div class="hud-top">
-            <div class="stat-box">
-                <div class="stat-label">Score</div>
-                <div class="stat-value" id="score-val">0</div>
-            </div>
-            <div class="stat-box">
-                <div class="stat-label">High Score</div>
-                <div class="stat-value" id="high-score-val">0</div>
-            </div>
-        </div>
-
-        <div class="instructions" id="controls-hint">
-            Use <span class="key">←</span> <span class="key">→</span> or <span class="key">A</span> <span class="key">D</span> to Carve
-        </div>
-    </div>
-
-    <div id="start-screen">
-        <h1>PRO SLALOM</h1>
-        <p>Go around the buoys! Stay inside the gates.</p>
-        <div id="game-over">
-            <h2 id="fail-reason">WIPEOUT!</h2>
-            <p>Final Score: <span id="final-score">0</span></p>
-        </div>
-        <button id="start-btn">START GAME</button>
-    </div>
-
-    <div id="game-container"></div>
-
-    <script type="importmap">
-        {
-            "imports": {
-                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-            }
-        }
-    </script>
-
-    <script type="module">
-        import * as THREE from 'three';
-        import { Sky } from 'three/addons/objects/Sky.js';
-
-        // --- Game Config (Official Metrics) ---
-        // 1 unit = 1 meter
-        const CONFIG = {
-            boatSpeed: 0.6, // m/frame (approx 36mph / 60fps scaled)
-            skierLatAccel: 0.025,
-            skierFriction: 0.96,
-            ropeLength: 23, // slightly longer than standard 18.25m to make game forgiving
-            
-            // Course Dimensions
-            gateWidth: 2.5,
-            buoyWidth: 11.5,
-            entranceGap: 27,
-            buoySpacing: 41,
-            preStartDistance: 200 // Time to get ready
-        };
-
-        // --- State ---
-        let scene, camera, renderer, sky, sun;
-        let skier, boat, rope, water;
-        let courseObjects = [];
-        let particles = [];
-        let score = 0;
-        let highScore = localStorage.getItem('slalom_high_score') || 0;
-        let gameActive = false;
-        let keys = { left: false, right: false };
-        let skierVelX = 0;
-        let courseProgressZ = 0; // Distance travelled
-        
-        // Materials
-        const mats = {
-            redBuoy: new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.2 }),
-            yellowBuoy: new THREE.MeshStandardMaterial({ color: 0xffcc00, roughness: 0.2 }),
-            greenBuoy: new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.2 }),
-            whiteHull: new THREE.MeshStandardMaterial({ color: 0xffffff }),
-            rope: new THREE.LineBasicMaterial({ color: 0xffffff })
-        };
-
-        // --- Init ---
-        function init() {
-            scene = new THREE.Scene();
-            
-            // Camera setup for chase view
-            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
-            
-            renderer = new THREE.WebGLRenderer({ antialias: true });
-            renderer.setPixelRatio(window.devicePixelRatio);
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.shadowMap.enabled = true;
-            document.getElementById('game-container').appendChild(renderer.domElement);
-
-            // Lighting
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
-            scene.add(ambientLight);
-
-            // Sun & Sky
-            initSky();
-
-            // Water
-            const waterGeo = new THREE.PlaneGeometry(2000, 2000);
-            const waterMat = new THREE.MeshStandardMaterial({
-                color: 0x005580,
-                roughness: 0.2,
-                metalness: 0.1,
-                transparent: true,
-                opacity: 0.9
-            });
-            water = new THREE.Mesh(waterGeo, waterMat);
-            water.rotation.x = -Math.PI / 2;
-            water.receiveShadow = true;
-            scene.add(water);
-
-            // Objects
-            createBoat();
-            createSkier();
-            createRope();
-            
-            // Initial Course Generation
-            resetGameLogic();
-
-            // HUD
-            document.getElementById('high-score-val').innerText = highScore;
-
-            // Events
-            window.addEventListener('resize', onWindowResize);
-            window.addEventListener('keydown', (e) => handleKey(e.code, true));
-            window.addEventListener('keyup', (e) => handleKey(e.code, false));
-            document.getElementById('start-btn').addEventListener('click', startGame);
-
-            animate();
-        }
-
-        function initSky() {
-            sky = new Sky();
-            sky.scale.setScalar(450000);
-            scene.add(sky);
-
-            sun = new THREE.Vector3();
-            const uniforms = sky.material.uniforms;
-            uniforms['turbidity'].value = 10;
-            uniforms['rayleigh'].value = 2;
-            uniforms['mieCoefficient'].value = 0.005;
-            uniforms['mieDirectionalG'].value = 0.8;
-
-            const phi = THREE.MathUtils.degToRad(90 - 2); // Elevation
-            const theta = THREE.MathUtils.degToRad(180); // Azimuth
-            sun.setFromSphericalCoords(1, phi, theta);
-            uniforms['sunPosition'].value.copy(sun);
-
-            const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-            dirLight.position.copy(sun).multiplyScalar(100);
-            dirLight.castShadow = true;
-            dirLight.shadow.camera.top = 50;
-            dirLight.shadow.camera.bottom = -50;
-            dirLight.shadow.camera.left = -50;
-            dirLight.shadow.camera.right = 50;
-            scene.add(dirLight);
-        }
-
-        function createBoat() {
-            const group = new THREE.Group();
-            // Simple boat shape
-            const hull = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 6), mats.whiteHull);
-            hull.position.y = 0.3;
-            hull.castShadow = true;
-            group.add(hull);
-            
-            const windshield = new THREE.Mesh(
-                new THREE.BoxGeometry(2, 0.4, 0.1), 
-                new THREE.MeshStandardMaterial({color: 0x88ccff, transparent:true, opacity:0.6})
-            );
-            windshield.position.set(0, 0.9, 0.5);
-            windshield.rotation.x = -0.5;
-            group.add(windshield);
-
-            boat = group;
-            boat.position.set(0, 0, 0);
-            scene.add(boat);
-        }
-
-        function createSkier() {
-            const group = new THREE.Group();
-            
-            // Skier is simple geometry
-            const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffff00 });
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.3), bodyMat);
-            torso.position.y = 1.0;
-            torso.castShadow = true;
-            group.add(torso);
-
-            const head = new THREE.Mesh(new THREE.SphereGeometry(0.25), new THREE.MeshStandardMaterial({ color: 0xffccaa }));
-            head.position.y = 1.6;
-            group.add(head);
-            
-            // Skis
-            const skiGeo = new THREE.BoxGeometry(0.15, 0.05, 1.8);
-            const skiMat = new THREE.MeshStandardMaterial({ color: 0xff0000 });
-            const skiL = new THREE.Mesh(skiGeo, skiMat);
-            const skiR = new THREE.Mesh(skiGeo, skiMat);
-            skiL.position.set(-0.25, 0.05, 0);
-            skiR.position.set(0.25, 0.05, 0);
-            group.add(skiL, skiR);
-
-            skier = group;
-            // Start position behind boat (Positive Z in our chase camera setup)
-            skier.position.set(0, 0, CONFIG.ropeLength);
-            scene.add(skier);
-        }
-
-        function createRope() {
-            // Rope from Boat (0,0,0) to Skier (+Z)
-            const mat = new THREE.LineBasicMaterial({ color: 0xffffff });
-            const points = [new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(0, 1, CONFIG.ropeLength)];
-            const geo = new THREE.BufferGeometry().setFromPoints(points);
-            rope = new THREE.Line(geo, mat);
-            rope.frustumCulled = false;
-            scene.add(rope);
-        }
-
-        // --- Course Generation Logic ---
-
-        class CourseObject {
-            constructor(type, x, z, side = 0) {
-                this.type = type; // 'gate', 'buoy', 'boat_guide'
-                this.initialZ = z; // relative to start of run
-                this.x = x;
-                this.z = z;
-                this.side = side; // -1 left, 1 right, 0 center
-                this.passed = false;
-                this.mesh = this.createMesh();
-                this.mesh.position.set(x, 0, z); // Initial placement far away
-                scene.add(this.mesh);
-            }
-
-            createMesh() {
-                let geo, mat;
-                if (this.type === 'buoy') {
-                    // Turn buoy: Large Red Sphere
-                    geo = new THREE.SphereGeometry(0.4, 16, 16);
-                    mat = mats.redBuoy;
-                } else if (this.type === 'gate') {
-                    // Gate: Green Cylinder
-                    geo = new THREE.CylinderGeometry(0.15, 0.15, 0.5);
-                    mat = mats.greenBuoy; 
-                } else {
-                    // Boat Guide: Small Yellow Cylinder
-                    geo = new THREE.CylinderGeometry(0.08, 0.08, 0.3); // Smaller
-                    mat = mats.yellowBuoy;
-                }
-                const mesh = new THREE.Mesh(geo, mat);
-                mesh.castShadow = true;
-                return mesh;
-            }
-
-            destroy() {
-                scene.remove(this.mesh);
-                this.mesh.geometry.dispose();
-            }
-        }
-
-        function generateCourseSegment(startZ) {
-            let currentZ = startZ;
-
-            // Course Generation Direction: Objects approach from negative Z.
-            
-            // 1. Entrance Gate (Centered)
-            addGate(currentZ);
-            addBoatGuides(currentZ);
-            
-            // 2. The 6 Turn Buoys
-            // Buoy 1 (Right) - 27m AFTER gate
-            currentZ -= CONFIG.entranceGap;
-            addTurnBuoy(1, currentZ); // 1 = Right
-            addBoatGuides(currentZ);
-
-            // Buoys 2-6
-            for (let i = 2; i <= 6; i++) {
-                currentZ -= CONFIG.buoySpacing;
-                // Odd (1, 3, 5) = Right (1)
-                // Even (2, 4, 6) = Left (-1)
-                const side = (i % 2 !== 0) ? 1 : -1;
-                addTurnBuoy(side, currentZ);
-                addBoatGuides(currentZ);
-            }
-
-            // 3. Exit Gate (Centered)
-            currentZ -= CONFIG.entranceGap;
-            addGate(currentZ);
-            addBoatGuides(currentZ);
-
-            return currentZ; 
-        }
-
-        function checkPass(obj) {
-            if (obj.type === 'boat_guide') return; // Ignore guides
-
-            const skierX = skier.position.x;
-
-            if (obj.type === 'gate') {
-                // Must be INSIDE (-2.0 to 2.0 approx)
-                if (Math.abs(skierX) <= 2.0) {
-                     score += 5;
-                     document.getElementById('score-val').innerText = score;
-                } else {
-                    // Missed gate - just no score
-                    showFloatText("MISS", "#ff0000");
-                }
-            } else if (obj.type === 'buoy') {
-                // Must be OUTSIDE
-                let success = false;
-                if (obj.side === -1) { // Left Buoy
-                    if (skierX < obj.x) success = true; // Passed on left
-                } else { // Right Buoy
-                    if (skierX > obj.x) success = true; // Passed on right
-                }
-
-                if (success) {
-                    score += 100;
-                    document.getElementById('score-val').innerText = score;
-                    showFloatText("NICE!", "#00ff00");
-                } else {
-                    showFloatText("MISS", "#ff0000");
-                }
-            }
-        }
-
-        function showFloatText(text, color) {
-            const el = document.createElement('div');
-            el.innerText = text;
-            el.style.position = 'absolute';
-            el.style.color = color;
-            el.style.fontWeight = 'bold';
-            el.style.left = '50%';
-            el.style.top = '30%';
-            el.style.fontSize = '40px';
-            el.style.textShadow = '0 0 10px black';
-            el.style.transform = 'translateX(-50%)';
-            el.style.transition = 'all 1s';
-            el.style.pointerEvents = 'none';
-            document.body.appendChild(el);
-            
-            // Animate
-            requestAnimationFrame(() => {
-                el.style.top = '20%';
-                el.style.opacity = '0';
-            });
-            
-            setTimeout(() => el.remove(), 1000);
-        }
-
-        function addGate(z) {
-            courseObjects.push(new CourseObject('gate', -CONFIG.gateWidth/2, z));
-            courseObjects.push(new CourseObject('gate', CONFIG.gateWidth/2, z));
-        }
-
-        function addTurnBuoy(side, z) {
-            const x = side * CONFIG.buoyWidth;
-            courseObjects.push(new CourseObject('buoy', x, z, side));
-        }
-
-        function addBoatGuides(z) {
-            courseObjects.push(new CourseObject('boat_guide', -1.0, z)); // Slightly narrower for guides
-            courseObjects.push(new CourseObject('boat_guide', 1.0, z));
-        }
-
-        function resetGameLogic() {
-            courseObjects.forEach(o => o.destroy());
-            courseObjects = [];
-            
-            courseProgressZ = 0;
-            score = 0;
-            skierVelX = 0;
-            
-            // Skier Position Logic:
-            // Skier is at +CONFIG.ropeLength (23).
-            // Objects spawn at -Z and move +Z.
-            // To give "Ample Time", start the first gate far negative.
-            
-            let nextStart = -CONFIG.preStartDistance; // e.g., -200
-            
-            // Generate multiple laps extending into the distance (more negative)
-            for(let i=0; i<5; i++) {
-                nextStart = generateCourseSegment(nextStart);
-                nextStart -= 100; // 100m gap between courses
-            }
-            
-            updateCourseObjectPositions();
-        }
-        
-        function updateCourseObjectPositions() {
-            // Objects are static in "Course Space".
-            // We just add courseProgressZ to their Z.
-            courseObjects.forEach(obj => {
-                obj.mesh.position.z = obj.initialZ + courseProgressZ;
-            });
-        }
-
-        // --- Game Loop ---
-
-        function handleKey(code, isPressed) {
-            if (code === 'ArrowLeft' || code === 'KeyA') keys.left = isPressed;
-            if (code === 'ArrowRight' || code === 'KeyD') keys.right = isPressed;
-        }
-
-        function startGame() {
-            resetGameLogic();
-            gameActive = true;
-            document.getElementById('start-screen').style.display = 'none';
-            document.getElementById('game-over').style.display = 'none';
-            document.getElementById('score-val').innerText = '0';
-            document.getElementById('controls-hint').style.opacity = '1';
-        }
-
-        function gameOver(reason) {
-            gameActive = false;
-            document.getElementById('start-screen').style.display = 'flex';
-            document.getElementById('game-over').style.display = 'block';
-            document.getElementById('fail-reason').innerText = reason;
-            document.getElementById('final-score').innerText = score;
-            document.getElementById('start-btn').innerText = 'TRY AGAIN';
-            
-            if (score > highScore) {
-                highScore = score;
-                localStorage.setItem('slalom_high_score', highScore);
-                document.getElementById('high-score-val').innerText = highScore;
-            }
-        }
-
-        function onWindowResize() {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        }
-
-        function animate() {
-            requestAnimationFrame(animate);
-
-            const time = Date.now() * 0.001;
-
-            // Gamepad Polling
-            const pads = navigator.getGamepads();
-            if (pads[0]) {
-                const p = pads[0];
-                if (gameActive) {
-                    keys.left = p.axes[0] < -0.1;
-                    keys.right = p.axes[0] > 0.1;
-                    // Direct velocity injection for better analog feel
-                    skierVelX += p.axes[0] * CONFIG.skierLatAccel * 1.5;
-                } else if (p.buttons[0].pressed || p.buttons[9].pressed) {
-                    startGame();
-                }
-            }
-
-            if (gameActive) {
-                // --- Physics ---
-                let steer = 0;
-                if (keys.left) steer -= 1;
-                if (keys.right) steer += 1;
-
-                // Acceleration
-                skierVelX += steer * CONFIG.skierLatAccel;
-                
-                // Rope Tension / Centering Force
-                const pullBack = -(skier.position.x * 0.005);
-                skierVelX += pullBack;
-                
-                // Friction
-                skierVelX *= CONFIG.skierFriction;
-
-                skier.position.x += skierVelX;
-                
-                // Skier Lean Visuals
-                skier.rotation.z = -skierVelX * 3; // Bank
-                skier.rotation.y = -skierVelX * 2; // Turn
-                
-                // Move World (Boat Speed)
-                courseProgressZ += CONFIG.boatSpeed;
-                
-                // --- Logic & Collision ---
-                const skierZ = skier.position.z; // Constant +23
-                
-                courseObjects.forEach(obj => {
-                    const worldZ = obj.initialZ + courseProgressZ;
-                    obj.mesh.position.z = worldZ;
-                    
-                    if (!obj.passed) {
-                        if (worldZ >= skierZ) {
-                            obj.passed = true;
-                            checkPass(obj);
-                        }
-                    }
-                });
-
-                // Update Rope
-                const positions = rope.geometry.attributes.position.array;
-                positions[0] = boat.position.x; // 0
-                positions[1] = 0.5;
-                positions[2] = 0; // Boat is at 0
-                positions[3] = skier.position.x;
-                positions[4] = 1.0;
-                positions[5] = skier.position.z;
-                rope.geometry.attributes.position.needsUpdate = true;
-
-                // Wake Particles
-                if (Math.random() > 0.5) {
-                    spawnWake(skier.position.x, skier.position.z);
-                }
-                
-                // Camera Chase
-                camera.position.x = THREE.MathUtils.lerp(camera.position.x, skier.position.x * 0.3, 0.1);
-                camera.position.z = skier.position.z + 15;
-                camera.position.y = 6;
-                camera.lookAt(0, 2, skier.position.z - 20); // Look ahead of skier
-
-            } else {
-                const t = Date.now() * 0.0005;
-                camera.position.set(Math.sin(t)*20, 10, 30);
-                camera.lookAt(0,0,0);
-            }
-
-            water.material.opacity = 0.8 + Math.sin(time * 2) * 0.05;
-            updateParticles();
-            renderer.render(scene, camera);
-        }
-
-        function spawnWake(x, z) {
-            const p = new THREE.Mesh(
-                new THREE.PlaneGeometry(0.5, 0.5),
-                new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
-            );
-            p.rotation.x = -Math.PI / 2;
-            p.position.set(x, 0.05, z);
-            scene.add(p);
-            particles.push({ mesh: p, life: 1.0 });
-        }
-
-        function updateParticles() {
-            for (let i = particles.length - 1; i >= 0; i--) {
-                const p = particles[i];
-                p.life -= 0.02;
-                p.mesh.scale.multiplyScalar(1.05); // Expand
-                p.mesh.material.opacity = p.life * 0.5;
-                if (p.life <= 0) {
-                    scene.remove(p.mesh);
-                    particles.splice(i, 1);
-                }
-            }
-        }
-
-        init();
-    </script>
-</body>
-</html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#122b36"><title>Pro Slalom Waterski</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#142e3b;color:#fff;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,select{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #efb980;outline-offset:3px}button:disabled{opacity:.5;cursor:default}#world{position:absolute;inset:0;touch-action:none}canvas{display:block;width:100%;height:100%}.chrome{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.brand{display:flex;gap:10px;align-items:center}.back,.iconbtn{pointer-events:auto;text-decoration:none;color:#fff;background:#122a36c9;border:1px solid #ffffff35;min-height:42px;border-radius:12px;padding:10px 14px;font-weight:700;backdrop-filter:blur(10px)}.brandname{font-size:13px;font-weight:850;letter-spacing:.16em;text-shadow:0 2px 8px #000}.brandname small{display:block;font-size:10px;letter-spacing:.05em;font-weight:600;color:#d8e9ed;margin-top:3px}.stats{display:flex;gap:7px}.metric{min-width:86px;background:#132d39da;border:1px solid #ffffff30;border-radius:12px;padding:8px 12px;box-shadow:0 5px 20px #0002}.metric span{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:#c3d9df;display:block;font-weight:750}.metric strong{display:block;font-size:23px;line-height:1.2;font-variant-numeric:tabular-nums}.metric small{font-size:11px;color:#c3d9df}.course{align-self:center;margin:14px auto 0;background:#102a38dc;border:1px solid #ffffff35;border-radius:14px;padding:10px 14px;width:min(440px,94vw);box-shadow:0 6px 25px #0002}.coursehead{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800}.coursehead span:last-child{color:#e4bb88}.markers{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;padding-top:8px}.marker{height:7px;border-radius:5px;background:#ffffff25}.marker.active{background:#f2bd80;box-shadow:0 0 10px #f2bd8066}.marker.good{background:#86c9a3}.marker.bad{background:#d77968}.coursehint{display:flex;justify-content:space-between;font-size:11px;color:#c3d9df;margin-top:7px}.feedback{position:absolute;top:37%;left:50%;transform:translate(-50%,-50%);text-align:center;font-size:clamp(22px,4vw,42px);font-weight:900;letter-spacing:.03em;color:#fff;text-shadow:0 3px 15px #16313f;opacity:0;transition:opacity .15s;white-space:nowrap}.feedback.show{opacity:1}.bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.steer{pointer-events:auto;touch-action:none;user-select:none;width:clamp(82px,14vw,150px);height:64px;border:1px solid #ffffff55;border-radius:17px;background:#163341c9;box-shadow:0 6px 18px #0003;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:15px;backdrop-filter:blur(6px)}.steer:active,.steer.held{background:#e1ad75;color:#182d35;border-color:#fff}.steer b{font-size:24px}.centerhint{color:#ecf4f5;font-size:12px;font-weight:650;text-align:center;text-shadow:0 2px 5px #000;line-height:1.6}.centerhint kbd{font-family:inherit;border:1px solid #ffffff60;border-radius:4px;padding:1px 5px;margin:0 2px}.overlay{position:absolute;inset:0;background:linear-gradient(90deg,#0b1d29df,#0b1d2970 65%,#0b1d2920);display:flex;align-items:center;justify-content:flex-start;padding:clamp(16px,5vw,70px);overflow:auto}.overlay[hidden]{display:none}.panel{width:min(460px,100%);max-height:100%;overflow:auto;padding:24px;border-radius:23px;background:#142d3ef2;border:1px solid #ffffff26;box-shadow:0 20px 70px #0005;backdrop-filter:blur(18px)}.panel h1{font-size:clamp(31px,5vw,50px);line-height:1;letter-spacing:-.05em;margin:0 0 10px}.panel p{font-size:14px;color:#cce0e6;line-height:1.5;margin:0 0 16px}.setup{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:16px 0}.field{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:750;color:#c7dbe2}.field select{width:100%;min-width:0;border:1px solid #ffffff30;border-radius:10px;background:#233f4e;padding:11px 8px;font-weight:700;font-size:14px;cursor:pointer}.primary,.secondary{width:100%;border:0;border-radius:11px;padding:13px;font-weight:850;margin-top:8px}.primary{background:#e7b37e;color:#1b2d34;box-shadow:0 5px 14px #0003}.secondary{background:#ffffff12;color:#fff;border:1px solid #ffffff24}.panel .how{padding:12px;background:#ffffff09;border-radius:12px;color:#cbe0e3;font-size:12px;line-height:1.5;margin:12px 0 0}.resultstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:15px 0}.resultstats div{background:#ffffff0d;border-radius:9px;text-align:center;padding:10px 3px;font-size:11px;color:#c7dbe2}.resultstats b{display:block;font-size:25px;color:white}.hidden{display:none!important}#error{position:absolute;inset:0;display:grid;place-items:center;padding:25px;background:#142e3b;z-index:20}#error[hidden]{display:none}#error div{max-width:400px;text-align:center}#error a{color:#e7b37e}
+@media(max-width:680px){.chrome{padding:10px max(9px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left))}.top{gap:5px;flex-wrap:wrap}.brand{gap:5px}.brandname{font-size:11px}.brandname small{font-size:9px}.back,.iconbtn{padding:8px 10px;min-height:36px;font-size:12px}.stats{gap:4px;margin-left:auto}.metric{min-width:55px;padding:6px 8px;border-radius:9px}.metric span{font-size:9px}.metric strong{font-size:17px}.metric small{font-size:9px}.course{margin-top:8px;padding:8px 10px}.overlay{align-items:flex-end;padding:12px;background:linear-gradient(0deg,#0b1d29e8,#0b1d2920)}.panel{width:100%;padding:18px;border-radius:20px;max-height:95%}.panel h1{font-size:35px}.panel p{font-size:13px;margin-bottom:8px}.setup{margin:10px 0;gap:8px}.field select{padding:9px 6px;font-size:13px}.centerhint{font-size:10px}.steer{height:59px;min-width:75px}.steer b{font-size:20px}.feedback{top:40%}}@media(max-height:540px) and (orientation:landscape){.overlay{padding:10px 20px}.panel{padding:15px;width:410px}.panel h1{font-size:30px}.panel p{margin:4px 0;font-size:12px}.setup{margin:7px 0;gap:5px}.field select{padding:6px}.panel .how{margin:6px 0;padding:7px}.primary,.secondary{padding:8px;margin-top:5px}.course{margin-top:5px;padding:6px 12px}.steer{height:44px}} 
+</style>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-CCZ9JJGEDP"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-CCZ9JJGEDP');</script>
+</head><body><div id="world"></div>
+<div class="chrome" id="hud"><div><div class="top"><div class="brand"><a class="back" href="index.html" aria-label="Back to K2 Games">‹ Hub</a><div class="brandname">PRO SLALOM<small id="venue">Alpine Lake · Glass</small></div></div><div class="stats"><div class="metric"><span>Score</span><strong id="score">0</strong></div><div class="metric"><span>Best</span><strong id="best">0</strong></div><div class="metric"><span>Speed</span><strong id="mph">32<small> mph</small></strong></div><button class="iconbtn" id="pause" aria-label="Pause game">Ⅱ</button></div></div>
+<div class="course"><div class="coursehead"><span id="pass">PASS 1 · 18.25 m LINE</span><span id="target">ENTER GATE</span></div><div class="markers" id="markers"></div><div class="coursehint"><span id="distance">Get ready</span><span id="buoyCount">0 / 6 buoys</span></div></div></div>
+<div class="feedback" id="feedback" role="status"></div><div class="bottom"><button class="steer" id="left" aria-label="Carve left"><b>‹</b> LEFT</button><div class="centerhint" id="hint">Hold to carve · release to center<br><kbd>←</kbd><kbd>→</kbd> or A / D · gamepad</div><button class="steer" id="right" aria-label="Carve right">RIGHT <b>›</b></button></div></div>
+<div class="overlay" id="overlay"><section class="panel" id="setupPanel"><h1>Pro Slalom</h1><p>Cut across the wake. Round all six turn buoys. Thread the exit gate to advance.</p><div class="setup"><label class="field">Lake<select id="lake"><option value="alpine">Alpine Lake</option><option value="powell">Lake Powell</option><option value="forest">Pinewater Lake</option><option value="tropical">Island Lagoon</option></select></label><label class="field">Conditions<select id="weather"><option value="glass">Glass · sunny</option><option value="chop">Choppy · windy</option><option value="sunset">Golden hour</option><option value="rain">Rain shower</option></select></label><label class="field">Skier<select id="character"><option value="0">Maverick</option><option value="1">Tessa</option><option value="2">Kai</option><option value="3">Rory</option></select></label><label class="field">Mode<select id="mode"><option value="practice">Practice · forgiving</option><option value="tour">Tournament · strict</option><option value="endless">Endless · score attack</option></select></label></div><button class="primary" id="start">Start skiing</button><div class="how">Green pairs = enter through the middle. Orange buoys = cut outside the indicated side. Yellow pairs mark the boat lane. Hold left or right, then release to return toward center.</div></section><section class="panel hidden" id="resultPanel"><h1 id="resultTitle">Pass complete</h1><p id="resultText"></p><div class="resultstats"><div>Score<b id="finalScore">0</b></div><div>Buoys<b id="finalBuoys">0/6</b></div><div>Gates<b id="finalGates">0/2</b></div></div><button class="primary" id="again">Next pass</button><button class="secondary" id="menu">Change lake / skier</button></section><section class="panel hidden" id="pausePanel"><h1>Paused</h1><p>Pick up where you left off.</p><button class="primary" id="resume">Resume skiing</button><button class="secondary" id="quit">Return to setup</button></section></div>
+<div id="error" hidden><div><h2>3D graphics unavailable</h2><p>Try a browser with WebGL enabled.</p><a href="index.html">Return to K2 Games</a></div></div>
+<script type="module">
+import * as T from './vendor/three-r170.module.min.js';
+const $=id=>document.getElementById(id), clamp=T.MathUtils.clamp, lerp=T.MathUtils.lerp, PI=Math.PI;
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const lakes={
+ alpine:{name:'Alpine Lake',water:0x288b9b,sky:0x86b9dc,horizon:0xd9e9e9,terrain:0x657b82,tree:0x244f40,shore:0x859b7e,type:0},
+ powell:{name:'Lake Powell',water:0x377f91,sky:0x75afd9,horizon:0xf0ddd0,terrain:0xb36d48,tree:0x7b7953,shore:0xd69e70,type:1},
+ forest:{name:'Pinewater Lake',water:0x2a7772,sky:0x9bc2ce,horizon:0xe0e6d5,terrain:0x46685c,tree:0x2e5840,shore:0x9b9c71,type:2},
+ tropical:{name:'Island Lagoon',water:0x23a9a5,sky:0x7ec7e7,horizon:0xe9f6ed,terrain:0x6a9a74,tree:0x368453,shore:0xe8d6a5,type:3}
+};
+const weathers={glass:{name:'Glass',chop:.035,light:2.5,sun:0xfff0d6,fog:1},chop:{name:'Windy',chop:.22,light:1.9,sun:0xe4f4ff,fog:.8},sunset:{name:'Golden hour',chop:.065,light:2.7,sun:0xffb067,fog:.8},rain:{name:'Rain',chop:.34,light:.65,sun:0xb3c4d2,fog:.4}};
+const people=[{vest:0xd84f39,suit:0x263b48,skin:0xe8bb91,hair:0x392c23,ski:0xeee4d1},{vest:0xdea14d,suit:0x3d3a45,skin:0xa46a4b,hair:0x39231f,ski:0xe9ba72},{vest:0x638da9,suit:0x23334a,skin:0xd8a67c,hair:0x242225,ski:0x374e65},{vest:0x799c77,suit:0x41474c,skin:0xf0c5ad,hair:0x955c3b,ski:0xe6e9dc}];
+const renderer=(()=>{try{return new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}catch(e){$('error').hidden=false;throw e}})();
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;$('world').appendChild(renderer.domElement);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.1,1500), hemi=new T.HemisphereLight(0xd9ebff,0x4f695d,1.7),sun=new T.DirectionalLight(0xffedda,2.5);
+sun.position.set(-90,85,-70);scene.add(hemi,sun);
+const mat=(c,r=.65,m=.0)=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+function mesh(g,m,p,parent=scene){let o=new T.Mesh(g,m);if(p)o.position.copy(p);parent.add(o);return o}
+function group(parent=scene){const g=new T.Group();parent.add(g);return g}
+const box=(x,y,z,m,p,g)=>mesh(new T.BoxGeometry(x,y,z),m,p,g);
+const sph=(x,y,z,m,p,g)=>{let o=mesh(new T.SphereGeometry(1,18,12),m,p,g);o.scale.set(x,y,z);return o};
+function cylinder(a,b,r1,r2,m,g,segments=12){const obj=mesh(new T.CylinderGeometry(r2,r1,1,segments),m,null,g);pose(obj,a,b);return obj}
+function pose(obj,a,b){const d=b.clone().sub(a);obj.position.copy(a).add(b).multiplyScalar(.5);obj.scale.y=d.length();obj.quaternion.setFromUnitVectors(V(0,1,0),d.normalize())}
+function disposeGroup(g){for(const c of [...g.children]){g.remove(c);c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!o.userData.shared){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose()}})}}
+const skyU={top:{value:new T.Color()},horizon:{value:new T.Color()},sunColor:{value:new T.Color()},sunDir:{value:V(-.55,.5,-.7).normalize()},cloud:{value:.3},time:{value:0}};
+const sky=mesh(new T.SphereGeometry(1000,36,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 v;uniform vec3 top,horizon,sunColor,sunDir;uniform float cloud,time;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){vec3 d=normalize(v);float y=max(d.y,0.);vec3 c=mix(horizon,top,pow(y,.57));float sd=max(dot(d,sunDir),0.);c+=sunColor*(pow(sd,170.)*.65+pow(sd,9500.)*1.8);vec2 p=d.xz/(.18+y)*3.+vec2(time*.012,0.);float f=n(p)*.56+n(p*2.07)*.28+n(p*4.2)*.16;float a=smoothstep(.78-cloud*.62,.86-cloud*.44,f)*smoothstep(.015,.14,y);c=mix(c,horizon*1.18,a*.84);gl_FragColor=vec4(c,1.);}' }),V());
+const waterU={base:{value:new T.Color()},skyColor:{value:new T.Color()},sunColor:{value:new T.Color()},sunDir:{value:V(-.55,.5,-.7).normalize()},travel:{value:0},time:{value:0},chop:{value:.035},mist:{value:1}};
+const water=mesh(new T.PlaneGeometry(1050,1050,136,136).rotateX(-PI/2),new T.ShaderMaterial({uniforms:waterU,vertexShader:'varying vec3 w;uniform float travel,time,chop;void main(){vec3 p=position;float z=p.z-travel;p.y=chop*(sin(p.x*.6+z*.38+time*2.)+sin(p.x*1.2-z*.74-time*1.7)*.4);w=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',fragmentShader:'varying vec3 w;uniform vec3 base,skyColor,sunColor,sunDir;uniform float travel,time,chop,mist;void main(){float x=w.x,z=w.z-travel;float perturb=sin(x*.18-z*.21)*1.5+sin(z*.41+x*.27)*.6;float a=x*.57+z*.85+time*2.1+perturb,b=x*1.4-z*1.65-time*2.8+sin(x*.48+z*.19)*2.,c=x*4.3+z*3.5+time*4.+sin(z*1.6)*2.;vec3 N=normalize(vec3((cos(a)*.055+cos(b)*.055+cos(c)*.035)*(1.+chop*3.),1.,(sin(a)*.055-cos(b)*.055+cos(c)*.035)*(1.+chop*3.)));vec3 v=normalize(cameraPosition-w);float f=pow(1.-max(dot(v,N),0.),3.1);vec3 col=mix(base*(.92+.035*sin(a)+.045*sin(b)+.025*sin(c)),skyColor,.12+f*.52);vec3 halfV=normalize(v+sunDir);float spec=pow(max(dot(N,halfV),0.),90.)+pow(max(dot(N,halfV),0.),360.)*1.8;col+=sunColor*spec*.42;float streak=pow(max(0.,sin(a*.9+sin(b))),24.);col+=streak*vec3(.2,.3,.32)*(.15+chop);float fog=1.-exp(-length(cameraPosition-w)*.002/mist);col=mix(col,skyColor,fog*.84);gl_FragColor=vec4(col,1.);}'}),V(0,-.07,-240));
+const scenery=group();let seed=33;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+function terrainGeometry(radius,height,snow){const g=new T.ConeGeometry(radius,height,20,12);const a=g.attributes.position;const colors=[];for(let i=0;i<a.count;i++){let x=a.getX(i),y=a.getY(i),z=a.getZ(i);let angle=Math.atan2(z,x),v=(y+height/2)/height;let ridges=.83+.16*Math.sin(angle*5+v*5)+.13*Math.cos(angle*9-v*7)+.08*Math.sin(angle*15);a.setXYZ(i,x*ridges,y+Math.sin(angle*6+v*10)*height*.055*Math.sin(v*PI),z*ridges);let c=new T.Color(snow&&v>.78?0xeeefea:snow?0x99aca3:0xa7b1a0).multiplyScalar(.72+.24*Math.sin(angle*4+v*12)*.5+.25*v);colors.push(c.r,c.g,c.b)}g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g}function buildScenery(l){disposeGroup(scenery);seed=418+l.type*173;const ground=mat(l.shore),hill=mat(l.terrain),trees=mat(l.tree),trunk=mat(0x665746);hill.vertexColors=true;
+ for(const side of [-1,1]){
+ for(let j=0;j<18;j++){const z=70-j*44,xx=side*(72+rnd()*55),height=l.type===1?14+rnd()*35:l.type===0?28+rnd()*65:9+rnd()*29;
+  const island=mesh(new T.SphereGeometry(1,12,7),ground,V(xx,-2,z),scenery);island.scale.set(24+rnd()*18,5,35+rnd()*16);
+  if(l.type===1){const n=5+Math.floor(rnd()*4);for(let k=0;k<3;k++){let g=mesh(new T.CylinderGeometry(14-k*2.4,19-k*2,height*.35,n),mat(new T.Color(l.terrain).multiplyScalar(.88+k*.10)),V(xx+side*k*3,height*(.13+k*.3),z),scenery);g.scale.z=1.5;g.rotation.y=rnd()*PI}}
+  else {const mountain=mesh(terrainGeometry(25+rnd()*20,height,l.type===0),hill,V(xx+side*23,height*.39,z),scenery);mountain.scale.z=1.35;mountain.rotation.y=rnd()*PI;
+  for(let k=0;k<14;k++){let tx=xx+(rnd()-.5)*36,tz=z+(rnd()-.5)*53,h=2.4+rnd()*4;if(l.type===3){cylinder(V(tx,0,tz),V(tx+.6,h,tz),.18,.09,trunk,scenery,6);for(let q=0;q<5;q++){let ang=q*PI*.4;const leaf=sph(.38,.15,1.5,trees,V(tx+.6+Math.sin(ang)*.68,h,tz+Math.cos(ang)*.68),scenery);leaf.rotation.y=ang;leaf.rotation.x=.25}}else{const pine=mesh(new T.ConeGeometry(h*.26,h,8,2),trees,V(tx,h*.53,tz),scenery);pine.rotation.y=rnd()*PI}}}
+ }
+ }
+ for(let j=0;j<9;j++){const h=25+rnd()*50;let m=mesh(terrainGeometry(42+rnd()*35,h,l.type===0),hill,V((j-4)*50,h*.35,-780-rnd()*70),scenery);m.scale.z=.9}
+ // Materials are shared within scenery; disposal is only on rebuild.
+}
+const boat=group(), boatWhite=mat(0xf0f0e9,.24),boatBlue=mat(0x244452,.27,.1), black=mat(0x223039,.57), chrome=mat(0xbccbd0,.2,.6),seat=mat(0xe1d4b7,.8);
+function hull(){const verts=[],idx=[];const sections=[[-3.5,.08,.22],[-2.9,.7,.48],[-1.8,1.17,.6],[.7,1.26,.65],[2.8,1.17,.45],[3.1,.95,.18]];for(const [z,w,h] of sections)verts.push(-w,.53,z,-w*.78,-h*.25,z,0,-h*.68,z,w*.78,-h*.25,z,w,.53,z);for(let i=0;i<sections.length-1;i++)for(let j=0;j<4;j++){const a=i*5+j,b=a+5;idx.push(a,b,a+1,a+1,b,b+1)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();const m=boatWhite.clone();m.side=T.DoubleSide;mesh(g,m,null,boat);const deck=new T.Shape();deck.moveTo(0,-3.5);deck.lineTo(1.05,-1.65);deck.lineTo(1.19,.8);deck.lineTo(.98,3.1);deck.lineTo(-.98,3.1);deck.lineTo(-1.19,.8);deck.lineTo(-1.05,-1.65);deck.closePath();const deckGeo=new T.ShapeGeometry(deck);deckGeo.rotateX(PI/2);const mm=boatBlue.clone();mm.side=T.DoubleSide;mesh(deckGeo,mm,V(0,.55,0),boat)}
+hull();box(1.85,.2,1.8,boatWhite,V(0,.66,-.75),boat);box(1.83,.2,.61,seat,V(0,.73,1.88),boat);box(1.83,.58,.16,seat,V(0,.98,2.14),boat);for(const x of [-.63,.63]){box(.62,.23,.7,seat,V(x,.76,-.17),boat);box(.62,.67,.18,seat,V(x,1,.13),boat)}const glass=new T.MeshStandardMaterial({color:0x7ba6b4,transparent:true,opacity:.65,roughness:.1,metalness:.2});const windshield=box(1.78,.56,.09,glass,V(0,1.13,-1.09),boat);windshield.rotation.x=-.34;for(const x of [-.93,.93])cylinder(V(x,.58,-1.2),V(x,1.42,-.91),.035,.035,chrome,boat);box(1.7,.09,.63,black,V(0,.14,3.25),boat);cylinder(V(0,.58,.96),V(0,1.22,.96),.055,.055,chrome,boat);sph(.10,.07,.1,chrome,V(0,1.23,.96),boat);for(const side of [-1,1]){cylinder(V(side*.96,.7,1.12),V(side*.87,2.15,.1),.045,.045,chrome,boat);cylinder(V(side*.87,2.15,.1),V(side*.84,2.15,-.66),.045,.045,chrome,boat);box(.16,.15,.18,black,V(side*.72,2.13,-.63),boat)}cylinder(V(-.84,2.15,-.66),V(.84,2.15,-.66),.045,.045,chrome,boat);sph(.22,.24,.2,mat(0xcfa07d),V(.64,1.48,-.12),boat);sph(.32,.42,.23,boatBlue,V(.64,1.05,-.1),boat);
+const skier=group(),body=group(skier),skiM=mat(0xebe4d4,.32),vest=mat(0xd84f39),suit=mat(0x263b48),skin=mat(0xe8bb91),hair=mat(0x392c23),rubber=mat(0x15222a);
+const skishape=new T.Shape();skishape.moveTo(-.13,.87);skishape.quadraticCurveTo(-.24,-.1,-.16,-.9);skishape.quadraticCurveTo(0,-1.35,.16,-.9);skishape.quadraticCurveTo(.24,-.1,.13,.87);skishape.closePath();const skiGeo=new T.ExtrudeGeometry(skishape,{depth:.055,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.028,bevelThickness:.018});skiGeo.rotateX(PI/2);mesh(skiGeo,skiM,V(0,.07,0),skier);
+for(const z of [-.29,.24])sph(.15,.15,.25,rubber,V(0,.19,z),skier);
+const torso=sph(.3,.48,.22,vest,V(0,1.05,.12),body);const hips=sph(.23,.20,.18,suit,V(0,.64,.16),body);const head=sph(.19,.23,.19,skin,V(0,1.69,.1),body);sph(.20,.15,.195,hair,V(0,1.79,.13),body);box(.35,.065,.43,rubber,V(0,1.12,.105),body);box(.35,.065,.43,rubber,V(0,.94,.115),body);
+const legs=[],arms=[];for(const s of [-1,1]){const foot=V(0,.24,s===-1?-.29:.24),knee=V(s*.15,.46,-.02),hip=V(s*.14,.72,.19);const upper=cylinder(hip,knee,.105,.085,suit,body),lower=cylinder(knee,foot,.085,.07,suit,body);legs.push({upper,lower,s,foot});const shoulder=V(s*.25,1.35,.1),elbow=V(s*.34,1.08,-.48),hand=V(s*.16,1.12,-1.06);arms.push({s,upper:cylinder(shoulder,elbow,.075,.062,skin,body),lower:cylinder(elbow,hand,.063,.055,skin,body),hand:sph(.075,.075,.08,skin,hand,body)})}
+skier.scale.setScalar(1.15);const handle=cylinder(V(-.23,1.12,-1.08),V(.23,1.12,-1.08),.04,.04,rubber,body),ropeGeo=new T.BufferGeometry();ropeGeo.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));const rope=new T.Line(ropeGeo,new T.LineBasicMaterial({color:0xf7e7b6}));rope.frustumCulled=false;scene.add(rope);
+const courseRoot=group();const red=mat(0xee633c,.32),green=mat(0x5aab75,.29),yellow=mat(0xeac35e,.4),white=mat(0xf5ebd3,.43),dark=mat(0x273e45);
+let course=[],guides=[],courseIndex=0;
+function buoy(x,d,m,size,kind){const g=group(courseRoot);g.userData={x,d,base:size,kind};const b=sph(size,size*.76,size,m,V(0,size*.28,0),g);const ring=mesh(new T.TorusGeometry(size*.83,size*.07,8,22),white,V(0,.15,0),g);ring.rotation.x=PI/2;const cap=sph(size*.24,size*.08,size*.24,dark,V(0,size*.98,0),g);return g}
+function makeCourse(){for(const o of [...courseRoot.children]){courseRoot.remove(o);o.traverse(n=>{if(n.geometry)n.geometry.dispose()})}course=[];guides=[];const gate=(dist,type)=>{const markers=[buoy(-1.25,dist,green,.43,'gate'),buoy(1.25,dist,green,.43,'gate')];course.push({dist,type,side:0,meshes:markers,status:null})};gate(34,'entry');for(let i=0;i<6;i++){let dist=61+i*41,side=i%2===0?1:-1;course.push({dist,type:'turn',side,meshes:[buoy(side*11.5,dist,red,.61,'turn')],status:null});for(let gap of [-12,0,12])for(let s of [-1,1])guides.push(buoy(s*1.15,dist+gap,yellow,.21,'guide'))}gate(293,'exit');courseIndex=0}
+const markerNodes=[];for(let i=0;i<8;i++){const n=document.createElement('div');n.className='marker';$('markers').append(n);markerNodes.push(n)}
+const sprayN=1800, sprayPos=new Float32Array(sprayN*3),sprayColors=new Float32Array(sprayN*3),spraySize=new Float32Array(sprayN),particles=Array.from({length:sprayN},()=>({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,max:1,size:1}));let sprayI=0;
+const sprayGeom=new T.BufferGeometry();sprayGeom.setAttribute('position',new T.BufferAttribute(sprayPos,3));sprayGeom.setAttribute('aSize',new T.BufferAttribute(spraySize,1));sprayGeom.setAttribute('color',new T.BufferAttribute(sprayColors,3));
+const spray=new T.Points(sprayGeom,new T.ShaderMaterial({transparent:true,depthWrite:false,vertexColors:true,uniforms:{scale:{value:renderer.getPixelRatio()}},vertexShader:'attribute float aSize;varying vec3 vColor;uniform float scale;void main(){vColor=color;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(aSize*scale*180./max(1.,-p.z),0.,28.);}',fragmentShader:'varying vec3 vColor;void main(){float d=length(gl_PointCoord-.5)*2.;float a=1.-smoothstep(.1,1.,d);gl_FragColor=vec4(vColor,a*.8);}' }));spray.frustumCulled=false;scene.add(spray);
+function spawn(x,y,z,vx,vy,vz,life,size){let p=particles[sprayI++%sprayN];Object.assign(p,{x,y,z,vx,vy,vz,life,max:life,size})}
+const wakeGeo=new T.BufferGeometry(),wakePos=new Float32Array(2*72*6*3),wakeColor=new Float32Array(wakePos.length),wakeUV=new Float32Array(2*72*6*2);wakeGeo.setAttribute('position',new T.BufferAttribute(wakePos,3));wakeGeo.setAttribute('uv',new T.BufferAttribute(wakeUV,2));wakeGeo.setAttribute('color',new T.BufferAttribute(wakeColor,3));const wakeMat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;uniform float time;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){float edge=sin(u.x*3.14159);float fade=1.-smoothstep(.12,1.,u.y);vec2 p=vec2(u.x*9.,u.y*78.-time*2.3);float a=n(p)*.55+n(p*2.7)*.30+n(p*6.)*.15;float foam=smoothstep(.29,.74,a);gl_FragColor=vec4(vec3(.85,.94,.94),edge*fade*foam*.85);}'});const wakeMesh=mesh(wakeGeo,wakeMat,null);wakeMesh.frustumCulled=false;
+function updateWake(time){wakeMat.uniforms.time.value=time;let k=0,j=0;for(let s of [-1,1])for(let i=0;i<72;i++){const a=i*.75,b=a+.75;const outer=z=>s*(.82+z*.115+Math.sin(z*.49-time*2)*.13),wid=z=>.75+z*.034;let fade=Math.max(0,1-a/55),col=new T.Color(0xcfe9e8).multiplyScalar(.62+.38*fade);for(const [z,x,u] of [[a,outer(a)-wid(a),0],[b,outer(b)-wid(b),0],[a,outer(a)+wid(a),1],[a,outer(a)+wid(a),1],[b,outer(b)-wid(b),0],[b,outer(b)+wid(b),1]]){wakeUV[j++]=u;wakeUV[j++]=z/54;wakePos[k]=x;wakeColor[k++]=col.r;wakePos[k]=.045+Math.sin(z*.6-time*3)*.022;wakeColor[k++]=col.g;wakePos[k]=3.2+z;wakeColor[k++]=col.b}}wakeGeo.attributes.position.needsUpdate=true;wakeGeo.attributes.color.needsUpdate=true;wakeGeo.attributes.uv.needsUpdate=true}
+const rainGeo=new T.BufferGeometry(),rainArray=new Float32Array(360*6);rainGeo.setAttribute('position',new T.BufferAttribute(rainArray,3));const rain=new T.LineSegments(rainGeo,new T.LineBasicMaterial({color:0xc4d6df,transparent:true,opacity:.36}));rain.frustumCulled=false;scene.add(rain);const drops=Array.from({length:360},()=>({x:(Math.random()-.5)*70,y:Math.random()*24,z:-60+Math.random()*100}));
+let state='menu',mode='practice',weather=weathers.glass,lake=lakes.alpine,pass=1,score=0,best=0,buoys=0,gates=0,travel=0,x=0,vx=0,ropeLen=18.25,speed=14.3,steerL=false,steerR=false,drag=null,last=performance.now(),feedbackUntil=0,padWas=false,lastSkierProgress=-18.25;
+try{best=Number(localStorage.getItem('slalom_high_score')||0)||0}catch{}$('best').textContent=best;
+function applySettings(){lake=lakes[$('lake').value];weather=weathers[$('weather').value];mode=$('mode').value;const p=people[+$('character').value];skiM.color.set(p.ski);vest.color.set(p.vest);suit.color.set(p.suit);skin.color.set(p.skin);hair.color.set(p.hair);buildScenery(lake);let top=new T.Color(lake.sky),horizon=new T.Color(lake.horizon);if($('weather').value==='sunset'){top.set(0x887d9e);horizon.set(0xf4bb8e);skyU.sunDir.value.set(-.77,.1,-.65).normalize()}else{skyU.sunDir.value.set(-.55,.52,-.7).normalize()}if($('weather').value==='rain'){top.set(0x526879);horizon.set(0x9baeb4)}skyU.top.value.copy(top);skyU.horizon.value.copy(horizon);skyU.sunColor.value.set(weather.sun);skyU.cloud.value=$('weather').value==='rain'?.72:$('weather').value==='chop'?.43:.22;waterU.base.value.set(lake.water).multiplyScalar($('weather').value==='rain'?.66:1);waterU.skyColor.value.copy(horizon);waterU.sunColor.value.set(weather.sun);waterU.sunDir.value.copy(skyU.sunDir.value);waterU.chop.value=weather.chop;waterU.mist.value=weather.fog;scene.fog=new T.FogExp2(horizon,.0028/weather.fog);hemi.intensity=$('weather').value==='rain'?1.2:1.8;sun.color.set(weather.sun);sun.intensity=weather.light;sun.position.copy(skyU.sunDir.value).multiplyScalar(100);rain.visible=$('weather').value==='rain';$('venue').textContent=lake.name+' · '+weather.name}
+function hud(){let ev=course[courseIndex];$('score').textContent=score;$('best').textContent=best;$('mph').innerHTML=Math.round(speed*2.23694)+'<small> mph</small>';$('pass').textContent='PASS '+pass+' · '+ropeLen.toFixed(2)+' m LINE';$('target').textContent=!ev?'COURSE COMPLETE':ev.type==='turn'?(ev.side>0?'RIGHT':'LEFT')+' BUOY '+courseIndex:ev.type==='entry'?'ENTER GATE':'EXIT GATE';let d=ev?Math.max(0,ev.dist-(travel-skier.position.z)):0;$('distance').textContent=ev?Math.ceil(d)+' m to '+(ev.type==='turn'?'turn':'gate'):'Run complete';$('buoyCount').textContent=buoys+' / 6 buoys';for(let i=0;i<8;i++)markerNodes[i].className='marker'+(course[i]?.status===true?' good':course[i]?.status===false?' bad':i===courseIndex?' active':'')}
+function bestSave(){if(score>best){best=score;try{localStorage.setItem('slalom_high_score',best)}catch{}}}
+function message(text,good){$('feedback').textContent=text;$('feedback').style.color=good?'#ddf6e2':'#ffd2b9';$('feedback').classList.add('show');feedbackUntil=performance.now()+950}
+function showPanel(id){$('overlay').hidden=false;for(const v of ['setupPanel','resultPanel','pausePanel'])$(v).classList.toggle('hidden',v!==id)}
+function clearInput(){steerL=steerR=false;drag=null;$('left').classList.remove('held');$('right').classList.remove('held')}
+function reset(newGame){clearInput();if(newGame){score=0;pass=1;applySettings()}buoys=gates=0;travel=0;x=vx=0;const speeds=[32,34,36,36,36,36,36,36],lines=[18.25,18.25,18.25,16,14.25,13,12.5,12];speed=speeds[Math.min(pass-1,7)]/2.23694;ropeLen=lines[Math.min(pass-1,7)];if(mode==='practice'){speed=Math.min(speed,34/2.23694);ropeLen=Math.max(ropeLen,16)}makeCourse();skier.position.set(0,.04,ropeLen);lastSkierProgress=-ropeLen;for(const p of particles)p.life=0;state='run';$('overlay').hidden=true;$('feedback').classList.remove('show');last=performance.now();hud()}
+function finish(wipe=false){clearInput();bestSave();hud();const perfect=buoys===6&&gates===2,advance=!wipe&&(mode==='endless'||perfect||mode==='practice');state='result';$('resultTitle').textContent=wipe?'Wipeout':perfect?'Perfect pass':advance?'Pass complete':'Course missed';$('resultText').textContent=wipe?'You hit a turn buoy. Try a clean carve around the outside.':perfect?'All six turn buoys and both gates cleared.':advance?'Nice work. Aim for all eight markers next pass.':'A tournament pass requires every buoy and both gates.';$('finalScore').textContent=score;$('finalBuoys').textContent=buoys+'/6';$('finalGates').textContent=gates+'/2';$('again').textContent=advance?'Next pass':'Try again';$('again').onclick=()=>{if(advance){pass++;reset(false)}else reset(true)};showPanel('resultPanel')}
+function pause(){if(state!=='run')return;clearInput();state='pause';showPanel('pausePanel')}
+function resume(){if(state!=='pause')return;state='run';$('overlay').hidden=true;last=performance.now()}
+function menu(){clearInput();state='menu';travel=0;x=vx=0;pass=1;speed=32/2.23694;ropeLen=18.25;buoys=gates=0;makeCourse();showPanel('setupPanel');hud()}
+$('start').onclick=()=>reset(true);$('pause').onclick=pause;$('resume').onclick=resume;$('quit').onclick=menu;$('menu').onclick=menu;
+for(const id of ['lake','weather','character','mode'])$(id).addEventListener('change',()=>{if(state==='menu')applySettings()})
+function key(e,down){if(['ArrowLeft','ArrowRight','KeyA','KeyD','Space','Escape','KeyP'].includes(e.code)&&state!=='menu')e.preventDefault();if(e.code==='ArrowLeft'||e.code==='KeyA')steerL=down;if(e.code==='ArrowRight'||e.code==='KeyD')steerR=down;if(down&&!e.repeat&&(e.code==='Escape'||e.code==='KeyP')){if(state==='run')pause();else if(state==='pause')resume()}if(down&&!e.repeat&&e.code==='Space'&&state==='pause')resume()}
+window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>key(e,false));window.addEventListener('blur',()=>{if(state==='run')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='run')pause()});
+for(const [id,side] of [['left',-1],['right',1]]){const el=$(id);const up=e=>{if(side<0)steerL=false;else steerR=false;el.classList.remove('held')};el.onpointerdown=e=>{if(state!=='run')return;e.preventDefault();el.setPointerCapture(e.pointerId);if(side<0)steerL=true;else steerR=true;el.classList.add('held')};el.onpointerup=el.onpointercancel=el.onlostpointercapture=up}
+const cv=renderer.domElement;cv.addEventListener('pointerdown',e=>{if(state!=='run')return;cv.setPointerCapture(e.pointerId);drag=e.clientX/innerWidth*2-1});cv.addEventListener('pointermove',e=>{if(drag!==null)drag=e.clientX/innerWidth*2-1});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);cv.addEventListener('lostpointercapture',()=>drag=null);
+function gamepad(){let p=navigator.getGamepads?.()[0];if(!p)return 0;let axis=Math.abs(p.axes[0]||0)>.14?p.axes[0]:0;let button=p.buttons[9]?.pressed;if(button&&!padWas){if(state==='run')pause();else if(state==='pause')resume();else if(state==='menu')reset(true);else if(state==='result')$('again').click()}padWas=button;return axis}
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.fov=w<h?94:62;camera.updateProjectionMatrix()}
+window.addEventListener('resize',resize);resize();
+function updatePhysics(dt,axis){let input=(steerR?1:0)-(steerL?1:0);if(drag!==null)input=clamp(drag*2.2,-1,1);else if(Math.abs(axis)>.1)input=axis;
+ // The line stays taut: the rider follows an arc around the tow point.
+ const maxReach=Math.min(ropeLen*.982,14.6),targetX=input*maxReach;const rough=mode==='practice'?weather.chop*.4:weather.chop;const drift=Math.sin(travel*.24)*rough*.9;const desired=clamp((targetX+drift-x)*5.35,-25,25);vx=lerp(vx,desired,1-Math.exp(-dt*(8.6-rough*4)));x+=vx*dt;const prev=x-vx*dt;x=clamp(x,-maxReach,maxReach);travel+=speed*dt;
+ const z=.96+Math.sqrt(Math.max(.1,ropeLen*ropeLen-x*x));skier.position.set(x,.08+Math.sin(travel*.41)*weather.chop*.38,z);
+ const progress=travel-z;
+ const ev=course[courseIndex];if(ev&&progress>=ev.dist){const fraction=clamp((ev.dist-lastSkierProgress)/Math.max(.001,progress-lastSkierProgress),0,1);const passX=lerp(prev,x,fraction);let good=ev.type==='turn'?ev.side*passX>=11.5+.22:Math.abs(passX)<(mode==='practice'?2.05:1.09);ev.status=good;courseIndex++;if(good){if(ev.type==='turn'){buoys++;score+=100;message('BUOY '+buoys+' CLEARED',true)}else{gates++;score+=10;message(ev.type==='entry'?'GATE CLEARED':'EXIT CLEARED',true)}}else{message('MISSED '+(ev.type==='turn'?'BUOY':'GATE'),false);if(mode==='tour'&&ev.type==='turn'&&Math.abs(passX-ev.side*11.5)<.58){finish(true);return}}if(courseIndex===8){if(buoys===6&&gates===2)score+=100;finish();return}bestSave()}
+ lastSkierProgress=progress;hud();
+}
+function draw(dt,t){const moving=state==='run',sim=state==='pause'?0:dt;waterU.travel.value=travel;waterU.time.value=t;skyU.time.value=t;boat.position.y=.035+Math.sin(t*2.1)*weather.chop*.22;boat.rotation.z=Math.sin(t*1.8)*weather.chop*.055;
+ if(state==='menu'){skier.position.set(Math.sin(t*.55)*3,.07,18.25)}const lean=clamp(vx*.025+(x/Math.max(ropeLen,1))*.19,-.7,.7);skier.rotation.z=lerp(skier.rotation.z,-lean,1-Math.exp(-sim*8));skier.rotation.y=lerp(skier.rotation.y,clamp(-vx*.024,-.5,.5),1-Math.exp(-sim*7));body.rotation.x=.13+Math.abs(lean)*.18;body.position.y=-Math.abs(lean)*.12;
+ const hipY=.72-Math.abs(lean)*.12;for(const leg of legs){const k=V(leg.s*.13,.43,-.10-Math.abs(lean)*.16);pose(leg.upper,V(leg.s*.14,hipY,.19),k);pose(leg.lower,k,leg.foot)}for(const arm of arms){let shoulder=V(arm.s*.25,1.35,.1),elbow=V(arm.s*.33,1.10,-.46),hand=V(arm.s*.17,1.12,-1.08);pose(arm.upper,shoulder,elbow);pose(arm.lower,elbow,hand);arm.hand.position.copy(hand)}
+ scene.updateMatrixWorld(true);let tow=boat.localToWorld(V(0,1.24,.96)), grip=body.localToWorld(V(0,1.12,-1.08));let mid=tow.clone().lerp(grip,.5);mid.y-=.14;ropeGeo.attributes.position.array.set([...tow.toArray(),...mid.toArray(),...grip.toArray()]);ropeGeo.attributes.position.needsUpdate=true;
+ for(const o of courseRoot.children){const u=o.userData;o.position.set(u.x,Math.sin(t*2.5+u.d*.075)*weather.chop*.30,u.d*-1+travel);o.rotation.z=Math.sin(t*1.5+u.x)*weather.chop*.11;o.visible=o.position.z<skier.position.z+38&&o.position.z>-180}
+ const motion=moving?speed*dt:state==='menu'?8*dt:0;scenery.position.z=(travel*.25)%44;updateWake(t);
+ if(sim>0&&(moving||state==='menu')){let count=Math.floor(210*sim)+1;for(let j=0;j<count;j++){const s=Math.random()<.5?-1:1;spawn(s*(.8+Math.random()*.3),.08,3.2+Math.random(),s*(1+Math.random()*2),.5+Math.random()*1.1,4+Math.random()*4,1.2+Math.random()*.6,.32+Math.random()*.4);const turn=Math.abs(vx),out=Math.sign(-vx)||s;spawn(skier.position.x+out*.23,.12,skier.position.z+.35,out*(1.5+turn*.22+Math.random()*3),.6+turn*.07+Math.random()*.8,2+Math.random()*3,.65+Math.random()*.55,.18+turn*.013+Math.random()*.28)}}
+ for(let i=0;i<sprayN;i++){let p=particles[i];p.life-=sim;p.x+=p.vx*sim;p.y+=p.vy*sim;p.z+=(p.vz+motion/Math.max(dt,.001))*sim;p.vy-=4.5*sim;if(p.y<.015){p.y=.015;p.vy=0;p.vx*=.98}let n=i*3;let visible=p.life>0;sprayPos[n]=p.x;sprayPos[n+1]=visible?p.y:-100;sprayPos[n+2]=p.z;spraySize[i]=visible?p.size*Math.max(.1,p.life/p.max):0;sprayColors[n]=.82;sprayColors[n+1]=.94;sprayColors[n+2]=.98}for(const a of ['position','aSize','color'])sprayGeom.attributes[a].needsUpdate=true;
+ if(rain.visible){for(let i=0;i<drops.length;i++){let d=drops[i];d.y-=sim*18;d.x+=sim*2;d.z+=motion;if(d.y<0){d.y=21;d.x=(Math.random()-.5)*70;d.z=-60+Math.random()*100}if(d.z>42)d.z-=102;rainArray.set([d.x,d.y,d.z,d.x-.17,d.y+.58,d.z-.12],i*6)}rainGeo.attributes.position.needsUpdate=true}
+ const portrait=innerWidth<innerHeight;let desiredCam=V(skier.position.x*(portrait?.82:.50),portrait?8.4:5.1,skier.position.z+(portrait?14:8.7));if(state==='menu')desiredCam.set(-5,8,32);camera.position.lerp(desiredCam,1-Math.exp(-Math.max(sim,.016)*4));camera.lookAt(state==='menu'?0:skier.position.x*(portrait?.45:.24),portrait?1:1.5,skier.position.z-(portrait?20:23));sky.position.copy(camera.position);if(performance.now()>feedbackUntil)$('feedback').classList.remove('show');renderer.render(scene,camera)
+}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.12,Math.max(0,(now-last)/1000));last=now;const axis=gamepad();if(state==='run'){let remaining=dt;while(remaining>0&&state==='run'){const step=Math.min(remaining,1/60);updatePhysics(step,axis);remaining-=step}}draw(dt,now*.001)}
+applySettings();makeCourse();skier.position.set(0,.08,18.25);camera.position.set(-5,8,33);hud();requestAnimationFrame(frame);
+</script></body></html>
