@@ -52,7 +52,6 @@ window.K2_GAMES = [
   { f: 'flight-controller.html', t: 'Global Flight Controller', i: '🛩️', c: '2026-03-27T21:12:56-06:00', u: '2026-07-26T22:35:45-06:00', cl: false },
   { f: 'scrub-squad.html', t: 'Scrub Squad', i: '🧽', c: '2026-04-10T17:38:01-06:00', u: '2026-07-26T22:32:22-06:00', cl: false },
   { f: 'charge.html', t: 'Rhino Rampage', i: '🦏', c: '2026-03-31T14:26:49-06:00', u: '2026-07-26T22:30:09-06:00', cl: false },
-  { f: 'soccer-8bit.html', t: 'Stadium Striker', i: '⚽', c: '2026-03-04T15:44:25-07:00', u: '2026-07-26T22:29:32-06:00', cl: true },
   { f: 'bubble-block.html', t: 'JezzBall', i: '🔵', c: '2026-07-16T07:15:00-06:00', u: '2026-07-26T21:38:38-06:00', cl: false },
   { f: 'mad-lips.html', t: 'Mad Lips', i: '💬', c: '2026-03-03T16:14:44-07:00', u: '2026-07-26T21:35:39-06:00', cl: false },
   { f: 'paddle-clash.html', t: 'Pong', i: '🏓', c: '2026-07-16T15:45:00-06:00', u: '2026-07-26T21:35:16-06:00', cl: true },
