@@ -31,7 +31,7 @@
 import * as THREE from 'three';
 const $=id=>document.getElementById(id),clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const RIVERS={pine:{width:15,log:2.35,spin:.48,current:.16,gust:.12,color:0x4da9a4,seed:11},rapids:{width:13,log:2.05,spin:.72,current:.36,gust:.2,color:0x58b5b4,seed:27},canyon:{width:11,log:1.78,spin:.62,current:.24,gust:.42,color:0x4a9295,seed:42}};
-let river='pine',scene,camera,renderer,clock,logGroup,logMesh,player,body,head,arms=[],legs=[],water,waterGeo,waterPos,foam=[],rocks=[],trees=[];
+let river='pine',scene,camera,renderer,clock,logGroup,logMesh,player,body,head,arms=[],legs=[],water,waterGeo,waterPos,foam=[],rocks=[],trees=[],riverProps=[];
 let running=false,paused=false,elapsed=0,score=0,best=0,logAngle=0,spin=0,balance=0,balanceVelocity=0,stepPulse=0,brace=0,surge=0,falling=0,keys={left:false,right:false,brace:false},toastTimer=0;
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),mat=(color,rough=.78,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
 function fmt(t){let m=Math.floor(t/60),s=(t%60).toFixed(1);return String(m).padStart(2,'0')+':'+s.padStart(4,'0')}
@@ -51,15 +51,15 @@ function buildRiver(){
  water=new THREE.Mesh(waterGeo,new THREE.MeshStandardMaterial({color:c.color,roughness:.24,metalness:.18,transparent:true,opacity:.96,side:THREE.DoubleSide}));water.receiveShadow=true;scene.add(water);
  // River banks and gravel shelves.
  for(const side of [-1,1]){
-  const bank=new THREE.Mesh(new THREE.BoxGeometry(17,5,205),mat(0x657b54));bank.position.set(side*40,-1.8,-72);scene.add(bank);
-  const shelf=new THREE.Mesh(new THREE.BoxGeometry(8,1.2,205),mat(0xb6a77f));shelf.position.set(side*27,-.25,-72);scene.add(shelf);
-  for(let i=0;i<23;i++){let x=side*(22+Math.random()*20),z=18-Math.random()*180,r=.35+Math.random()*1.2;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,1),mat([0x777e77,0x8b8c80,0x65746f][i%3]));rock.position.set(x,-.1+r*.2,z);rock.scale.y=.55;rock.castShadow=true;scene.add(rock);rocks.push(rock)}
+  const bank=new THREE.Mesh(new THREE.BoxGeometry(17,5,205),mat(0x657b54));bank.position.set(side*40,-1.8,-72);scene.add(bank);riverProps.push(bank);
+  const shelf=new THREE.Mesh(new THREE.BoxGeometry(8,1.2,205),mat(0xb6a77f));shelf.position.set(side*27,-.25,-72);scene.add(shelf);riverProps.push(shelf);
+  for(let i=0;i<23;i++){let x=side*(22+Math.random()*20),z=18-Math.random()*180,r=.35+Math.random()*1.2;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,1),mat([0x777e77,0x8b8c80,0x65746f][i%3]));rock.position.set(x,-.1+r*.2,z);rock.scale.y=.55;rock.castShadow=true;scene.add(rock);rocks.push(rock);riverProps.push(rock)}
  }
 }
 function buildEnvironment(){
- for(let side of [-1,1])for(let i=0;i<27;i++){let x=side*(26+Math.random()*18),z=12-Math.random()*175;const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.3,3.2,7),mat(0x66503a));trunk.position.y=1.6;group.add(trunk);for(let k=0;k<3;k++){const cone=new THREE.Mesh(new THREE.ConeGeometry(1.9-k*.35,3.8,7),mat(k%2?0x315d48:0x3f7054));cone.position.y=3.1+k*1.15;cone.castShadow=true;group.add(cone)}group.position.set(x,.1,z);scene.add(group);trees.push(group)}
+ for(let side of [-1,1])for(let i=0;i<27;i++){let x=side*(26+Math.random()*18),z=12-Math.random()*175;const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.3,3.2,7),mat(0x66503a));trunk.position.y=1.6;group.add(trunk);for(let k=0;k<3;k++){const cone=new THREE.Mesh(new THREE.ConeGeometry(1.9-k*.35,3.8,7),mat(k%2?0x315d48:0x3f7054));cone.position.y=3.1+k*1.15;cone.castShadow=true;group.add(cone)}group.position.set(x,.1,z);scene.add(group);trees.push(group);riverProps.push(group)}
  // distant wooded ridgeline
- for(let i=0;i<18;i++){const hill=new THREE.Mesh(new THREE.ConeGeometry(13+Math.random()*9,18+Math.random()*20,7),mat(i%2?0x63846d:0x789174));hill.position.set((i%2?1:-1)*(38+Math.random()*20),5,-i*11-20);scene.add(hill)}
+ for(let i=0;i<18;i++){const hill=new THREE.Mesh(new THREE.ConeGeometry(13+Math.random()*9,18+Math.random()*20,7),mat(i%2?0x63846d:0x789174));hill.position.set((i%2?1:-1)*(38+Math.random()*20),5,-i*11-20);scene.add(hill);riverProps.push(hill)}
 }
 function buildLog(){
  logGroup=new THREE.Group();const c=RIVERS[river],radius=c.log;
@@ -85,7 +85,7 @@ function buildPlayer(){
  player.add(body);scene.add(player);
 }
 function buildParticles(){const count=350,geo=new THREE.BufferGeometry(),p=new Float32Array(count*3);for(let i=0;i<count;i++){p[i*3]=(Math.random()-.5)*44;p[i*3+1]=Math.random()*2;p[i*3+2]=Math.random()*50-25}geo.setAttribute('position',new THREE.BufferAttribute(p,3));const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xd8ffff,size:.1,transparent:true,opacity:.5}));scene.add(pts);foam.push(pts)}
-function rebuildRiver(){scene.remove(water);water.geometry.dispose();foam.forEach(x=>{scene.remove(x);if(x.geometry)x.geometry.dispose()});foam=[];rocks.forEach(x=>scene.remove(x));rocks=[];trees.forEach(x=>scene.remove(x));trees=[];scene.children.filter(x=>x.userData.riverHill).forEach(x=>scene.remove(x));buildRiver();buildEnvironment();buildLog()}
+function rebuildRiver(){scene.remove(water);water.geometry.dispose();foam.forEach(x=>{scene.remove(x);if(x.geometry)x.geometry.dispose()});foam=[];riverProps.forEach(x=>scene.remove(x));riverProps=[];rocks=[];trees=[];if(logGroup)scene.remove(logGroup);buildRiver();buildEnvironment();buildLog()}
 function updateCamera(dt){
  // Aerial drone follow: elevated three-quarter angle, enough side view to read the spinning timber.
  const target=V(0,1.3,0),desired=V(13,17,21);camera.position.lerp(desired,dt?1-Math.exp(-dt*2.5):1);camera.lookAt(target);
@@ -109,7 +109,7 @@ function updatePlayer(dt){
  // Feet track the rolling surface; torso counter-leans to keep the head over the contact point.
  const radius=c.log;
  const contact=logAngle+balance;
- player.position.set(0,.35+radius*Math.cos(contact)+.08,0);
+ player.position.set(0,.35+radius*Math.cos(contact)+.08,radius*Math.sin(contact));
  player.rotation.x=0;
  body.position.set(0,0,0);
  body.rotation.z=clamp(-balance*.52,-.55,.55);
