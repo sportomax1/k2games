@@ -27,7 +27,7 @@ import * as THREE from 'three';
 const $=id=>document.getElementById(id),clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const COURSES={alpine:{width:31,slope:.20,base:34,turn:1,spacing:112,seed:18},ridge:{width:25,slope:.25,base:32,turn:1.25,spacing:103,seed:41},glacier:{width:39,slope:.16,base:39,turn:.82,spacing:121,seed:73}};
 const COUNT=20;
-let selected='alpine',scene,camera,renderer,clock,player,skier,torso,legs=[],arms=[],skis=[],gates=[],snowPoints;
+let selected='alpine',scene,camera,renderer,clock,player,skier,torso,legs=[],arms=[],skis=[],gates=[],snowPoints,terrainGroup;
 let active=false,paused=false,elapsed=0,penalty=0,passed=0,worldZ=0,lateral=0,velocityX=0,speed=0,courseLength=0,keys={left:false,right:false,tuck:false},best=0;
 function groundY(z,x=0){return z*COURSES[selected].slope+.5*Math.sin(z*.012)*Math.sin(x*.035)+.18*Math.sin(z*.035+x*.08)}
 function fmt(t){let m=Math.floor(t/60),s=(t%60).toFixed(2);return String(m).padStart(2,'0')+':'+s.padStart(5,'0')}
@@ -36,17 +36,18 @@ function init(){
  scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc8d9);scene.fog=new THREE.Fog(0x9bc8d9,130,850);camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,1800);
  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;$('game').appendChild(renderer.domElement);
  scene.add(new THREE.HemisphereLight(0xe8f8ff,0x637c87,1.55));const sun=new THREE.DirectionalLight(0xfff2d8,2.3);sun.position.set(-140,230,100);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-120;sun.shadow.camera.right=120;sun.shadow.camera.top=150;sun.shadow.camera.bottom=-150;sun.shadow.bias=-.00015;scene.add(sun);
- makeTerrain();makeMountains();makeForest();makeSkier();makeSnow();makeCourse();clock=new THREE.Clock();events();renderer.setAnimationLoop(frame);resetCamera();
+ buildEnvironment();makeMountains();makeSkier();makeSnow();makeCourse();clock=new THREE.Clock();events();renderer.setAnimationLoop(frame);resetCamera();
 }
+function buildEnvironment(){if(terrainGroup)scene.remove(terrainGroup);terrainGroup=new THREE.Group();scene.add(terrainGroup);makeTerrain();makeForest()}
 function makeTerrain(){
  const w=190,d=2800,nx=50,nz=260,verts=[],uv=[],idx=[];
  for(let j=0;j<=nz;j++){let z=100-j*d/nz;for(let i=0;i<=nx;i++){let x=-w/2+i*w/nx;verts.push(x,groundY(z,x),z);uv.push(i/nx*8,j/nz*100)}}
  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){let a=j*(nx+1)+i,b=a+1,c=a+nx+1,e=c+1;idx.push(a,c,b,b,c,e)}
- const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();const snow=material(0xe8f2f2,.96);snow.side=THREE.DoubleSide;const mesh=new THREE.Mesh(geo,snow);mesh.receiveShadow=true;scene.add(mesh);
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();const snow=material(0xe8f2f2,.96);snow.side=THREE.DoubleSide;const mesh=new THREE.Mesh(geo,snow);mesh.receiveShadow=true;terrainGroup.add(mesh);
  const ribbonGeo=new THREE.BufferGeometry(),rv=[],ri=[],steps=260;
- for(let j=0;j<=steps;j++){let z=80-j*2700/steps;for(let i=0;i<=8;i++){let x=-COURSES.alpine.width/2+i*COURSES.alpine.width/8;rv.push(x,groundY(z,x)+.055,z)}}
+ for(let j=0;j<=steps;j++){let z=80-j*2700/steps;for(let i=0;i<=8;i++){let x=-25+i*50/8;rv.push(x,groundY(z,x)+.055,z)}}
  for(let j=0;j<steps;j++)for(let i=0;i<8;i++){let a=j*9+i,b=a+1,c=a+9,d=c+1;ri.push(a,c,b,b,c,d)}
- ribbonGeo.setAttribute('position',new THREE.Float32BufferAttribute(rv,3));ribbonGeo.setIndex(ri);ribbonGeo.computeVertexNormals();const ribbon=new THREE.Mesh(ribbonGeo,new THREE.MeshStandardMaterial({color:0xd9e9ed,roughness:.92,side:THREE.DoubleSide}));ribbon.receiveShadow=true;scene.add(ribbon);
+ ribbonGeo.setAttribute('position',new THREE.Float32BufferAttribute(rv,3));ribbonGeo.setIndex(ri);ribbonGeo.computeVertexNormals();const ribbon=new THREE.Mesh(ribbonGeo,new THREE.MeshStandardMaterial({color:0xd9e9ed,roughness:.92,side:THREE.DoubleSide}));ribbon.receiveShadow=true;terrainGroup.add(ribbon);
 }
 function makeMountains(){
  const snow=material(0xe6f0f2),rock=material(0x849ba5),shade=material(0xb4c7cd);
@@ -55,7 +56,7 @@ function makeMountains(){
 function makeTree(x,z,scale=1){
  const g=new THREE.Group(),y=groundY(z,x),trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22*scale,.42*scale,3.8*scale,7),material(0x594b3d));trunk.position.y=1.9*scale;g.add(trunk);
  for(let k=0;k<3;k++){let cone=new THREE.Mesh(new THREE.ConeGeometry((2.5-k*.48)*scale,(5.4-k*.3)*scale,7),material(k===0?0x254c43:0x315d50));cone.position.y=(4.2+k*1.65)*scale;cone.castShadow=true;g.add(cone)}
- g.position.set(x,y,z);scene.add(g);
+ g.position.set(x,y,z);terrainGroup.add(g);
 }
 function makeForest(){for(let i=0;i<180;i++){let z=70-Math.random()*2700,side=Math.random()<.5?-1:1,x=side*(COURSES.alpine.width/2+10+Math.random()*62);makeTree(x,z,.7+Math.random()*.8)}}
 function makeSkier(){
@@ -93,7 +94,7 @@ function key(code,on){if(code==='ArrowLeft'||code==='KeyA')keys.left=on;if(code=
 function hold(id,k){const e=$(id);e.addEventListener('pointerdown',v=>{v.preventDefault();keys[k]=true;e.setPointerCapture(v.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(n=>e.addEventListener(n,()=>keys[k]=false))}
 function showMenu(){active=paused=false;$('pause').style.display='none';$('overlay').style.display='grid';$('resultModal').style.display='none';$('helpModal').style.display='none';$('startModal').style.display='block';$('hud').style.display='none'}
 function events(){addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();key(e.code,true)});addEventListener('keyup',e=>key(e.code,false));addEventListener('blur',()=>{keys={left:false,right:false,tuck:false};if(active&&!paused)pause()});hold('left','left');hold('right','right');hold('tuck','tuck');
- document.querySelectorAll('[data-course]').forEach(b=>b.addEventListener('click',()=>{selected=b.dataset.course;document.querySelectorAll('[data-course]').forEach(x=>x.classList.toggle('active',x===b))}));
+ document.querySelectorAll('[data-course]').forEach(b=>b.addEventListener('click',()=>{selected=b.dataset.course;document.querySelectorAll('[data-course]').forEach(x=>x.classList.toggle('active',x===b));buildEnvironment()}));
  $('start').onclick=startRun;$('again').onclick=startRun;$('resume').onclick=resume;$('restart').onclick=startRun;$('quit').onclick=showMenu;$('menu').onclick=showMenu;$('how').onclick=()=>{$('startModal').style.display='none';$('helpModal').style.display='block'};$('backHelp').onclick=()=>{$('helpModal').style.display='none';$('startModal').style.display='block'};
 }
 init();
