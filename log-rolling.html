@@ -31,7 +31,7 @@
 import * as THREE from 'three';
 const $=id=>document.getElementById(id),clamp=THREE.MathUtils.clamp,lerp=THREE.MathUtils.lerp;
 const RIVERS={pine:{width:15,log:2.35,spin:.48,current:.16,gust:.12,color:0x4da9a4,seed:11},rapids:{width:13,log:2.05,spin:.72,current:.36,gust:.2,color:0x58b5b4,seed:27},canyon:{width:11,log:1.78,spin:.62,current:.24,gust:.42,color:0x4a9295,seed:42}};
-let river='pine',scene,camera,renderer,clock,logGroup,logMesh,player,body,head,arms=[],legs=[],water,waterGeo,waterPos,foam=[],rocks=[],trees=[],riverProps=[],waterMaterial,waterUniforms,logMaterials=[],sunLight; barkTex, barkBump;
+let river='pine',scene,camera,renderer,clock,logGroup,logMesh,player,body,head,arms=[],legs=[],water,waterGeo,waterPos,foam=[],rocks=[],trees=[],riverProps=[],waterMaterial,waterUniforms,logMaterials=[],sunLight,barkTex,barkBump; barkTex, barkBump;
 let running=false,paused=false,elapsed=0,score=0,best=0,logAngle=0,spin=0,balance=0,balanceVelocity=0,stepPulse=0,brace=0,surge=0,falling=0,keys={left:false,right:false,brace:false},toastTimer=0;
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),mat=(color,rough=.78,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
 function fmt(t){let m=Math.floor(t/60),s=(t%60).toFixed(1);return String(m).padStart(2,'0')+':'+s.padStart(4,'0')}
@@ -63,17 +63,18 @@ function buildRiver(){
  }
 }
 function buildEnvironment(){
- // A layered conifer forest: tapered trunks, visible branch tiers and clustered irregular foliage.
- for(let side of [-1,1])for(let i=0;i<34;i++){
+ const foliageGeo=new THREE.IcosahedronGeometry(1,2),foliageMats=[0x244c3c,0x2e6249,0x3b7355,0x315943].map(color=>new THREE.MeshStandardMaterial({color,roughness:.96}));
+ const foliage=foliageMats.map(m=>{const mesh=new THREE.InstancedMesh(foliageGeo,m,34*18);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);riverProps.push(mesh);return mesh});
+ const dummy=new THREE.Object3D(),counts=[0,0,0,0];
+ for(let side of [-1,1])for(let i=0;i<17;i++){
   let x=side*(25+Math.random()*24),z=30-Math.random()*220,h=7+Math.random()*8,rad=.22+Math.random()*.24;
   const group=new THREE.Group(),trunk=new THREE.Mesh(new THREE.CylinderGeometry(rad*.28,rad,h,10,3),new THREE.MeshStandardMaterial({color:0x59402d,roughness:1}));trunk.position.y=h/2;trunk.castShadow=true;group.add(trunk);
-  for(let b=0;b<5;b++){let y=h*(.28+b*.13),len=(1-b*.11)*(1.3+Math.random()*.7);for(let s of [-1,1]){let branch=new THREE.Mesh(new THREE.CylinderGeometry(.035,.11,len,7),new THREE.MeshStandardMaterial({color:0x65472f,roughness:1}));branch.position.set(s*len*.32,y,0);branch.rotation.z=s*-1.05;group.add(branch)}}
-  for(let k=0;k<7;k++){let y=h*(.34+k*.085),r=(1-k*.09)*(1.2+Math.random()*.38);for(let j=0;j<3;j++){let a=j*Math.PI*2/3+k*.7;const leaf=new THREE.Mesh(new THREE.IcosahedronGeometry(r*.78,2),new THREE.MeshStandardMaterial({color:[0x244c3c,0x2e6249,0x3b7355,0x315943][(i+k+j)%4],roughness:.96}));leaf.position.set(Math.cos(a)*r*.42,y+Math.sin(a)*.22,Math.sin(a)*r*.42);leaf.scale.set(.85,1.35,.85);leaf.castShadow=true;group.add(leaf)}}
+  for(let b=0;b<3;b++){let y=h*(.35+b*.18),len=(1-b*.12)*(1.4+Math.random()*.45);for(let s of [-1,1]){let branch=new THREE.Mesh(new THREE.CylinderGeometry(.035,.11,len,7),new THREE.MeshStandardMaterial({color:0x65472f,roughness:1}));branch.position.set(s*len*.31,y,0);branch.rotation.z=s*-1.05;group.add(branch)}}
+  for(let k=0;k<6;k++){let y=h*(.36+k*.095),r=(1-k*.09)*(1.2+Math.random()*.35);for(let j=0;j<3;j++){let a=j*Math.PI*2/3+k*.7,index=(i+k+j)%4;dummy.position.set(x+Math.cos(a)*r*.42,.1+y+Math.sin(a)*.22,z+Math.sin(a)*r*.42);dummy.rotation.set(Math.random()*.25,Math.random()*6,Math.random()*.25);dummy.scale.set(r*.72,r*1.12,r*.72);dummy.updateMatrix();foliage[index].setMatrixAt(counts[index]++,dummy.matrix)}}
   group.position.set(x,.05,z);group.rotation.y=Math.random()*6;scene.add(group);trees.push(group);riverProps.push(group);
  }
- // Distant mountain silhouettes add depth to the valley.
- for(let i=0;i<22;i++){let side=i%2?1:-1;const mountain=new THREE.Mesh(new THREE.ConeGeometry(17+Math.random()*16,24+Math.random()*27,9),new THREE.MeshStandardMaterial({color:i%3===0?0x819c99:0x6e8b82,roughness:1,fog:true}));mountain.position.set(side*(45+Math.random()*30),9,-i*13-25);mountain.rotation.z=(Math.random()-.5)*.18;scene.add(mountain);riverProps.push(mountain)}
- // Atmospheric sun disk.
+ foliage.forEach((mesh,i)=>{mesh.count=counts[i];mesh.instanceMatrix.needsUpdate=true});
+ for(let i=0;i<22;i++){let side=i%2?1:-1;const mountain=new THREE.Mesh(new THREE.ConeGeometry(17+Math.random()*16,24+Math.random()*27,9),new THREE.MeshStandardMaterial({color:i%3===0?0x819c99:0x6e8b82,roughness:1}));mountain.position.set(side*(45+Math.random()*30),9,-i*13-25);mountain.rotation.z=(Math.random()-.5)*.18;scene.add(mountain);riverProps.push(mountain)}
  const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(2.5,24,16),new THREE.MeshBasicMaterial({color:0xffe7b9}));sunDisc.position.set(-45,36,-115);scene.add(sunDisc);riverProps.push(sunDisc);
 }
 function buildLog(){
