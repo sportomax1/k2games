@@ -10,27 +10,36 @@
 <canvas></canvas><section hidden><header><div>SCORE<b id=points>0</b></div><div>COMBO<b id=mult></b></div><div>AIR<b id=air></b></div><div>KM/H<b id=speed></b></div><button id=pause aria-label=Pause>Ⅱ</button></header><i></i><output></output><footer><div><button data-k=a>◀</button><button data-k=d>▶</button><button style="grid-column:span 2" data-k=" ">POP</button></div><div id=pad></div></footer></section>
 <main><small>K2 GAMES　/　SUPERPIPE</small><h1>POWDER<br> <em>PIPE</em></h1><small id=record></small><p id=help>Loading the mountain…</p><div><button id=play disabled>DROP IN ↗</button><button id=reset hidden>Restart</button> <a href=index.html>Hub</a></div></main>
 <script type=module>
+import {skyEnvironment,adaptiveResolution} from './vendor/k2-graphics.js';
 const $=s=>document.querySelector(s)
 let T,R
 try{
- T=await import('https://unpkg.com/three@0.160.0/build/three.module.js').catch(()=>import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'))
- R=new T.WebGLRenderer({canvas:$('canvas'),antialias:true})
+ T=await import('./vendor/three-r170.module.min.js')
+ R=new T.WebGLRenderer({canvas:$('canvas'),antialias:true,powerPreference:'high-performance'})
 }catch(e){$('#help').textContent='3D could not start. Check WebGL and your connection, then reload.';throw e}
 const S=new T.Scene,C=new T.PerspectiveCamera(58,1,.04,1100),V=T.Vector3,pi=Math.PI,{abs,sin,cos,sign,min,max}=Math
-function resize(){R.setPixelRatio(min(devicePixelRatio,1.65));R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.fov=C.aspect<1?71:58;C.updateProjectionMatrix()}
+R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+const quality=adaptiveResolution(R,min(devicePixelRatio||1,1.65));
+function resize(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.fov=C.aspect<1?71:58;C.updateProjectionMatrix()}
 resize();onresize=resize
 let seed=85
 function rand(){return (seed=seed*16807%2147483647)/2147483647}
 function put(parent,o,x=0,y=0,z=0){parent.add(o);o.position.set(x,y,z);return o}
-const group=(p,...a)=>put(p,new T.Group,...a),mat=color=>new T.MeshStandardMaterial({color}),mesh=(p,g,m,...a)=>put(p,new T.Mesh(g,m),...a)
+const group=(p,...a)=>put(p,new T.Group,...a),mat=(color,roughness=.8,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness}),mesh=(p,g,m,...a)=>put(p,new T.Mesh(g,m),...a)
 const box=(p,m,x,y,z,w,h,d)=>mesh(p,new T.BoxGeometry(w,h,d),m,x,y,z)
 const ink=mat(0x142338),orange=mat(0xf45120),cream=mat(0xf5fbff),blue=mat(0x126798),snow=mat(0xe2efff)
-S.fog=new T.FogExp2(0xffdfcb,.0036)
-S.add(new T.HemisphereLight(0xcce4ff,0xafa4ba,1.98))
-const sun=put(S,new T.DirectionalLight(0xffdfa9,2.15),-15,17,-8)
+S.fog=new T.FogExp2(0xf7dfd0,.0031)
+S.add(new T.HemisphereLight(0xcce4ff,0x899fba,1.55))
+const sun=put(S,new T.DirectionalLight(0xffe1b2,2.8),-15,17,-8)
 S.add(sun.target);R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true
-Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,far:60});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.014;sun.shadow.mapSize.set(1024,1024)
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,far:60});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.014;sun.shadow.mapSize.set(innerWidth<760?1024:2048,innerWidth<760?1024:2048);sun.shadow.bias=-.00024;
+S.environment=skyEnvironment(T,{top:0x629bc1,horizon:0xf4dfd3,ground:0xc1d6ee,sun:0xffe1b2,direction:new V(-15,17,-8)});S.environmentIntensity=.55
 const sky=mesh(S,new T.SphereGeometry(900,32,18),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`varying vec3 v;void main(){vec3 d=normalize(v);float r=distance(d,normalize(vec3(-.31,.31,-1.)));vec3 c=mix(vec3(1.,.79,.66),vec3(.16,.43,.69),smoothstep(-.05,.49,d.y));c+=vec3(.39,.27,.10)*exp(-6.*r)+vec3(.6)*(1.-smoothstep(.036,.038,r));gl_FragColor=vec4(c,1.);}`}))
+// Cloud streaks at altitude, added to the existing panoramic sky.
+sky.material.fragmentShader=sky.material.fragmentShader.replace('gl_FragColor=vec4(c,1.);',`
+ vec2 p=d.xz/(.19+max(d.y,0.));float cloud=sin(p.x*2.6+sin(p.y*3.1))*sin(p.y*4.7+p.x*.65);
+ cloud=smoothstep(.42,.91,cloud)*smoothstep(.02,.22,d.y)*.20;
+ c=mix(c,vec3(1.,.9,.82),cloud);gl_FragColor=vec4(c,1.);`);
 // Folded ridgelines with exposed rock faces
 for(let j=0;j<3;j++){
  const g=new T.PlaneGeometry(1040,180,240,38),p=g.attributes.position,colors=[]
@@ -38,9 +47,21 @@ for(let j=0;j<3;j++){
  let x=p.getX(i),v=(p.getY(i)+90)/180,u=x+j*121
  let h=54+21*sin(u*.037)+14*sin(u*.088)+7*cos(u*.19)+4*sin(u*.45)+rand()*5
  p.setXYZ(i,x+13*sin(v*4),-56+v*(h+55+j*31),-267-j*68-v*85+17*sin(u*.07))
- let c=new T.Color(v>.65+.15*cos(u*.12)+rand()*.12?0xffedde:0x546886);colors.push(c.r,c.g,c.b)
+ let snowline=.54+.18*cos(u*.12)+.10*sin(u*.31);
+ let c=new T.Color(0x647286).lerp(new T.Color(0xf6eee6),T.MathUtils.smoothstep(v,snowline-.07,snowline+.10));
+ c.multiplyScalar(.79+.22*rand()+.12*sin(u*.21+v*14));colors.push(c.r,c.g,c.b)
  }
- g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();mesh(S,g,new T.MeshStandardMaterial({flatShading:true,vertexColors:true,side:T.DoubleSide}))
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();mesh(S,g,new T.MeshStandardMaterial({roughness:1,vertexColors:true,side:T.DoubleSide}))
+}
+// Broad mountain slopes beside the course, separate from the playable pipe.
+for(const side of [-1,1]){
+ const geo=new T.PlaneGeometry(360,630,96,144).rotateX(-pi/2),pp=geo.attributes.position,cc=[];
+ for(let i=0;i<pp.count;i++){let x=pp.getX(i)+180,z=pp.getZ(i)-125;
+ let r=max(0,x-18)/342,crest=37+19*sin(z*.025+side)+12*sin(z*.063)+6*cos(z*.12);
+ let y=-5+Math.pow(r,.75)*crest+Math.pow(r,1.5)*(22*sin(x*.046+z*.03)+8*cos(x*.13-z*.11));
+ pp.setXYZ(i,side*(x+18),y,z);let rock=T.MathUtils.smoothstep(sin(x*.14+z*.075)+.4*cos(z*.2),.55,1.25)*T.MathUtils.smoothstep(r,.15,.65);
+ let c=new T.Color(0xe2e9ee).lerp(new T.Color(0x66798a),rock*.75);cc.push(c.r,c.g,c.b);}
+ geo.setAttribute('color',new T.Float32BufferAttribute(cc,3));geo.computeVertexNormals();mesh(S,geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}));
 }
 const course=group(S);course.rotation.x=-.105
 // Signed distance along the flat bottom and quarter-circle walls
@@ -53,7 +74,11 @@ snow.map=texture(1024,512,c=>{
  for(let i=0;i<32000;i++){c.fillStyle='#44628422';c.fillRect(rand()*1024,rand()*512,1,2)}
  for(let x of [0,1024]){c.save();c.translate(x,0);if(x)c.scale(-1,1);c.fillStyle='#2878ad';c.fillRect(0,0,12,512);c.fillRect(20,0,3,512);c.fillRect(0,0,215,7);c.fillRect(0,251,78,5);c.restore()}
 })
-snow.map.wrapT=T.RepeatWrapping;snow.map.repeat.y=19
+snow.map.wrapT=T.RepeatWrapping;snow.map.repeat.y=19;snow.roughness=.83;
+const snowGrain=texture(256,256,c=>{c.fillStyle='#a0a0a0';c.fillRect(0,0,256,256);
+ for(let i=0;i<256;i+=4){c.fillStyle=i%8?'#777':'#c0c0c0';c.fillRect(i,0,1,256)}
+ for(let i=0;i<24000;i++){let g=110+Math.floor(rand()*95);c.fillStyle='rgb('+g+','+g+','+g+')';c.fillRect(rand()*256,rand()*256,1,1.5)}
+});snowGrain.colorSpace=T.NoColorSpace;snowGrain.wrapS=snowGrain.wrapT=T.RepeatWrapping;snowGrain.repeat.set(5,36);snow.bumpMap=snowGrain;snow.bumpScale=.039;
 let g=new T.PlaneGeometry(1,1,128,1),p=g.attributes.position
 for(let i=0;i<p.count;i++){let [x,y]=profile(p.getX(i)*2*L);p.setXYZ(i,x,y,p.getY(i)>0?-284:20)}
 g.computeVertexNormals();mesh(course,g,snow).receiveShadow=true
@@ -92,7 +117,9 @@ for(let i=0;i<dp.count;i++){
  dp.setXYZ(i,x,dp.getY(i)+.035+.112*u*u,dp.getZ(i)*Math.sqrt(max(.02,1-u*u)))
 }
 deck.computeVertexNormals();mesh(bike,deck,[ink,ink,cream,orange,ink,ink])
-const pants=mat(0x203450),gold=mat(0xffb539)
+const pants=mat(0x203450,.88),gold=new T.MeshPhysicalMaterial({color:0xe7a738,roughness:.19,metalness:.4,clearcoat:.6});
+orange.roughness=.63;cream.roughness=.36;ink.roughness=.66;
+const fabric=texture(128,128,c=>{c.fillStyle='#888';c.fillRect(0,0,128,128);c.fillStyle='#aaa';for(let i=0;i<128;i+=3){c.fillRect(i,0,1,128);c.fillRect(0,i,128,1)}});fabric.colorSpace=T.NoColorSpace;fabric.wrapS=fabric.wrapT=T.RepeatWrapping;fabric.repeat.set(3,3);orange.bumpMap=pants.bumpMap=fabric;orange.bumpScale=pants.bumpScale=.008;
 oval(suit,pants,0,0,0,.235,.14,.18)
 mesh(suit,new T.CylinderGeometry(.247,.23,.49,24),orange,0,.235).scale.z=.78
 oval(suit,orange,0,.46,0,.283,.123,.187)
@@ -130,8 +157,10 @@ for(let s of [-1,1]){
  })
 }
 root.traverse(o=>o.castShadow=true)
-const powder=new Float32Array(360*3),dust=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({size:.046,color:0xffffff,transparent:true,opacity:.8}))
-dust.geometry.setAttribute('position',new T.BufferAttribute(powder,3));dust.frustumCulled=false;course.add(dust)
+const powderLimit=640,powder=new Float32Array(powderLimit*3),powderSize=new Float32Array(powderLimit),powderAlpha=new Float32Array(powderLimit);
+const powderMat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{ratio:{value:quality.ratio}},vertexShader:`attribute float aSize,aAlpha;varying float alpha;uniform float ratio;void main(){alpha=aAlpha;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(aSize*ratio*320./max(1.,-p.z),1.,24.);}`,fragmentShader:`varying float alpha;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(.91,.96,1.,alpha*(1.-smoothstep(.12,1.,d)));}`});
+const dust=new T.Points(new T.BufferGeometry(),powderMat);
+dust.geometry.setAttribute('position',new T.BufferAttribute(powder,3));dust.geometry.setAttribute('aSize',new T.BufferAttribute(powderSize,1));dust.geometry.setAttribute('aAlpha',new T.BufferAttribute(powderAlpha,1));dust.frustumCulled=false;course.add(dust)
 let particles=[],best=0,mode='title',q,v,z,t,flight,side,score,combo,lap,speed,spin,flip,tilt,grab,chain,move,impact,msg,elapsed
 try{best=+localStorage.getItem('powderpipe-best')||0}catch{}
 const names=['Indy','Method','Tail','Nose','360','Backflip','Cork 540','Rodeo 720'],held=new Set
@@ -214,18 +243,19 @@ function draw(dt){
  let back=C.aspect<1?6.7:5.25
  C.position.set(x*.78,pos.y+2.12+arc*.8,pos.z+back)
  C.lookAt(x+v*.032*(1-arc),pos.y+1.05,pos.z-1.45)
- if(!flight&&dt)for(let i=0;i<5;i++)particles.push({x,y:y+.06,z,vx:-v*rand()*.45,vy:rand()*(impact?5:2),life:.38})
+ if(!flight&&dt)for(let i=0;i<(impact?13:7);i++){let life=.32+rand()*.5;particles.push({x:x+(rand()-.5)*.24,y:y+.07,z:z+.2+rand()*.3,vx:-v*(.14+rand()*.48),vy:rand()*(impact?5:2),vz:1+rand()*2.2,life,maxLife:life,size:.025+rand()*.12})}
  }
- particles=particles.filter(o=>(o.life-=dt)>0).slice(-360)
- particles.forEach((o,i)=>{o.x+=o.vx*dt;o.y+=o.vy*dt;o.vy-=7*dt;powder.set([o.x,o.y,o.z],3*i)})
- dust.geometry.attributes.position.needsUpdate=true;dust.geometry.setDrawRange(0,particles.length)
+ particles=particles.filter(o=>(o.life-=dt)>0).slice(-powderLimit)
+ particles.forEach((o,i)=>{o.x+=o.vx*dt;o.y+=o.vy*dt;o.z+=o.vz*dt;o.vy-=7*dt;powder.set([o.x,o.y,o.z],3*i);powderSize[i]=o.size*(1.4-o.life/o.maxLife*.4);powderAlpha[i]=.62*o.life/o.maxLife})
+ for(const k of ['position','aSize','aAlpha'])dust.geometry.attributes[k].needsUpdate=true;dust.geometry.setDrawRange(0,particles.length)
  sky.position.copy(C.position)
  $('#points').textContent=score.toLocaleString();$('#mult').textContent=combo+'×';$('#air').textContent=lift.toFixed(1)+' m';$('#speed').textContent=Math.round(Math.hypot(speed,flight?0:v)*3.6);$('i').style.width=(-z*.4)+'%';$('output').hidden=msg<=0
  R.render(S,C)
 }
 let last=performance.now()
 function frame(now){
- let dt=min(.08,(now-last)/1000);last=now
+ let realDt=(now-last)/1000,dt=min(.08,realDt);last=now
+ if(quality.sample(realDt,mode==='ride'))powderMat.uniforms.ratio.value=quality.ratio
  if(mode==='ride'){let count=Math.ceil(dt*120);for(let i=0;i<count;i++)step(dt/count)}
  if(mode==='title')elapsed+=dt
  if(mode!=='pause')draw(dt)
