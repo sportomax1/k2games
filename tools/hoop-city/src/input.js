@@ -1,0 +1,38 @@
+// One set of action slots for every role, fed by keyboard, gamepad and touch.
+export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause'];
+export const SLOT_NAMES = { shoot: 'Shoot / main action', pass: 'Pass / second action', steal: 'Steal, pump fake / third action', skill: 'Skill move, contest / fourth action', switch: 'Switch player', sprint: 'Sprint', timeout: 'Timeout / tactics', camera: 'Change camera', pause: 'Pause', up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right' };
+const base = { shoot: ['Space'], pass: ['KeyE'], steal: ['KeyQ'], skill: ['KeyF'], switch: ['Tab', 'KeyR'], sprint: ['ShiftLeft', 'ShiftRight'], timeout: ['KeyT'], camera: ['KeyC'], pause: ['Escape', 'KeyP'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'] };
+export const PRESETS = { 'WASD': base, 'Arrow keys': { ...base, shoot: ['KeyD', 'Space'], pass: ['KeyS'], steal: ['KeyA'], skill: ['KeyW'], sprint: ['ShiftLeft', 'ShiftRight'], up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'] }, 'Left-handed': { ...base, shoot: ['Space', 'KeyF'], pass: ['KeyD'], steal: ['KeyS'], skill: ['KeyA'], up: ['ArrowUp', 'KeyI'], down: ['ArrowDown', 'KeyK'], left: ['ArrowLeft', 'KeyJ'], right: ['ArrowRight', 'KeyL'] } };
+export const PADMAPS = { 'Pro (X shoot)': { shoot: 2, pass: 0, steal: 1, skill: 3 }, 'Simple (A shoot)': { shoot: 0, pass: 1, steal: 2, skill: 3 } };
+const PADREST = { switch: 4, sprint: 7, timeout: 6, camera: 8, pause: 9 };
+export const keyName = c => c.replace(/^Key|^Digit/, '').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→').replace('ShiftLeft', 'Shift').replace('ShiftRight', 'Shift').replace('Escape', 'Esc');
+const XB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'], PS = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options'];
+
+export class Input {
+  // h: {down(slot), up(slot), choice(n), nav(dx,dy), accept(), back(), modal()}
+  constructor(h, saved = {}) {
+    this.h = h; this.keys = saved.keys || structuredClone(base); this.padMap = saved.padMap || 'Pro (X shoot)'; this.dead = saved.dead ?? .18; this.dev = matchMedia('(pointer:coarse)').matches ? 'touch' : 'kb'; this.held = new Set(); this.stick = { x: 0, y: 0 }; this.touch = { x: 0, y: 0, run: false }; this.pb = []; this.move = { x: 0, y: 0 }; this.capture = null;
+    addEventListener('keydown', e => { if (e.repeat && !this.h.modal()) { if (this.slot(e.code)) e.preventDefault(); return; } if (this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(e.code); return; } if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.code !== 'Escape') return; this.setDev('kb'); const s = this.slot(e.code);
+      if (this.h.modal()) { const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }[e.code]; if (d) { e.preventDefault(); this.h.nav(...d); } else if (e.code === 'Enter' || e.code === 'Space') { if (!e.repeat) { e.preventDefault(); this.h.accept(); } } else if (e.code === 'Escape') this.h.back(); return; }
+      const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (n) { this.h.choice(+n[1] - 1); return; } if (s) { e.preventDefault(); if (!this.held.has(s)) { this.held.add(s); this.h.down(s); } } });
+    addEventListener('keyup', e => { const s = this.slot(e.code); if (s && this.held.delete(s)) this.h.up(s); }); addEventListener('blur', () => this.clear());
+    addEventListener('gamepadconnected', e => { this.h.pad?.(true, e.gamepad.id); }); addEventListener('gamepaddisconnected', () => this.h.pad?.(false));
+    addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.setDev('touch'); else if (e.pointerType === 'mouse' && this.dev === 'touch') this.setDev('kb'); }, true);
+  }
+  setDev(d) { if (this.dev !== d) { this.dev = d; this.h.dev?.(d); } }
+  slot(c) { for (const k in this.keys) if (this.keys[k].includes(c)) return k; return null; }
+  clear() { for (const s of this.held) this.h.up(s); this.held.clear(); this.touch.x = this.touch.y = 0; this.touch.run = false; }
+  isDown(s) { return this.held.has(s) || this.held.has('t:' + s); }
+  press(s) { this.held.add(s); this.h.down(s); } release(s) { if (this.held.delete(s)) this.h.up(s); }
+  padIndex(s) { return PADMAPS[this.padMap][s] ?? PADREST[s]; }
+  hint(s) { if (this.dev === 'touch') return ''; if (this.dev === 'pad') return (this.ps ? PS : XB)[this.padIndex(s)] ?? ''; return keyName(this.keys[s]?.[0] || ''); }
+  update(dt) {
+    const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected); let gx = 0, gy = 0; if (gp) {
+      this.ps = /playstation|dualshock|dualsense|054c/i.test(gp.id); const B = gp.buttons.map(b => b.pressed || b.value > .45), pr = i => B[i] && !this.pb[i], rl = i => !B[i] && this.pb[i]; let x = gp.axes[0] || 0, y = gp.axes[1] || 0; const m = Math.hypot(x, y); if (m > this.dead) { const k = Math.min(1, (m - this.dead) / (.92 - this.dead)) / m; gx = x * k; gy = y * k; } this.look = [gp.axes[2] || 0, gp.axes[3] || 0].map(v => Math.abs(v) < .2 ? 0 : v); if (B.some(Boolean) || m > .5) this.setDev('pad');
+      if (this.h.modal()) { this.rep = (this.rep || 0) - dt; const dx = (B[15] ? 1 : 0) - (B[14] ? 1 : 0) || (Math.abs(gx) > .6 ? Math.sign(gx) : 0), dy = (B[13] ? 1 : 0) - (B[12] ? 1 : 0) || (Math.abs(gy) > .6 ? Math.sign(gy) : 0); if (dx || dy) { if (this.rep <= 0) { this.h.nav(dx, dy); this.rep = this.first ? .14 : .34; this.first = 1; } } else { this.rep = 0; this.first = 0; } if (pr(0)) this.h.accept(); if (pr(1) || pr(9)) this.h.back(); }
+      else { for (const s of SLOTS) { const i = this.padIndex(s); if (pr(i)) { this.held.add(s); this.h.down(s); } if (rl(i) && this.held.delete(s)) this.h.up(s); } [[12, 0], [15, 1], [13, 2], [14, 3], [5, 4]].forEach(([b, n]) => { if (pr(b)) this.h.choice(n, true); }); } this.pb = B; }
+    const k = s => this.held.has(s) ? 1 : 0; let x = k('right') - k('left') + gx + this.touch.x, y = k('down') - k('up') + gy + this.touch.y; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } this.move.x = x; this.move.y = y; this.sprint = this.held.has('sprint') || this.touch.run;
+  }
+  rumble(a = .5, ms = 120) { const g = [...(navigator.getGamepads?.() || [])].find(q => q); g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: a, weakMagnitude: a * .6 }).catch?.(() => {}); if (this.dev === 'touch' && this.haptics !== false) try { navigator.vibrate?.(ms * .3); } catch { } }
+  save() { return { keys: this.keys, padMap: this.padMap, dead: this.dead }; }
+}
