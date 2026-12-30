@@ -757,6 +757,13 @@ export const ACTIONS = {
     p.lt = -0.9;
     p.rt = 0.9;
   },
+  lens(p) {
+    hands2(p, {}, 0.02, 1.86, 0.36, 1, 0.1);
+    p.lc = p.rc = 0.9;
+    p.lt = 1.2;
+    p.rt = -1.2;
+    p.nx = -0.02;
+  },
   drink(p, t) {
     const k = bump(t % 4, 0.3, 0.8, 1.7, 2.2);
     p.rtx = lerp(-0.24, -0.05, k);
@@ -977,6 +984,144 @@ export const ACTIONS = {
     p.hy -= 0.08 * (1 - k);
   },
   // dances, 8 counts at ~2 beats/s; o.b is the beat clock
+  // ---- cheer squad. o.b = beat
+  vee(p, t, a, o) {
+    const b = (o.b ?? t * 2) * PI,
+      c = Math.abs(sin(b));
+    p.lax = p.rax = -0.25;
+    p.laz = 2.35 + 0.12 * c;
+    p.raz = -2.35 - 0.12 * c;
+    p.le = p.re = 0.06;
+    p.lfx += 0.14;
+    p.rfx -= 0.14;
+    p.hy -= 0.05 * c;
+    p.nx = -0.12;
+  },
+  pump(p, t, a, o) {
+    // one fist up on the beat, the other on the hip
+    const c = Math.pow(Math.abs(sin((o.b ?? t * 2) * PI)), 0.6);
+    p.rax = -0.2;
+    p.raz = -2.6 * c - 0.5;
+    p.re = 1.7 * (1 - c);
+    p.laz = 0.85;
+    p.lax = 0.25;
+    p.le = 1.75;
+    p.lfx += 0.1;
+    p.rfx -= 0.1;
+    p.hy -= 0.07 * (1 - c);
+    p.sy = -0.18 * c;
+  },
+  kick(p, t, a, o) {
+    const b = o.b ?? t * 2,
+      k = Math.pow(Math.max(0, sin((b % 1) * PI)), 1.4),
+      l = Math.floor(b) % 2;
+    if (l) {
+      p.lfz += 0.72 * k;
+      p.lfy += 0.86 * k;
+      p.lfp = -0.5 * k;
+    } else {
+      p.rfz += 0.72 * k;
+      p.rfy += 0.86 * k;
+      p.rfp = -0.5 * k;
+    }
+    p.lax = p.rax = -0.2;
+    p.laz = 1.45;
+    p.raz = -1.45;
+    p.le = p.re = 0.05;
+    p.sx -= 0.1 * k;
+  },
+  // Bases under a stunt: o.k = 0 crouched, 1 arms overhead.
+  lift(p, t, a, o) {
+    const k = clamp(o.k ?? 0);
+    p.hy -= 0.24 * (1 - k);
+    p.ltx = 0.15;
+    p.rtx = -0.15;
+    p.lty = p.rty = lerp(0.86, 1.95, k);
+    p.ltz = p.rtz = 0.42 - 0.1 * k;
+    p.wl = p.wr = 1;
+    p.lt = -0.9;
+    p.rt = 0.9;
+    p.lfx += 0.1;
+    p.rfx -= 0.1;
+    p.nx = -0.3 * k;
+  },
+  // Flyer at the top of a toss: o.k = 0 straight, 1 full toe touch.
+  toetouch(p, t, a, o) {
+    const k = clamp(o.k ?? 0);
+    p.lfx += 0.62 * k;
+    p.rfx -= 0.62 * k;
+    p.lfy += 0.72 * k;
+    p.rfy += 0.72 * k;
+    p.lfz += 0.2 * k;
+    p.rfz += 0.2 * k;
+    p.laz = lerp(2.7, 1.5, k);
+    p.raz = -p.laz;
+    p.lax = p.rax = -0.35 * k;
+    p.le = p.re = 0.05;
+    p.sx += 0.22 * k;
+  },
+  // ---- pep band. o.b = beat, o.hit = 0..1 how hard they are playing
+  brass(p, t, a, o) {
+    const b = o.b ?? t * 2,
+      s = sin(b * PI),
+      k = o.hit ?? 1;
+    p.ltx = 0.07;
+    p.rtx = -0.05;
+    p.lty = 1.66;
+    p.rty = 1.7;
+    p.ltz = 0.36;
+    p.rtz = 0.46 + (o.slide ? 0.14 * sin(b * PI * 0.5) : 0);
+    p.wl = p.wr = 1;
+    p.lc = p.rc = 0.9;
+    p.lt = 0.4;
+    p.rt = -0.4;
+    p.sy = 0.14 * s * k;
+    p.sx = -0.09 * k;
+    p.hy -= 0.035 * Math.abs(s) * k;
+  },
+  tuba(p, t, a, o) {
+    const s = sin((o.b ?? t * 2) * PI * 0.5),
+      k = o.hit ?? 1;
+    p.ltx = 0.24;
+    p.lty = 1.36;
+    p.ltz = 0.36;
+    p.rtx = -0.1;
+    p.rty = 1.22;
+    p.rtz = 0.4;
+    p.wl = p.wr = 1;
+    p.lc = p.rc = 0.8;
+    p.sz = 0.09 * s * k;
+    p.sy = 0.12 * s * k;
+    p.hy -= 0.03 * Math.abs(s) * k;
+  },
+  sticks(p, t, a, o) {
+    const b = (o.b ?? t * 2) * 2,
+      k = o.hit ?? 1,
+      up = q => Math.pow(Math.abs(cos((q * PI) / 2)), 0.7) * 0.2 * k;
+    p.ltx = 0.1;
+    p.lty = 1.13 + up(b);
+    p.ltz = 0.4;
+    p.rtx = -0.1;
+    p.rty = 1.13 + up(b + 1);
+    p.rtz = 0.4;
+    p.wl = p.wr = 1;
+    p.lc = p.rc = 1.1;
+    p.hy -= 0.03 * Math.abs(sin(b * PI * 0.5)) * k;
+    p.nx = 0.2;
+  },
+  crash(p, t, a, o) {
+    const b = (o.b ?? t * 2) % 2,
+      k = o.hit ?? 1,
+      g = (1 - bump(b, 0, 0.12, 0.2, 0.8)) * 0.24 * k;
+    p.ltx = 0.06 + g;
+    p.rtx = -0.06 - g;
+    p.lty = p.rty = 1.45 + g * 0.6;
+    p.ltz = p.rtz = 0.42;
+    p.wl = p.wr = 1;
+    p.lc = p.rc = 1;
+    p.lt = 1.4;
+    p.rt = -1.4;
+  },
   dance1(p, t, a, o) {
     const b = (o.b ?? t * 2) * PI,
       s = sin(b),
@@ -1281,7 +1426,7 @@ export class Animator {
       p[O + 'ax'] = -0.55 + (O === 'l' ? sw : -sw) * 0.4;
       p[O + 'az'] = (O === 'l' ? 1 : -1) * 0.6;
       p[O + 'e'] = 1.15;
-      p.hy -= lerp(0.1, 0.24, lo);
+      p.hy -= lerp(0.1, 0.19, lo);
       p.sx += lerp(0.16, 0.3, lo);
       p.lfx += 0.05;
       p.rfx -= 0.05;
@@ -1308,13 +1453,118 @@ export class Animator {
       p.hx = 0;
       p.hrx = -0.05;
     }
+    // Reach for a ball on its way: this.reach = {x, y, z, w} in the character's own frame.
+    const re = this.reach;
+    if (re) {
+      const L = [re.x / sc, re.y / sc, re.z / sc],
+        w = re.w,
+        one = L[1] > 2.05 || Math.abs(L[0]) > 0.55;
+      for (const [s, sg] of [
+        ['l', 1],
+        ['r', -1],
+      ]) {
+        if (one && L[0] * sg < -0.05) continue;
+        const h0 = p['w' + s] ? [p[s + 'tx'], p[s + 'ty'], p[s + 'tz']] : null,
+          q = [L[0] + sg * 0.13, L[1] - 0.05, L[2] - 0.08];
+        ['x', 'y', 'z'].forEach((a, i) => (p[s + 't' + a] = h0 ? lerp(h0[i], q[i], w) : q[i]));
+        p['w' + s] = Math.max(p['w' + s], w);
+        p[s + 'c'] = lerp(p[s + 'c'], 0.12, w);
+        p[s + 'w'] = lerp(p[s + 'w'], -0.35, w);
+      }
+      p.sx += clamp(L[2] - 0.5, 0, 0.5) * 0.4 * w;
+      this.reach = null;
+    }
     // ---- smoothing
-    const c = this.cur,
-      kA = this.first || this.noSmooth ? 1 : 1 - Math.exp(-dt * 15),
+    const c = this.cur;
+    // An arm coming off a target keeps aiming where it was while the pose blends out,
+    // and one going onto a target starts from there. Otherwise the hand would sweep
+    // through the body on its way to or from the origin.
+    for (const s of ['l', 'r'])
+      for (const a of ['tx', 'ty', 'tz', 'po']) {
+        if (p['w' + s] < 0.001) p[s + a] = c[s + a];
+        else if (c['w' + s] < 0.02) c[s + a] = p[s + a];
+      }
+    const kA = this.first || this.noSmooth ? 1 : 1 - Math.exp(-dt * 15),
       kF = this.first ? 1 : 1 - Math.exp(-dt * 34);
     this.first = false;
     for (const k of KEYS) c[k] += (p[k] - c[k]) * (FAST.has(k) ? kF : kA);
+    // The ball trails its target exactly as the hands do, so it stays in them.
+    const B = this.ball;
+    if (B) {
+      const s = (this.bs ??= [...B]);
+      if (this.dribble && (!this.action || this.action === 'point')) {
+        this.bo = this.bd ? this.bo.map(v => v * Math.exp(-dt * 16)) : B.map((v, i) => s[i] - v);
+        this.bd = 1;
+        B.forEach((v, i) => (s[i] = v + this.bo[i]));
+      } else {
+        this.bd = 0;
+        B.forEach((v, i) => (s[i] += (v - s[i]) * kA));
+      }
+      this.ball = s;
+    } else {
+      this.bs = null;
+      this.bd = 0;
+    }
+    this.armK = 1 - Math.exp(-dt * 13);
+    this.plant(dt, mv, D);
     this.solve(c);
+  }
+  // Pins a planted foot to the floor in world space. While a foot is in its stance
+  // phase it keeps the spot it landed on; the difference to the walk cycle fades out
+  // during the next swing. Standing still, a foot that is left behind takes a step.
+  plant(dt, mv, D) {
+    const h = this.h,
+      R = h.root,
+      c = this.cur,
+      k = this.k,
+      sc = R.scale.x || 1,
+      px = R.position.x,
+      pz = R.position.z,
+      yw = R.rotation.y,
+      cy = Math.cos(yw),
+      sy = Math.sin(yw),
+      P = (this.pl ??= [0, 0.5].map(off => ({ off, on: 0, x: 0, z: 0, ox: 0, oz: 0, st: 0 })));
+    const jump = Math.hypot(px - (this.px ?? px), pz - (this.pz ?? pz)) > 0.8;
+    this.px = px;
+    this.pz = pz;
+    P.forEach((f, i) => {
+      const n = i ? 'rf' : 'lf',
+        air = this.y > 0.02 || this.sit || this.seated || jump || Math.abs(R.rotation.x) > 0.01,
+        lx = c[n + 'x'] * k * sc,
+        lz = c[n + 'z'] * k * sc,
+        nx = px + lx * cy + lz * sy,
+        nz = pz - lx * sy + lz * cy,
+        moving = mv > 0.12,
+        stance = !air && c[n + 'y'] < 0.045 && (!moving || (this.phase + f.off) % 1 < D);
+      if (air) {
+        f.on = f.st = 0;
+        f.ox *= Math.exp(-dt * 20);
+        f.oz *= Math.exp(-dt * 20);
+        if (jump) f.ox = f.oz = 0;
+      } else if (f.on) {
+        f.ox = f.x - nx;
+        f.oz = f.z - nz;
+        const L = Math.hypot(f.ox, f.oz),
+          other = P[1 - i];
+        if (!stance || L > (moving ? lerp(0.17, 0.36, clamp(mv / 3)) : 0.13 + (other.st > 0 ? 0.1 : 0)) * sc) {
+          f.on = 0;
+          if (!moving) f.st = 1;
+        }
+      } else {
+        const e = Math.exp(-dt * (moving ? 13 : 11));
+        f.ox *= e;
+        f.oz *= e;
+        f.st = Math.max(0, f.st - dt * 3.6);
+        if (stance && f.st <= 0 && (moving || Math.hypot(f.ox, f.oz) < 0.03)) {
+          f.on = 1;
+          f.x = nx + f.ox;
+          f.z = nz + f.oz;
+        }
+      }
+      f.lx = (f.ox * cy - f.oz * sy) / (k * sc);
+      f.lz = (f.ox * sy + f.oz * cy) / (k * sc);
+      f.ly = f.on || air ? 0 : Math.min(0.075, Math.hypot(f.ox, f.oz) * 0.5);
+    });
   }
   solve(c) {
     const h = this.h,
@@ -1358,10 +1608,21 @@ export class Animator {
           pole = V[5]
             .set(sg * lerp(0.75, 0.25, clamp(po)), -0.75 + (po < 0 ? 1.2 * -po : 0), po > 0 ? lerp(-0.55, 0.9, po) : -0.55)
             .applyQuaternion(qC);
-        twoBone(oS, tg, h.len.ua, h.len.fa, pole, -1, Q[7], Q[8]);
+        // Blend where the hand is, not how the bones are turned: two far-apart arm
+        // rotations have no sensible halfway point, two hand positions do.
+        const el = V[10].set(0, -h.len.ua, 0).applyQuaternion(qU),
+          hf = V[11].set(0, -h.len.fa, 0).applyQuaternion(qF).applyQuaternion(qU).add(el);
+        if (w < 0.999) {
+          tg.sub(oS)
+            .lerp(hf, 1 - w)
+            .add(oS);
+          pole.normalize().lerp(el.addScaledVector(hf, -el.dot(hf) / Math.max(1e-6, hf.lengthSq())).normalize(), 1 - w);
+        }
+        twoBone(oS, tg, h.len.ua, h.len.fa, pole, -1, Q[7], Q[8], ((this.el ??= {})[s] ??= { v: new T.Vector3() }), this.armK ?? 1);
         Q[8].premultiply(Q[9].copy(Q[7]).invert());
-        qU.slerp(Q[7], w);
-        qF.slerp(Q[8], w);
+        const u = Math.min(1, w / 0.2);
+        qU.slerp(Q[7], u);
+        qF.slerp(Q[8], u);
       }
       b['uarm' + s].quaternion.copy(Q[9].copy(qK).invert().multiply(qU));
       const tw = c[l + 't'];
@@ -1380,7 +1641,12 @@ export class Animator {
         pt = c[f + 'p'],
         yw = c[f + 'w'] + c.hry * 0.5,
         lift = pt > 0 ? sin(Math.min(pt, 1.4)) * 0.17 : -sin(pt) * 0.05;
-      const an = V[7].set(c[f + 'x'] * k, h.len.ankle + (c[f + 'y'] + lift) * k, c[f + 'z'] * k + (pt > 0 ? (1 - cos(pt)) * 0.12 * k : 0)),
+      const pl = this.pl[s === 'L' ? 0 : 1];
+      const an = V[7].set(
+          (c[f + 'x'] + pl.lx) * k,
+          h.len.ankle + (c[f + 'y'] + pl.ly + lift) * k,
+          (c[f + 'z'] + pl.lz) * k + (pt > 0 ? (1 - cos(pt)) * 0.12 * k : 0),
+        ),
         kp = V[8].set(sg * (0.16 + c[l + 'k']) + sin(yw) * 0.6, 0.1, 1).applyAxisAngle(V[9].set(0, 1, 0), c.hry * 0.5);
       twoBone(oT, an, h.len.th, h.len.sh, kp, 1, Q[7], Q[8]);
       b['thigh' + s].quaternion.copy(Q[9].copy(qH).invert().multiply(Q[7]));
@@ -1400,7 +1666,7 @@ export class Animator {
 // Aims bone A (origin o, length a) and bone B (length b) at target t. bend=+1 for
 // knees (joint pushed towards pole), -1 for elbows. Outputs root-space rotations.
 const tb = Array.from({ length: 8 }, () => new T.Vector3());
-function twoBone(o, t, a, b, pole, bend, qa, qb) {
+function twoBone(o, t, a, b, pole, bend, qa, qb, mem, rate) {
   const d = tb[0].subVectors(t, o);
   let L = d.length();
   const mx = (a + b) * 0.999,
@@ -1409,8 +1675,19 @@ function twoBone(o, t, a, b, pole, bend, qa, qb) {
   d.divideScalar(L);
   L = Math.min(mx, Math.max(mn, L));
   const pp = tb[1].copy(pole).addScaledVector(d, -pole.dot(d));
+  if (mem) {
+    // Elbows swing to a new side instead of flipping, most of all when the arm points
+    // almost straight along the hint and the hint says very little.
+    const w = Math.min(1, pp.length() * 1.3);
+    pp.normalize();
+    if (mem.on) pp.multiplyScalar(rate * w + 0.001).addScaledVector(mem.v, 1 - rate * w);
+    pp.addScaledVector(d, -pp.dot(d));
+    if (pp.lengthSq() < 1e-4) pp.copy(pole).addScaledVector(d, -pole.dot(d));
+    mem.on = 1;
+  }
   if (pp.lengthSq() < 1e-6) pp.set(0, 0, 1);
   pp.normalize();
+  if (mem) mem.v.copy(pp);
   const ca = (a * a + L * L - b * b) / (2 * a * L),
     sa = Math.sqrt(Math.max(0, 1 - ca * ca)),
     j = tb[2]

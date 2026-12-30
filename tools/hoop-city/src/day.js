@@ -2,7 +2,8 @@
 // Briefs each shift, runs it, grades it, and simulates whatever nobody played.
 import { h, css } from './ui.js';
 import { teams, roles, PHASES, PHASE_NAME, abbr, city } from './data.js';
-import { makeShift, Watch, letter, press } from './roles.js';
+import { makeShift, Watch, press } from './roles.js';
+import { letter } from './shift.js';
 import { SLOT_NAMES, keyName } from './input.js';
 import { objectives, CONTROLS, BRIEF } from './content.js';
 import { clamp } from './anim.js';
@@ -103,6 +104,7 @@ export const dayMixin = {
       if (s === 'move') return touch ? 'Left thumb' : pad ? 'Left stick' : ['up', 'left', 'down', 'right'].map(q => keyName(I.keys[q][0])).join('');
       if (s === 'num') return touch ? 'Tap' : pad ? 'D-pad' : '1–5';
       if (s === 'look') return pad ? 'Right stick' : 'Drag';
+      if (s === 'drag') return pad ? 'Stick, A' : 'Drag';
       if (s === 'tap') return pad ? 'D-pad' : touch ? 'Tap' : 'Click';
       if (s === 'sprint' && touch) return 'Push past edge';
       return touch ? SLOT_NAMES[s].split(/[ ,/]/)[0] : I.hint(s);
@@ -247,6 +249,9 @@ export const dayMixin = {
     if (s) {
       try {
         s.end();
+        s.hands?.dispose();
+        s.hands = null;
+        s.note?.remove();
       } catch (e) {
         console.error(e);
       }
@@ -275,6 +280,7 @@ export const dayMixin = {
     }
     if (this.match) this.match.group.visible = !v;
     this.stage.venue(!!v);
+    v ? this.tvOn() : this.tvOff();
     this.orbit.x = this.orbit.y = 0;
   },
   finishShift() {
@@ -282,6 +288,7 @@ export const dayMixin = {
     if (!s || s.closing) return;
     s.closing = 1;
     const r = s.result();
+    if (r?.lines && s.team) r.lines.push(['Done by coworkers', s.team]);
     const role = s.role;
     const k = this.phase;
     const live = k.startsWith('live');
@@ -322,7 +329,7 @@ export const dayMixin = {
     if (r.grade >= 90) this.trophy('ace');
     const jobs = Object.keys(this.career).filter(x => roles[x] && x !== 'practice').length;
     if (jobs >= 5) this.trophy('roles5');
-    if (jobs >= 14) this.trophy('roles14');
+    if (jobs >= Object.keys(roles).length - 1) this.trophy('roles14');
     this.audio.pad(r.grade > 75 ? 2 : 0);
     if (!live && k !== 'pre') this.poseIdle();
     if (k === 'pre') this.day.fill = clamp(0.72 + (r.grade / 100) * 0.26);

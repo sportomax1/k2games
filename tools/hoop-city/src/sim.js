@@ -430,10 +430,10 @@ export class Sim {
           a = Math.atan2(this.dir(p.t) * C.RX - p.x, -p.z),
           front = Math.cos(wrap(Math.atan2(q.x - p.x, q.z - p.z) - a)),
           k =
-            cl(1 - (d - 0.75) / 1.75) *
+            cl(1 - (d - 0.98) / 1.9) *
             (0.55 + 0.45 * Math.max(0, front)) *
             (0.62 + this.R(q).contest / 260) *
-            (q.act === 'contest' || q.act === 'block' ? 1.25 : 1);
+            (q.act === 'contest' || q.act === 'block' ? 1.34 : 1.03);
         if (k > m) {
           m = k;
           who = q;
@@ -522,11 +522,13 @@ export class Sim {
       p.vz *= 0.6;
     }
     this.ev('gather', { p: this.idx(p), kind });
-    for (const q of S.pl)
-      if (q.t !== p.t && !this.human(q)) {
+    // The two nearest defenders challenge; the rest hold their ground and box out.
+    const near = S.pl.filter(q => q.t !== p.t).sort((a, c) => hyp(a.x - p.x, a.z - p.z) - hyp(c.x - p.x, c.z - p.z));
+    for (const q of near.slice(0, 2))
+      if (!this.human(q)) {
         const dd = hyp(q.x - p.x, q.z - p.z),
           R = this.R(q);
-        if (dd < 2.6 && !q.act && q.y < 0.05)
+        if (dd < (q === near[0] ? 2.6 : 1.7) && !q.act && q.y < 0.05)
           q.react = {
             t: 0.12 + (this.rnd() * 0.3 * (110 - R.defensiveIQ)) / 40,
             k: (R.block > 78 && kind !== 'jump') || this.rnd() < 0.16 ? 'block' : 'contest',
@@ -1101,14 +1103,19 @@ export class Sim {
         break;
       case 'live':
         this.clockStep(dt);
-        if (S.phase === 'live') this.ai(dt);
+        if (S.phase === 'live') {
+          this.ai(dt);
+          this.spread();
+        }
         break;
       case 'inbound':
         this.ai(dt);
+        this.spread();
         this.inbStep();
         break;
       case 'dead':
         this.ai(dt);
+        this.spread();
         if (S.ph > S.delay && b.mode !== 'shot') this.go();
         break;
       case 'ft':
@@ -1731,8 +1738,9 @@ export class Sim {
         let dx = q.x - p.x,
           dz = q.z - p.z,
           d = hyp(dx, dz) || 0.01;
-        const m = 0.74;
-        if (d < m && p.y < 0.4 && q.y < 0.4) {
+        // Bodies never share a spot, in the air included.
+        const m = p.y < 0.4 && q.y < 0.4 ? 0.88 : 0.66;
+        if (d < m && Math.abs(p.y - q.y) < 1.2) {
           const k = ((m - d) / d) * 0.5;
           const a = p.shot ? 0 : q.shot ? 2 : 1;
           p.x -= dx * k * a;
@@ -1953,13 +1961,34 @@ export class Sim {
       let k = [0, 0];
       for (const p of L) {
         if (k[p.t]++ < (sh ? (p.t === D ? 3 : 2) : 2)) {
-          p.tx = px + (sh ? (p.s - 2) * 0.5 : 0);
-          p.tz = pz + (sh ? (p.t ? 0.6 : -0.6) : 0);
+          p.tx = px + (sh ? (p.s - 2) * 0.7 : 0);
+          p.tz = pz + (sh ? (p.t ? 0.9 : -0.9) + (p.s - 2) * 0.35 : 0);
           p.sp = 1;
           p.face = null;
         }
       }
     }
+  }
+  // Teammates give each other room, so nobody ends up standing inside a crowd.
+  spread() {
+    const L = this.S.pl;
+    for (let i = 0; i < 10; i++)
+      for (let j = i + 1; j < 10; j++) {
+        const p = L[i],
+          q = L[j];
+        if (p.t !== q.t || p.scr > 0 || q.scr > 0) continue;
+        const dx = q.tx - p.tx,
+          dz = q.tz - p.tz,
+          d = hyp(dx, dz);
+        if (d > 1.7) continue;
+        const k = (1.7 - d) * 0.5,
+          ux = d > 0.05 ? dx / d : 0.6,
+          uz = d > 0.05 ? dz / d : i % 2 ? 0.8 : -0.8;
+        p.tx -= ux * k;
+        p.tz -= uz * k;
+        q.tx += ux * k;
+        q.tz += uz * k;
+      }
   }
   think(p, dt, tempo) {
     const S = this.S,

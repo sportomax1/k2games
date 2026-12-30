@@ -1,10 +1,36 @@
 // Menus: home, roles, matchup, settings, controls, help and pause.
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
 import { teams, roles, PHASES, PHASE_NAME, nick, city, logo } from './data.js';
-import { letter } from './roles.js';
+import { letter } from './shift.js';
 import { SLOTS, SLOT_NAMES, PRESETS, PADMAPS, keyName } from './input.js';
 import { CAMS } from './match.js';
 import { save } from './store.js';
+import { Gym } from './venues.js';
+import { castOf } from './cast.js';
+
+const LEVELS = [
+  [0, 'Rookie'],
+  [1, 'Pro'],
+  [2, 'Legend'],
+];
+const SHIFTS = [
+  [40, '40s'],
+  [60, '60s'],
+  [90, '90s'],
+  [150, '150s'],
+];
+// Who else is on shift with you.
+const CREW = {
+  concessions: 'A coworker takes orders alongside you.',
+  store: 'A clerk fetches, sells and restocks with you.',
+  parking: 'A second marshal covers the lanes you are not in.',
+  tickets: 'Another usher takes the next group round.',
+  security: 'Your partner takes whatever you are not heading for.',
+  operations: 'You have a colleague at the desks and a floor crew.',
+  cheer: 'Four squad members follow you, eight at halftime.',
+  band: 'Seven bandmates follow your lead.',
+};
+const GROUPS = { game: 'Game rules', picture: 'Picture', screen: 'On screen', sound: 'Sound and feel' };
 
 export const menusMixin = {
   panel(title, sub, body, foot, { cls = '', back, x = true } = {}) {
@@ -41,16 +67,139 @@ export const menusMixin = {
       this.home();
     });
   },
-  home() {
+  // ---- start-up, main menu and its branches ------------------------------------------------
+  // First screen of the session: any key, button or tap moves on.
+  title() {
+    this.toHome();
+    let off;
+    const go = () => {
+      if (off) return;
+      off = 1;
+      removeEventListener('keydown', key);
+      clearInterval(poll);
+      this.audio.start();
+      this.home();
+    };
+    const key = e => {
+      if (e.code === 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      go();
+    };
+    addEventListener('keydown', key);
+    const poll = setInterval(() => this.input.pads().some(g => g.buttons.some(b => b.pressed)) && go(), 90);
+    this.ui.open(
+      h(
+        'button.title',
+        { type: 'button', autofocus: true, 'aria-label': 'Hoop City. Start', onclick: go },
+        h('h1', {}, h('span', {}, 'Hoop'), ' ', h('span', {}, 'City')),
+        h('p', {}, 'Every job on game day'),
+        h('em', {}, matchMedia('(pointer: coarse)').matches ? 'Tap to start' : 'Press any button to start'),
+      ),
+      { dim: false, cls: 'title-s' },
+    );
+  },
+  toHome() {
     this.mode = 'home';
     this.phase = null;
     this.zoom = 1;
     this.fixed = null;
     this.ui.clear();
     this.ui.root.classList.add('home');
-    const o = this.opt;
-    const R = roles[o.role] || roles.player;
+  },
+  // One level of the menu: big choices on the left, the arena behind them.
+  // items: [label, note, onclick, { cta, tag }]
+  hub(title, items, { sub, back, top } = {}) {
+    const note = h('p.hub-n', { 'aria-live': 'polite' });
+    const L = items.filter(Boolean);
+    const close = back || (() => this.ui.close());
+    this.ui.open(
+      h(
+        'nav.hub' + (top ? '.top' : ''),
+        { 'aria-label': title },
+        top
+          ? h('h1', {}, 'Hoop City')
+          : h('header', {}, h('button.hub-b', { type: 'button', onclick: close }, '‹ Back'), h('h2', {}, title), sub ? h('p', {}, sub) : null),
+        h(
+          'div.hub-l',
+          {},
+          L.map(([label, text, fn, o = {}], i) =>
+            h(
+              'button' + (o.cta ? '.cta' : ''),
+              {
+                type: 'button',
+                autofocus: i === 0,
+                onclick: fn,
+                onfocus: () => (note.textContent = text || ''),
+                onpointerenter: () => (note.textContent = text || ''),
+              },
+              h('b', {}, label),
+              o.tag ? h('small', {}, o.tag) : null,
+            ),
+          ),
+        ),
+        note,
+      ),
+      { dim: false, cls: 'home-s', back: top ? null : close },
+    );
+    note.textContent = L[0][1] || '';
+  },
+  home() {
+    this.toHome();
     const saved = this.savedDay();
+    this.hub(
+      'Main menu',
+      [
+        saved && ['Resume', `Pick up where you left off: ${this.resumeLabel(saved)}`, () => this.resumeDay(), { cta: 1 }],
+        ['Play', 'Game day, quick game, season, two players, contests and the gym', () => this.playMenu(), { cta: !saved }],
+        ['Roles', `${Object.keys(roles).length} jobs in one arena, from point guard to the pep band`, () => this.rolePicker()],
+        ['My team', 'Pick the clubs, rename players, change kits and looks', () => this.teamMenu()],
+        ['Career', 'Trophies, best grades and totals', () => this.trophyRoom()],
+        ['Settings', 'Rules, picture, on-screen help, sound and controls', () => this.settings()],
+        ['How to play', 'The basics, with the buttons you are using now', () => this.help()],
+      ],
+      { top: 1 },
+    );
+  },
+  playMenu() {
+    const d = this.season?.d;
+    this.hub(
+      'Play',
+      [
+        ['Game day', 'Work one job from doors open to the final buzzer and beyond', () => this.setup('day'), { tag: roles[this.opt.role]?.name }],
+        ['Quick game', 'Straight to tip-off as a player', () => this.setup('quick')],
+        [
+          'Season',
+          'Ten clubs, one table, playoffs',
+          () => this.seasonMenu(),
+          { tag: d ? `${nick(d.club)}, ${d.table[d.club].w}–${d.table[d.club].l}` : null },
+        ],
+        ['Two players', 'Share the screen: against each other or on the same team', () => this.twoPlayer()],
+        ['Contests', 'Three-point contest, dunk contest and clutch moments', () => this.contests()],
+        ['Practice gym', 'Shooting, passing, defence and free throws, no clock', () => this.practice()],
+      ],
+      { sub: 'Choose a game mode' },
+    );
+  },
+  teamMenu() {
+    this.hub(
+      'My team',
+      [
+        [
+          'Matchup',
+          'Choose both clubs, your side and the arena',
+          () => this.matchup(() => this.teamMenu()),
+          { tag: `${nick(this.opt.home)} vs ${nick(this.opt.away)}` },
+        ],
+        ['Team studio', 'Names, colours, faces, hair and shoes, with a live preview', () => this.studio()],
+      ],
+      { sub: `${teams[this.sel.mine][1]}` },
+    );
+  },
+  // Everything a game needs before it starts, on one card.
+  setup(kind) {
+    const o = this.opt,
+      day = kind === 'day',
+      again = () => (this.playMenu(), this.setup(kind));
     const club = i =>
       h(
         'span',
@@ -58,135 +207,169 @@ export const menusMixin = {
         h('b', {}, `${logo(teams[i][0])} ${nick(i)}`),
         h('small', {}, `${city(i)}${i === this.sel.mine ? ', your club' : ''}`),
       );
-    const item = (label, onclick, note) => h('button.btn', { type: 'button', onclick }, label, note ? h('small', {}, note) : null);
-    const d = this.season?.d;
-    this.ui.open(
-      h(
-        'div.home-w',
-        {},
-        h('h1', {}, 'Hoop', ' ', h('br'), 'City'),
+    const set = k => v => this.set(k, v);
+    const roleB = h('button.vs.solo', { type: 'button', onclick: () => this.rolePicker(k => ((o.role = k), draw())) });
+    const draw = () => {
+      const R = roles[o.role] || roles.player;
+      roleB.replaceChildren(h('span', { style: '--c:var(--hot)' }, h('b', {}, `${R.icon} ${R.name}`), h('small', {}, R.goal)), h('i', {}, 'Change'));
+      save('k2-hoopcity-prefs', o);
+    };
+    draw();
+    this.panel(
+      day ? 'Game day' : 'Quick game',
+      day ? 'Pre-game, both halves, halftime and post-game' : 'You play. Straight to tip-off',
+      [
+        h('h3', {}, 'Matchup'),
         h(
           'button.vs',
-          { type: 'button', 'aria-label': 'Change matchup', onclick: () => this.matchup() },
+          { type: 'button', 'aria-label': 'Change matchup', onclick: () => this.matchup(again) },
           club(o.home),
           h('i', {}, 'vs'),
           club(o.away),
         ),
-        h(
-          'div.menu',
-          {},
-          saved
-            ? h(
-                'button.btn.cta',
-                { type: 'button', autofocus: true, onclick: () => this.resumeDay() },
-                'Resume game day',
-                h('small', {}, this.resumeLabel(saved)),
-              )
-            : null,
-          h(
-            'button.btn' + (saved ? '.wide' : '.cta'),
-            { type: 'button', autofocus: !saved, onclick: () => this.beginDay(o.role) },
-            saved ? 'New game day' : 'Start game day',
-            h('small', {}, `${R.icon} ${R.name}`),
-          ),
-          item('Choose a role', () => this.rolePicker()),
-          item('Season', () => this.seasonMenu(), d ? `${nick(d.club)}, ${d.table[d.club].w}–${d.table[d.club].l}` : null),
-          item('Quick game', () => this.beginDay('player', 'live1', { quick: 1 })),
-          item('Two players', () => this.twoPlayer()),
-          item('Contests', () => this.contests()),
-          item('Practice gym', () => this.practice()),
-          item('Team studio', () => this.studio()),
-          item('Career', () => this.trophyRoom()),
-          item('Settings', () => this.settings()),
-          item('Help', () => this.help()),
+        day ? h('h3', {}, 'Your role') : null,
+        day ? roleB : null,
+        h('h3', {}, 'Game'),
+        row(
+          'Period length',
+          range(30, 1200, 30, o.period, set('period'), v => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`),
         ),
-      ),
-      { dim: false, cls: 'home-s' },
+        row('Difficulty', seg(LEVELS, o.level, set('level'))),
+        day ? row('Job shift length', seg(SHIFTS, o.shift, set('shift'))) : null,
+      ],
+      [
+        h(
+          'button.btn.cta',
+          { type: 'button', autofocus: true, onclick: () => (day ? this.beginDay(o.role) : this.beginDay('player', 'live1', { quick: 1 })) },
+          day ? 'Start game day' : 'Tip off',
+        ),
+      ],
+      { cls: 'setup' },
     );
   },
-  rolePicker() {
-    let f = 'all';
-    const list = h('div'),
-      draw = () => {
-        const G = {};
-        for (const [k, r] of Object.entries(roles))
-          if (f === 'all' || (f === 'live' ? r.phases.live1 || r.phases.live2 : r.phases[f])) (G[r.group] ??= []).push([k, r]);
-        list.replaceChildren(
-          ...Object.entries(G).flatMap(([g, L]) => [
-            h('h3', {}, g),
-            h(
-              'div.roles',
-              {},
-              L.map(([k, r]) => {
-                const c = this.career[k];
-                return h(
-                  'button.role',
-                  { type: 'button', onclick: () => this.roleDetail(k) },
-                  h('i', {}, r.icon),
-                  h('b', {}, r.name),
-                  h('em', {}, c ? letter(c.best) : ''),
-                  h('small', {}, r.place),
-                  h(
-                    'div.line5',
-                    {},
-                    PHASES.map(p => h('i' + (r.phases[p] ? '.has' : ''), { title: `${PHASE_NAME[p]}: ${r.phases[p] || 'off shift'}` })),
-                  ),
-                );
-              }),
-            ),
-          ]),
-        );
-      };
+
+  // ---- role selector ----------------------------------------------------------------------------
+  // Jobs on one side, the person in the middle, what they do on the other side.
+  // With pick(k) it only chooses; without it you can start any shift from here.
+  rolePicker(pick) {
+    let k = roles[this.opt.role] ? this.opt.role : 'player',
+      f = 'all';
+    const list = h('div.pick-l'),
+      info = h('div.pick-i'),
+      B = {};
+    const works = r => f === 'all' || (f === 'live' ? r.phases.live1 : r.phases[f]);
+    const cast = () => {
+      this.hero?.who?.dispose();
+      const who = castOf(this, k);
+      who.a.at(0, 0, 0.1);
+      this.hero.v.group.add(who.a.root);
+      if (who.prop) this.hero.v.group.add(who.prop);
+      this.hero.who = this.preview = who;
+    };
+    const choose = q => {
+      if (q === k && info.firstChild) return;
+      B[k]?.classList.remove('on');
+      k = q;
+      B[k]?.classList.add('on');
+      const r = roles[k],
+        c = this.career[k],
+        gym = k === 'practice';
+      info.replaceChildren(
+        h('div.pick-h', {}, h('small', {}, r.group), h('h2', {}, r.name), h('p', {}, r.place)),
+        h('p.brief', {}, r.goal, CREW[k] ? h('span', {}, ' ' + CREW[k]) : null),
+        h('div.pick-s', {}, h('span', {}, 'Best grade ', h('b', {}, c ? letter(c.best) : 'None yet')), h('span', {}, 'Award ', h('b', {}, r.award))),
+        h('h3', {}, pick ? 'Your shifts' : 'Shifts: pick one to jump straight in'),
+        this.timeline(k, null, pick ? null : p => this.beginDay(k, p)),
+      );
+      cta.textContent = pick ? `Work as ${r.name}` : gym ? 'Go to the gym' : 'Work the full day';
+      clearTimeout(this._cast);
+      this._cast = setTimeout(() => this.hero?.p && this.ui.stack.includes(this.hero.p) && cast(), this.hero.who ? 110 : 0);
+    };
+    const cta = h('button.btn.cta', {
+      type: 'button',
+      onclick: () => {
+        if (pick) return (pick(k), close());
+        k === 'practice' ? this.practice() : this.beginDay(k, 'pre');
+      },
+    });
+    const close = () => {
+      this.ui.close(this.hero.p);
+      this.heroOff();
+    };
+    const draw = () => {
+      const G = {};
+      for (const [q, r] of Object.entries(roles)) if (works(r)) (G[r.group] ??= []).push(q);
+      list.replaceChildren(
+        ...Object.entries(G).flatMap(([g, L]) => [
+          h('h3', {}, g),
+          h(
+            'div.tiles',
+            {},
+            L.map(q => {
+              const r = roles[q],
+                c = this.career[q];
+              return (B[q] = h(
+                'button' + (q === k ? '.on' : ''),
+                { type: 'button', onclick: () => choose(q), onfocus: () => choose(q), 'aria-label': r.name },
+                h('i', {}, r.icon),
+                h('b', {}, r.name),
+                c ? h('em', {}, letter(c.best)) : null,
+                h(
+                  'u',
+                  {},
+                  PHASES.map(p => h('s' + (r.phases[p] ? '.has' : ''))),
+                ),
+              ));
+            }),
+          ),
+        ]),
+      );
+    };
+    this.heroOff();
+    const v = new Gym(this.sel.mine, this.match.kits[0].court, 0xf4f4f4, 'med');
+    v.ball.visible = false;
+    this.showVenue(v);
+    this.hero = { v };
     draw();
-    this.panel(
-      'Choose a role',
-      'Bars show when each job works: before, first half, halftime, second half, after',
-      [
-        seg(
-          [
-            ['all', 'All'],
-            ['pre', 'Pre-game'],
-            ['live', 'During'],
-            ['half', 'Halftime'],
-            ['post', 'Post-game'],
-          ],
-          f,
-          v => {
-            f = v;
-            draw();
-          },
-          'Filter by phase',
+    this.hero.p = this.ui.open(
+      h(
+        'section.pick',
+        { 'aria-label': 'Choose a role' },
+        h(
+          'header',
+          {},
+          h('button.hub-b', { type: 'button', onclick: close }, '‹ Back'),
+          h('h2', {}, 'Choose a role'),
+          seg(
+            [
+              ['all', 'All'],
+              ['pre', 'Before'],
+              ['live', 'During'],
+              ['half', 'Halftime'],
+              ['post', 'After'],
+            ],
+            f,
+            q => ((f = q), draw()),
+            'Filter by when the job works',
+          ),
         ),
         list,
-      ],
-      null,
-      { cls: 'wide' },
+        h('div.pick-r', {}, info, h('footer', {}, cta)),
+      ),
+      { dim: false, cls: 'pick-s0', back: close },
     );
+    choose(k);
+    requestAnimationFrame(() => requestAnimationFrame(() => (B[k]?.focus({ preventScroll: true }), B[k]?.scrollIntoView({ block: 'nearest' }))));
   },
-  roleDetail(k) {
-    const r = roles[k],
-      P = PHASES.filter(p => r.phases[p]);
-    if (k === 'practice') {
-      this.panel(
-        r.name,
-        r.place,
-        [h('p.brief', {}, r.goal), h('p.brief', {}, 'Open any time, or before tip-off as part of a game day.')],
-        [
-          h('button.btn', { type: 'button', onclick: () => this.beginDay(k) }, 'As part of game day'),
-          h('button.btn.cta', { type: 'button', onclick: () => this.practice() }, 'Go to the gym'),
-        ],
-        { cls: 'slim' },
-      );
-      return;
-    }
-    this.panel(
-      `${r.icon} ${r.name}`,
-      `${r.place}. Award: ${r.award}`,
-      [h('p.brief', {}, r.goal), h('h3', {}, 'Pick a shift to jump straight in'), this.timeline(k, null, p => this.beginDay(k, p))],
-      [h('button.btn.cta', { type: 'button', onclick: () => this.beginDay(k, 'pre') }, 'Work the full day')],
-    );
+  heroOff() {
+    const H = this.hero;
+    if (!H) return;
+    this.hero = this.preview = null;
+    clearTimeout(this._cast);
+    H.who?.dispose();
+    if (this.venue === H.v) this.showVenue(null);
   },
-  matchup() {
+  matchup(done) {
     const o = { home: this.opt.home, away: this.opt.away, side: this.opt.side, venue: this.opt.venue };
     let which = 'home';
     const pair = h('div.pair'),
@@ -292,6 +475,7 @@ export const menusMixin = {
               this.ui.clear();
               await this.fade(() => this.newMatch());
               this.home();
+              done?.();
             },
           },
           'Set matchup',
@@ -301,6 +485,28 @@ export const menusMixin = {
     );
   },
   settings() {
+    const go = k => () => this.settingsGroup(k);
+    const L = [
+      ['Game rules', 'Format, length, difficulty, intros and fouls', go('game')],
+      ['Picture', 'Graphics quality, camera, zoom and replays', go('picture')],
+      ['On screen', 'Name tags, shot meter, text size and tips', go('screen')],
+      ['Sound and feel', 'Volume, announcer and vibration', go('sound')],
+      ['Controls', 'Keys, controller layout and touch buttons', () => this.controlsPanel()],
+    ];
+    if (this.mode === 'home') return this.hub('Settings', L, { sub: 'Saved on this device' });
+    this.panel(
+      'Settings',
+      'Saved on this device',
+      h(
+        'div.menu.one',
+        {},
+        L.map(([a, b, fn]) => h('button.btn', { type: 'button', onclick: fn }, a, h('small', {}, b))),
+      ),
+      null,
+      { cls: 'slim' },
+    );
+  },
+  settingsGroup(key) {
     const o = this.opt,
       S = (k, fn) => v => {
         this.set(k, v);
@@ -314,11 +520,8 @@ export const menusMixin = {
         this.stage.setQuality(this.q);
         await this.newMatch();
       };
-    this.panel(
-      'Settings',
-      '',
-      [
-        h('h3', {}, 'Game'),
+    const body = {
+      game: () => [
         row(
           'Format',
           seg(
@@ -336,31 +539,8 @@ export const menusMixin = {
           range(30, 1200, 30, o.period, S('period'), v => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`),
           'Next game',
         ),
-        row(
-          'Difficulty',
-          seg(
-            [
-              [0, 'Rookie'],
-              [1, 'Pro'],
-              [2, 'Legend'],
-            ],
-            o.level,
-            S('level'),
-          ),
-        ),
-        row(
-          'Job shift length',
-          seg(
-            [
-              [40, '40s'],
-              [60, '60s'],
-              [90, '90s'],
-              [150, '150s'],
-            ],
-            o.shift,
-            S('shift'),
-          ),
-        ),
+        row('Difficulty', seg(LEVELS, o.level, S('level'))),
+        row('Job shift length', seg(SHIFTS, o.shift, S('shift'))),
         row(
           'Line-up intros',
           seg(
@@ -418,7 +598,8 @@ export const menusMixin = {
         tg('autoSubs', 'Automatic substitutions'),
         tg('manualFT', 'Shoot my own free throws'),
         tg('quick', 'Quick shoot', 'One tap shoots, no timing'),
-        h('h3', {}, 'Picture'),
+      ],
+      picture: () => [
         row(
           'Graphics',
           seg(
@@ -462,7 +643,8 @@ export const menusMixin = {
         tg('shotZoom', 'Zoom in on shots'),
         tg('replay', 'Automatic replays'),
         tg('refs', 'Show referees'),
-        h('h3', {}, 'On screen'),
+      ],
+      screen: () => [
         row(
           'Name tags',
           seg(
@@ -520,7 +702,8 @@ export const menusMixin = {
           ),
         ),
         tg('picks', 'Fan predictions', 'Virtual credits, no real value'),
-        h('h3', {}, 'Sound and feel'),
+      ],
+      sound: () => [
         tg('sound', 'Sound'),
         row(
           'Volume',
@@ -529,21 +712,8 @@ export const menusMixin = {
         tg('voice', 'Announcer voice'),
         tg('haptics', 'Vibration'),
       ],
-      [
-        h(
-          'button.btn',
-          {
-            type: 'button',
-            onclick: () => {
-              this.ui.close();
-              this.controlsPanel();
-            },
-          },
-          'Controls',
-        ),
-        h('button.btn.cta', { type: 'button', onclick: () => this.ui.close() }, 'Done'),
-      ],
-    );
+    }[key]();
+    this.panel(GROUPS[key], 'Saved on this device', body, [h('button.btn.cta', { type: 'button', onclick: () => this.ui.close() }, 'Done')]);
   },
   controlsPanel() {
     const I = this.input,

@@ -2,7 +2,7 @@
 // the HUD and every menu. Jobs live in roles.js, the match in sim.js/match.js.
 import { loadAssets } from './assets.js';
 import { Stage } from './render.js';
-import { Match, CAMS } from './match.js';
+import { Match } from './match.js';
 import { Sim } from './sim.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
@@ -16,6 +16,7 @@ import { hudMixin } from './hud.js';
 import { menusMixin } from './menus.js';
 import { modes } from './modes.js';
 import { panels } from './panels.js';
+import { tvMixin } from './tv.js';
 import * as T from 'three';
 
 const V = new T.Vector3();
@@ -83,8 +84,8 @@ class App {
         down: s => this.down(s),
         down2: s => this.down2(s),
         up2: s => this.shift?.up(s, 1),
-        up: s => this.shift?.up(s),
-        choice: n => this.choice(n),
+        up: s => (s === 'shoot' && this.shift?.hands && !this.shift.keepShoot ? this.shift.hands.up() : this.shift?.up(s)),
+        choice: (n, pad) => this.choice(n, pad),
         nav: (x, y) => this.ui.nav(x, y),
         accept: () => {
           this.audio.start();
@@ -181,7 +182,7 @@ class App {
     await this.newMatch(k => P(0.7 + k * 0.3));
     this.last = performance.now();
     requestAnimationFrame(t => this.frame(t));
-    this.home();
+    this.title();
     setTimeout(() => {
       document.getElementById('boot').classList.add('off');
       setTimeout(() => document.getElementById('boot')?.remove(), 600);
@@ -290,18 +291,28 @@ class App {
       this.intro.t = 99;
       return;
     }
-    if (s === 'camera') return this.cycleCam();
+    if (s === 'camera') return this.venue ? this.tvCycle() : this.cycleCam();
+    if (s === 'shoot' && this.shift?.hands && !this.shift.keepShoot) return this.shift.hands.down(this.shift.hands.cur.x, this.shift.hands.cur.y);
     this.shift?.down(s, 0);
   }
   down2(s) {
     if (!this.day.two || this.intro || this.ui.modal || this.match?.rep) return;
     this.shift?.down(s, 1);
   }
-  choice(i) {
+  choice(i, pad) {
     this.audio.start();
     if (this.intro || this.ui.modal) return;
     const c = this.shift?.controls?.().choices;
     if (c && (i >= c.length || c[i].off)) return;
+    if (!c && this.shift?.hands && pad) {
+      const d = [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+      ][i];
+      return d && this.shift.hands.jump(...d);
+    }
     this.shift?.choice(i);
   }
   get zoomRange() {
@@ -311,7 +322,24 @@ class App {
     const c = this.stage.r.domElement,
       P = new Map();
     let pd = 0;
+    const kind = e => (e.pointerType === 'mouse' ? 'mouse' : 'touch');
+    // While a job uses its hands, presses go there first and only then to the camera.
+    const hands = () => (this.ui.modal || this.intro || this.photo ? null : this.shift?.hands);
+    let hid = null;
+    const lift = e => {
+      if (e.pointerId !== hid) return;
+      hid = null;
+      this.shift?.hands?.up();
+    };
     c.addEventListener('pointerdown', e => {
+      this.audio.start();
+      if (hid == null && hands()?.down(e.clientX, e.clientY, kind(e))) {
+        hid = e.pointerId;
+        try {
+          c.setPointerCapture(hid);
+        } catch {}
+        return;
+      }
       P.set(e.pointerId, [e.clientX, e.clientY]);
       try {
         c.setPointerCapture(e.pointerId);
@@ -322,6 +350,11 @@ class App {
       }
     });
     c.addEventListener('pointermove', e => {
+      if (e.pointerId === hid || (hid == null && !P.size && e.pointerType === 'mouse')) {
+        const L = e.getCoalescedEvents?.() || [];
+        for (const q of L.length ? L : [e]) hands()?.move(q.clientX, q.clientY, kind(e));
+        if (e.pointerId === hid) return;
+      }
       const q = P.get(e.pointerId);
       if (!q) return;
       const dx = e.clientX - q[0],
@@ -338,7 +371,7 @@ class App {
         pd = d;
       }
     });
-    for (const k of ['pointerup', 'pointercancel']) c.addEventListener(k, e => P.delete(e.pointerId));
+    for (const k of ['pointerup', 'pointercancel']) c.addEventListener(k, e => (lift(e), P.delete(e.pointerId)));
     addEventListener(
       'wheel',
       e => {
@@ -360,6 +393,7 @@ class App {
     this.adapt(raw);
   }
   tick(dt) {
+    if (this.hero && !this.ui.stack.includes(this.hero.p)) this.heroOff();
     this.time += dt;
     this.input.update(dt);
     this.audio.update();
@@ -387,7 +421,7 @@ class App {
         this.acc -= 1 / 60;
       }
       if (this.acc > 0.1) this.acc = 0;
-      if (S.phase === 'timeout' && S.ph > 6 && !['dj', 'mascot', 'fan'].includes(s?.role)) sim.resume();
+      if (S.phase === 'timeout' && S.ph > 6 && !['dj', 'mascot', 'fan', 'cheer', 'band'].includes(s?.role)) sim.resume();
     }
     const ev = sim.events.splice(0);
     for (const e of ev) {
@@ -408,6 +442,7 @@ class App {
     }
     if (!paused && s && !this.intro && this.shift === s) {
       s.t += dt;
+      s.hands?.update(dt);
       s.update(dt);
       if (this.shift === s) {
         const L = this.left();
@@ -442,7 +477,7 @@ class App {
     }
     if (this.venue) {
       if (!paused) this.venue.update(dt);
-      m.clock(sim);
+      this.tvTick(paused ? 0 : dt, !run);
     } else m.update(paused ? 0 : dt, sim, { ring: this.shift?.ring && this.opt.ring && !this.intro, frozen: !run });
     this.confetti?.(dt);
     this.audio.crowd(
@@ -456,6 +491,19 @@ class App {
     // camera
     const cam = this.stage.camera;
     if (this.photo) return this.photoCamera(dt);
+    if (this.hero) {
+      // Role selector: head to toe in the clear space between the list and the details.
+      const port = innerHeight > innerWidth,
+        a = Math.sin(this.time * 0.3) * 0.3 + this.orbit.x,
+        r = (port ? 13.6 : 5) * this.zoom,
+        t = Math.tan(Math.PI / 12),
+        off = port ? -r * t * cam.aspect * 0.52 : 0;
+      cam.position.set(Math.sin(a) * r + Math.cos(a) * off, 1.3 + this.orbit.y, Math.cos(a) * r - Math.sin(a) * off);
+      cam.lookAt(Math.cos(a) * off, port ? 1.02 - r * t * 0.55 : 1.02, -Math.sin(a) * off);
+      cam.fov = 30;
+      cam.updateProjectionMatrix();
+      return;
+    }
     if (this.preview) {
       // Team studio: the player stands clear of the panel, slowly turning.
       const port = innerHeight > innerWidth;
@@ -517,7 +565,7 @@ class App {
   }
 }
 // Object.assign would run the getters, so copy property descriptors instead.
-for (const mixin of [showMixin, dayMixin, hudMixin, menusMixin, modes, panels])
+for (const mixin of [showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin])
   Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(mixin));
 
 const app = new App();

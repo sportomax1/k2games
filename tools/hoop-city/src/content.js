@@ -30,6 +30,14 @@ export const PRESS = {
     ['How will you get them going?', 'Favourite crowd moment?'],
     ['“Give each section what it asks for.”', '“One routine, all game.”', '“I only do the front row.”'],
   ],
+  cheer: [
+    ['What is the squad working on?', 'How did the squad hold up?'],
+    ['“Safe stunts, loud chants, all together.”', '“Me at the front, mostly.”', '“We skip the hard ones.”'],
+  ],
+  band: [
+    ['What will we hear tonight?', 'Favourite moment for the band?'],
+    ['“The right tune for the moment.”', '“Everything, as loud as we can.”', '“One song. All game.”'],
+  ],
   broadcaster: [
     ['What is the focus of your coverage?', 'How did the crew tell the story?'],
     ['“Show the key action, then explain it.”', '“One angle, all night.”', '“We cut to the crowd a lot.”'],
@@ -68,7 +76,7 @@ export const PRESS = {
 const clean = n => ({ t: `No more than ${n} mistakes`, test: (r, s) => s.bad <= n && s.good > 0 });
 const handled = (n, what = 'Get %n right') => ({ t: what.replace('%n', n), test: (r, s) => s.good >= n });
 const streak = n => ({ t: `${n} in a row`, test: (r, s) => s.best >= n });
-const grade = (n, l) => ({ t: `Earn a ${l} or better`, test: r => r.grade >= n });
+const grade = (n, l) => ({ t: `Earn ${/^[AF]/.test(l) ? 'an' : 'a'} ${l} or better`, test: r => r.grade >= n });
 const line = (name, n, t) => ({ t, test: r => parseFloat((r.lines || []).find(l => l[0] === name)?.[1]) >= n });
 export function objectives(role, key) {
   const live = key.startsWith('live');
@@ -87,6 +95,7 @@ export function objectives(role, key) {
         return [
           line('Margin on your watch', 0, 'Do not lose the half'),
           line('Adjustments', 3, '3 adjustments'),
+          handled(4, 'Talk to %n players'),
           line('Lowest legs', 50, 'Nobody below 50% legs'),
         ];
       break;
@@ -99,12 +108,21 @@ export function objectives(role, key) {
       if (live) return [handled(6, '%n well-timed cheers'), streak(4), clean(2)];
       break;
     case 'gm':
+      if (live || key === 'post') break;
       return [
         grade(84, 'B+'),
         { t: 'Finish under budget', test: r => parseFloat(((r.lines || []).find(l => /budget/i.test(l[0]))?.[1] || '0').replace(/[^\d.]/g, '')) > 0 },
       ];
   }
-  if (['interview', 'coach', 'player', 'fan', 'referee'].includes(role) || (role === 'broadcaster' && !live)) return [grade(76, 'B'), grade(90, 'A')];
+  if (
+    ['interview', 'coach', 'player', 'fan', 'referee'].includes(role) ||
+    (role === 'mascot' && key === 'half') ||
+    (role === 'gm' && !live) ||
+    (role === 'broadcaster' && !live)
+  )
+    return [grade(76, 'B'), grade(90, 'A')];
+  if (role === 'gm') return [handled(3, 'File %n reports'), handled(5, 'File %n reports')];
+  if ((['dj', 'mascot', 'band'].includes(role) && !live) || (role === 'cheer' && key === 'half')) return [grade(70, 'C+'), grade(88, 'A-')];
   return [handled(6), streak(5), clean(1)];
 }
 
@@ -166,6 +184,13 @@ export const CLUTCH = [
 
 // What the controls do for each job, shown before a shift. Slots resolve to the
 // key, button or touch label the player is actually using.
+const WALK = act => [
+  ['move', 'Walk (or tap where to go)'],
+  ['sprint', 'Run'],
+  ['shoot', act],
+];
+const DRAG = act => [['drag', act]];
+const BEAT = [['num', 'Hit each pad on the beat']];
 export const CONTROLS = {
   player: {
     live: [
@@ -178,14 +203,23 @@ export const CONTROLS = {
       ['timeout', 'Tactics'],
     ],
     pre: [['shoot', 'Hold, release in the green']],
+    half: DRAG('Move ice, water and tape to where it hurts'),
+    post: DRAG('Trace the signature'),
   },
   coach: {
     live: [
       ['move', 'Walk the sideline'],
-      ['shoot', 'Encourage'],
+      ['shoot', 'Talk to the nearest player'],
       ['pass', 'Clipboard'],
       ['timeout', 'Timeout'],
       ['num', 'Change scheme'],
+    ],
+    pre: DRAG('Move magnets and draw plays'),
+    half: DRAG('Move magnets and draw plays'),
+    post: [
+      ['shoot', 'Handshake'],
+      ['pass', 'Fist bump'],
+      ['skill', 'High five'],
     ],
   },
   referee: {
@@ -193,6 +227,8 @@ export const CONTROLS = {
       ['num', 'Make the call'],
       ['move', 'Move with the play'],
     ],
+    pre: [...DRAG('Level the rim'), ['tap', 'Pump, approve, stop the clock']],
+    post: [...DRAG('Scrub the replay'), ['shoot', 'First ruling'], ['pass', 'Second ruling']],
   },
   practice: {
     all: [
@@ -207,27 +243,49 @@ export const CONTROLS = {
       ['pass', 'De-fense chant'],
       ['steal', 'Boo'],
       ['skill', 'Start the wave'],
+      ['move', 'Shuffle along the row'],
       ['num', 'Picks'],
     ],
+    pre: WALK('Use what is in front of you'),
+    half: [
+      ['move', 'Walk to the spot'],
+      ['shoot', 'Hold, release in the green'],
+    ],
+    post: BEAT,
   },
+  dj: { live: [...WALK('Pull a record, drop it, scratch'), ['pass', 'Air horn']], all: BEAT },
   mascot: {
+    live: WALK('Dance, or hold to charge the cannon'),
+    half: [
+      ['shoot', 'Tap to sprint, then jump and slam'],
+      ['pass', 'Flip'],
+      ['skill', 'Spin'],
+    ],
+    all: BEAT,
+  },
+  cheer: {
+    live: [...WALK('Chant on the beat, hold to throw a stunt'), ['pass', 'Defence chant']],
+    pre: [...WALK('Chant on the beat, hold to throw a stunt'), ['pass', 'Answer']],
+    all: BEAT,
+  },
+  band: { live: [...WALK('Bring in or quiet a section'), ['pass', 'Fanfare']], all: BEAT },
+  broadcaster: {
     live: [
-      ['move', 'Run to a section'],
-      ['num', 'Give them the move'],
+      ['tap', 'Cut to a feed'],
+      ['skill', 'Next feed'],
+      ['shoot', 'Replay'],
+      ['pass', 'Stats graphic'],
     ],
+    pre: [...WALK('Hold to record'), ['pass', 'Zoom']],
+    all: DRAG('Draw on the screen, move clips'),
   },
-  concessions: {
-    all: [
-      ['num', 'Add to the tray'],
-      ['shoot', 'Serve'],
-    ],
-  },
-  store: {
-    all: [
-      ['num', 'Choose'],
-      ['tap', 'Tap a shelf'],
-    ],
-  },
+  concessions: { all: [...WALK('Take food, hold to pour, serve'), ['camera', 'Game picture size']] },
+  parking: { all: [...WALK('Lead, park, wave cars out'), ['camera', 'Game picture size']] },
+  store: { all: [...WALK('Take, hand over, ring it up'), ['camera', 'Game picture size']] },
+  tickets: { live: WALK('Lead a group, then seat them'), all: DRAG('Take the party to its seats') },
+  security: { all: WALK('Check, carry, lead, calm') },
+  gm: { live: [...WALK('Hold to observe'), ['pass', 'Zoom']], post: DRAG('Rank the performers'), all: WALK('Say hello, then hold to sign') },
+  operations: { all: WALK('Fix it, fetch tools, pick up') },
   any: [
     ['num', 'Pick an option'],
     ['look', 'Look around'],
@@ -239,57 +297,83 @@ export const BRIEF = {
   player: {
     pre: 'Get shots up from the marked spots. A hot hand carries momentum into tip-off, then the starting five is introduced.',
     live: 'You control the highlighted player. Hold and release to shoot, pass to the open teammate, and defend.',
-    half: 'Reporters caught you on the way to the locker room.',
-    post: 'The room is full. Answer for the result.',
+    half: 'Your star is sore. Put ice, water, tape and towels where they are needed. The whole team starts the third fresher.',
+    post: 'Fans are waiting along the tunnel. Sign everything they hand you before they have to go.',
   },
   coach: {
-    pre: 'Read the scouting report and set the plan. Your choices are active from tip-off.',
-    live: 'Change the scheme, manage tired legs, and spend timeouts at the right moment.',
-    half: 'Fix what is not working before the third quarter.',
-    post: 'Face the press.',
+    pre: 'Work the board: match up defenders, draw two plays and clip up a defence. It all carries into tip-off.',
+    live: 'Walk the sideline and talk to whoever is struggling. Change the scheme, manage tired legs, spend timeouts well.',
+    half: 'Swap in fresh legs, draw up something new and settle on a defence for the third quarter.',
+    post: 'Win or lose, you shake hands. Match each greeting as it reaches you.',
   },
   referee: {
+    pre: 'Pump the ball to regulation, level the rim and test the clock before you let anyone play.',
     live: 'Move with the play. When you see a foul, a travel or three seconds in the key, call it before the moment passes. Wrong calls count against you.',
-    post: 'File your crew report with the league.',
+    post: 'Five close calls went to review. Scrub to the deciding frame, then rule.',
   },
   practice: { all: 'Shooting rack, passing, one-on-one defence, then free throws.' },
   fan: {
-    pre: 'Choose where to sit and make your picks. Your seat is your camera tonight.',
-    live: 'Chant on defence, cheer the makes, catch a T-shirt, start the wave.',
-    half: 'You are on the big screen. Dance on the beat.',
-    post: 'Stay for the party on the concourse.',
+    pre: 'Get a foam finger, two autographs and a selfie with Hoopy, then choose your seat. Your seat is your camera tonight.',
+    live: 'Chant on defence, cheer the makes and start the wave. When a T-shirt flies, get under it.',
+    half: 'You are the lucky fan: lay-up, free throw, three, then one from half court.',
+    post: 'Stay for the party. Dance on the beat.',
   },
   dj: {
     pre: 'Warm up the building. Hit the pads as the notes land.',
-    live: 'Read the game and fire the cue that fits: defence, celebration, lift, or break beat.',
+    live: 'Watch the game, pull the record that fits the moment and drop it on the deck. Scratch on the beat to keep them going.',
     half: 'The floor is yours. Longer set, bigger crowd.',
   },
   mascot: {
     pre: 'Open the show at centre court.',
-    live: 'Run to the glowing section and give them the move they asked for.',
-    half: 'Lead the halftime dance crew.',
+    live: 'Slap a line of hands, dance on the beat, fire shirts into the seats. Get to each section before it cools off.',
+    half: 'Sprint, hit the trampoline, flip and slam. Four attempts, scored out of ten.',
+  },
+  cheer: {
+    pre: 'Take the squad round the floor. Call and answer on the beat, then load, throw and catch the basket toss.',
+    live: 'Your squad follows you along the sideline. Go, fight, win when we have the ball, de-fense when they do. Timeouts belong to you.',
+    half: 'Eight of you at centre court. Hit the pads on the beat and the squad hits its marks.',
+  },
+  band: {
+    pre: 'Sound check on the snare. Stay on the beat and the rest of the band fills in around you.',
+    live: 'You lead the band. Walk between the sections and bring in the ones the moment needs, before they tire.',
+    half: 'Lead the band across the floor. The better you drum, the bigger it sounds.',
+    post: 'Play everyone out. One last march.',
   },
   broadcaster: {
-    pre: 'Decide how the show opens.',
+    pre: 'Shoulder a camera and get the shots the director calls for. The viewfinder shows what you are pointing at.',
     live: 'Watch four live feeds and cut to the one that tells the story. Roll replays on big plays, only when play has stopped.',
-    half: 'Produce the studio segment.',
-    post: 'Wrap it up and roll credits.',
+    half: 'Draw on the replay: circle the player, trace the play.',
+    post: 'Put the night’s clips in order, then draw up the big play.',
   },
   concessions: {
-    all: 'Build each tray to match the order. Pull hot dogs when browned, stop the soda in the green, then serve.',
+    all: 'Run the kitchen: grab food, pour sodas, scoop popcorn and carry it to the right customer. The game is on the screens above.',
     half: 'The whole concourse is hungry at once.',
   },
   parking: {
-    pre: 'Read each driver’s tag and send them to the right zone.',
-    post: 'Everyone leaves at once. Rotate the lanes and let people cross.',
+    pre: 'Meet cars at the gate and lead them on foot to a bay in the right zone, up to three at a time.',
+    post: 'Everyone leaves at once. Run between the lanes, wave them out, let people cross and push any breakdown.',
   },
-  store: { all: 'Pick the item the customer wants, price it under their budget, and restock before a shelf runs dry.' },
-  tickets: { all: 'Match each group to a section on the bowl. Check the view from the seat before you sell.' },
+  store: {
+    all: 'Fetch what each customer wants, hand it over and ring them up. Carry stock boxes to empty shelves when it is quiet.',
+    post: 'Everyone wants a souvenir. Fetch, ring up, and print game-day tees on the heat press.',
+  },
+  tickets: {
+    pre: 'Drag each party to seats that fit what they asked for and what they can spend.',
+    live: 'Meet late arrivals at the entrance and walk them round to their section.',
+  },
   security: {
-    pre: 'Compare the ticket screen, the bag scan and what the guest says, then choose one response.',
-    live: 'Incidents pop up around the bowl. Send the right team to each.',
-    post: 'Keep the aisles moving while the bowl empties.',
+    pre: 'Check guests at three gates. Take away what is not allowed, and walk people to the desk that can help.',
+    live: 'Spills, lost kids, arguments, dizzy fans. Fetch what you need from the cart and get there.',
+    post: 'Walk people to the exit and deal with whatever is in the way.',
   },
-  gm: { all: 'One budget covers the whole night. Decisions change energy, crowd and attendance.' },
-  operations: { all: 'Four departments build up a backlog. Dispatch crews before any of them overflows.' },
+  gm: {
+    all: 'Walk the building, hear what each department needs and write the cheque. One budget covers the whole night.',
+    live: 'Work the sideline with binoculars. Keep each target in view to file a report.',
+    post: 'Pick the three stars of the night, then match up your roster for next time.',
+  },
+  operations: {
+    all: 'Alarms go off around the control room. Run to each one, fetch the right tool and fix it by hand.',
+    half: 'Mop the floor dry and rack the balls before the second half.',
+    post: 'The building is empty and the floor is a mess. Fill the bag, empty it, repeat.',
+  },
 };

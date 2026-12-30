@@ -1,7 +1,7 @@
 // The arena: hardwood, hoops, seating bowl with an instanced crowd, jumbotron, LEDs.
 import * as T from 'three';
 import { pack } from './assets.js';
-import { Human, shade, lum, clothNormal } from './human.js';
+import { Human, shade } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
 import { teams, logo, nick, abbr, city } from './data.js';
 
@@ -406,7 +406,6 @@ export const TIERS = [
 ];
 export const SECTIONS = 24;
 
-const PARTS = { skin: 0, shirt: 1, pants: 2, hair: 3 };
 function crowdGeo() {
   // pose the low-poly body with the real rig, then keep three key poses as attributes
   const h = Object.create(Human.prototype);

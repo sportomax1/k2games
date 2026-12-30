@@ -1,0 +1,409 @@
+// Third-person jobs: walk or run around a place, carry things, and press one
+// button to do whatever makes sense where you are standing. Clicking or tapping
+// the floor walks there too.
+import * as T from 'three';
+import { V, wrap } from './shift.js';
+import { Station } from './station.js';
+import { clamp, lerp } from './anim.js';
+import { npc } from './people.js';
+import { Mate, rest } from './crew.js';
+
+const R = new T.Raycaster();
+const P = new T.Vector2();
+const FLOOR = new T.Plane(new T.Vector3(0, 1, 0), 0);
+const OUT = new T.Vector3();
+
+export class Walk extends Station {
+  // actor: who you are. o: { x, z, yaw, box: [x0, z0, x1, z1], blocks: [[x, z, w, d]], speed }
+  roam(actor, o) {
+    this.keepShoot = true;
+    this.me = actor;
+    this.o = { speed: 3.5, box: [-5, -5, 5, 5], blocks: [], ...o };
+    this.x = o.x || 0;
+    this.z = o.z || 0;
+    this.vx = this.vz = 0;
+    actor.at(this.x, this.z, o.yaw ?? Math.PI, o.y || 0);
+    (this.v ? this.v.group : this.m.group).add(actor.root);
+    this.spots = [];
+    this.goal2 = null;
+    const G = new T.Group();
+    const gm = new T.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, depthWrite: false });
+    gm.color.multiplyScalar(1.5);
+    const cone = new T.Mesh(new T.ConeGeometry(0.15, 0.28, 24), gm);
+    cone.rotation.x = Math.PI;
+    G.add(cone);
+    this.arrow = G;
+    this.disc = new T.Mesh(new T.RingGeometry(0.42, 0.5, 44), gm.clone());
+    this.disc.rotation.x = -Math.PI / 2;
+    // Pointer at your feet for places that are out of view.
+    const sh = new T.Shape();
+    sh.moveTo(0, 0.95);
+    sh.lineTo(0.2, 0.62);
+    sh.lineTo(0, 0.71);
+    sh.lineTo(-0.2, 0.62);
+    this.comp = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), gm.clone());
+    this.comp.material.side = T.DoubleSide;
+    (this.v ? this.v.group : this.m.group).add(G, this.disc, this.comp);
+    // The same press path as the drag jobs, so taps on the floor become walking.
+    let on = false;
+    this.hands = {
+      cur: { x: 0, y: 0 },
+      down: (x, y) => {
+        on = true;
+        this.goTo(x, y, true);
+        return true;
+      },
+      move: (x, y) => on && this.goTo(x, y),
+      up: () => (on = false),
+      update: () => {},
+      dispose: () => {},
+    };
+  }
+  // spot: { x, z, r, y, label, sub, tap, hold, first } - label() returning null hides it.
+  spot(s) {
+    s = { r: 1.05, y: 1.5, ...s };
+    this.spots.push(s);
+    return s;
+  }
+  unspot(s) {
+    this.spots = this.spots.filter(q => q !== s);
+    if (this.at === s) this.at = null;
+    if (this.goal2?.s === s) this.goal2 = null;
+    if (this.work?.s === s) this.work = null;
+  }
+  goTo(x, y, act) {
+    R.setFromCamera(P.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.app.stage.camera);
+    FLOOR.constant = -(this.o.y || 0);
+    if (!R.ray.intersectPlane(FLOOR, OUT)) return;
+    const g = (this.goal2 = { x: OUT.x, z: OUT.z, t: 0 });
+    // Clicking a station (or something standing on it) walks to it and uses it.
+    let best = null,
+      m = 90;
+    for (const s of this.spots) {
+      if (s.label && !s.label()) continue;
+      V.set(this.sx(s), s.y * 0.6, this.sz(s)).project(this.app.stage.camera);
+      const d = Math.hypot((V.x * 0.5 + 0.5) * innerWidth - x, (0.5 - V.y * 0.5) * innerHeight - y);
+      if (d < m) {
+        m = d;
+        best = s;
+      }
+    }
+    if (best && act) {
+      g.s = best;
+      g.x = this.sx(best);
+      g.z = this.sz(best);
+    }
+  }
+  // Next point on the way to a place. Straight there unless something is in between.
+  way(x, z, _fx, _fz) {
+    return [x, z];
+  }
+  // Take on a coworker. See crew.js for what find() returns.
+  mate(spec, o) {
+    return new Mate(this, spec, o);
+  }
+  callMates() {
+    if (!this.mates || this.callT > 0) return;
+    this.callT = 9;
+    this.act('wave', 0.6);
+    this.au.tone(620, 0.1, { v: 0.1 });
+    this.mates.forEach(m => m.call());
+    this.ui.toast(`${this.mates.map(m => m.name).join(' and ')} ${this.mates.length > 1 ? 'are' : 'is'} on it`, 'good');
+  }
+  sx(s) {
+    return typeof s.x === 'function' ? s.x() : s.x;
+  }
+  sz(s) {
+    return typeof s.z === 'function' ? s.z() : s.z;
+  }
+  dist(s) {
+    return Math.hypot(this.sx(s) - this.x, this.sz(s) - this.z);
+  }
+  // Carry something in both hands. Pass null to put it down.
+  carry(obj, dy = 0) {
+    this.load?.removeFromParent();
+    this.load = obj;
+    this.ldy = dy;
+    if (obj) (this.v ? this.v.group : this.m.group).add(obj);
+    this.me.a.stop();
+  }
+  act(name, s = 0.7) {
+    this.me.play(name);
+    this.actT = s;
+  }
+  controls() {
+    const s = this.at,
+      l = s?.label?.();
+    const q = this.second?.();
+    return {
+      stick: true,
+      slots: {
+        ...(l ? { shoot: l } : this.idleAct && !this.at ? { shoot: this.idleAct() } : {}),
+        ...(q ? { pass: q } : {}),
+        ...(this.mates && !(this.callT > 0) ? { skill: `Ask ${this.mates[0].name}` } : {}),
+        ...this.extra?.(),
+      },
+    };
+  }
+  down(s) {
+    if (s === 'pass') return this.second2?.();
+    if (s === 'skill' && this.mates) return this.callMates();
+    if (s !== 'shoot') return this.other?.(s);
+    this.use();
+  }
+  use() {
+    const s = this.at;
+    if (!s || !s.label?.()) return this.idleUse?.();
+    this.used = (this.used || 0) + 1;
+    const h = s.hold?.();
+    if (h) this.work = { s, h, p: 0 };
+    else s.tap?.(s);
+  }
+  up(s) {
+    if (s === 'shoot' && this.work) this.stopWork();
+  }
+  stopWork() {
+    const { h, p, s } = this.work;
+    this.work = null;
+    this.app.meter(null);
+    h.stop?.();
+    if (h.green) h.done(p, Math.abs(p - 0.8) < (h.w || 0.11), s);
+  }
+  update(dt) {
+    this.steer(dt);
+    super.update(dt);
+    if (this.gone) return;
+    this.callT = (this.callT || 0) - dt;
+    this.mates?.forEach(m => m.update(dt));
+    this.mark(dt);
+  }
+  steer(dt) {
+    const I = this.app.input,
+      o = this.o,
+      stop = this.work || this.frozen;
+    let x = I.move.x,
+      z = I.move.y;
+    if (Math.hypot(x, z) > 0.15) this.goal2 = null;
+    else if (this.goal2 && !stop) {
+      const g = this.goal2;
+      if (g.s) {
+        g.x = this.sx(g.s);
+        g.z = this.sz(g.s);
+      }
+      const [wx, wz] = this.way(g.x, g.z),
+        dx = wx - this.x,
+        dz = wz - this.z,
+        d = Math.hypot(dx, dz);
+      g.t += dt;
+      if (g.s && this.at === g.s && this.dist(g.s) < g.s.r * 0.8) {
+        this.goal2 = null;
+        this.use();
+      } else if ((d < 0.12 && wx === g.x && wz === g.z) || g.t > 12) this.goal2 = null;
+      else {
+        x = dx / Math.max(d, 0.5);
+        z = dz / Math.max(d, 0.5);
+      }
+    } else x = z = 0;
+    const v = o.speed * (I.sprint ? 1.45 : 1) * (this.slow || 1) * (stop ? 0 : 1),
+      e = 1 - Math.exp(-dt * 11);
+    this.vx += (x * v - this.vx) * e;
+    this.vz += (z * v - this.vz) * e;
+    const ox = this.x,
+      oz = this.z;
+    this.x = clamp(this.x + this.vx * dt, o.box[0], o.box[2]);
+    this.z = clamp(this.z + this.vz * dt, o.box[1], o.box[3]);
+    const r = 0.3;
+    for (const [bx, bz, w, d] of o.blocks) {
+      const qx = clamp(this.x, bx - w / 2, bx + w / 2),
+        qz = clamp(this.z, bz - d / 2, bz + d / 2),
+        dx = this.x - qx,
+        dz = this.z - qz,
+        L = Math.hypot(dx, dz);
+      if (L >= r) continue;
+      if (L > 1e-4) {
+        this.x = qx + (dx / L) * r;
+        this.z = qz + (dz / L) * r;
+      } else {
+        this.x = ox;
+        this.z = oz;
+      }
+    }
+    this.bound?.();
+    const m = this.me,
+      rx = (this.x - ox) / Math.max(dt, 0.001),
+      rz = (this.z - oz) / Math.max(dt, 0.001),
+      sp = Math.hypot(rx, rz);
+    if (sp > 0.35) m.yaw = Math.atan2(rx, rz);
+    else if (this.at && (this.work || this.actT > 0))
+      m.yaw = Math.atan2(this.sx(this.at) + (this.at.fx || 0) - this.x, this.sz(this.at) + (this.at.fz || 0) - this.z);
+    const dy = wrap(m.yaw - m.root.rotation.y) * Math.min(1, dt * 12);
+    m.root.rotation.y += dy;
+    m.root.position.set(this.x, o.y || 0, this.z);
+    this.actT = (this.actT || 0) - dt;
+    if (this.work?.h.pose) m.play(this.work.h.pose, {}, true);
+    else if (this.actT <= 0) {
+      if (this.load) m.play(this.eye ? 'lens' : 'carry', {}, true);
+      else if (m.a.action) m.a.stop();
+    }
+    const c = Math.cos(m.root.rotation.y),
+      s = Math.sin(m.root.rotation.y);
+    m.a.update(dt, rx * c - rz * s, rx * s + rz * c, dy / Math.max(dt, 0.001));
+    this.stepT = (this.stepT || 0) + sp * dt;
+    if (this.load) {
+      rest(m, this.load, this.ldy);
+    }
+    // The spot in reach that is in front of you wins.
+    let best = null,
+      bd = 9;
+    for (const q of this.spots) {
+      if (q.label && !q.label()) continue;
+      const dx = this.sx(q) - this.x,
+        dz = this.sz(q) - this.z,
+        d = Math.hypot(dx, dz);
+      if (d > q.r) continue;
+      const k = d / q.r - ((dx * s + dz * c) / Math.max(d, 0.2)) * 0.35 - (q === this.at ? 0.12 : 0) - (q.first || 0);
+      if (k < bd) {
+        bd = k;
+        best = q;
+      }
+    }
+    if (!this.work) this.at = best;
+    const w = this.work;
+    if (w) {
+      w.p += dt / w.h.t;
+      w.h.tick?.(dt, w.p);
+      if (w.h.green) {
+        this.app.meter(V.set(this.x, 1.3 + (o.y || 0), this.z), w.p, 0.8, w.h.w || 0.11);
+        if (w.p > 1.12) this.stopWork();
+      } else {
+        this.app.meter(V.set(this.x, 1.3 + (o.y || 0), this.z), w.p * 1.12, 2, 0.01);
+        if (w.p >= 1) {
+          this.work = null;
+          this.app.meter(null);
+          w.h.stop?.();
+          w.h.done(1, true, w.s);
+        }
+      }
+    }
+  }
+  // Arrow over the next useful place, ring under the one in reach.
+  mark() {
+    const g = this.work ? null : this.want?.();
+    this.arrow.visible = !!g;
+    if (g) this.arrow.position.set(this.sx(g), (g.y || 1.5) + 0.25 + Math.sin(this.t * 5) * 0.07 + (this.o.y || 0), this.sz(g));
+    this.comp.visible = !!g && this.dist(g) > 2.2;
+    if (g) {
+      const [x, z] = this.way(this.sx(g), this.sz(g));
+      this.comp.position.set(this.x, 0.03 + (this.o.y || 0), this.z);
+      this.comp.rotation.y = Math.atan2(x - this.x, z - this.z);
+    }
+    this.disc.visible = !!this.at;
+    if (this.at) this.disc.position.set(this.sx(this.at), 0.02 + (this.o.y || 0), this.sz(this.at));
+  }
+  camera(dt) {
+    const o = this.o,
+      port = innerHeight > innerWidth,
+      c = o.cam || { h: 4.3, d: 5.2, f: 46 },
+      cam = this.app.stage.camera,
+      zoom = this.app.zoom;
+    const lim = c.lim || [o.box[0] * 0.55, o.box[2] * 0.55];
+    const tx = clamp(this.x, ...lim),
+      tz = lerp(this.z, c.cz ?? this.z, c.k ?? 0.35);
+    if (!this.v) {
+      return this.m.camera(cam, dt, this.sim, {
+        mode: 'Custom',
+        pose: [[tx * (c.sx ?? 1), c.h * zoom + (o.y || 0), tz + c.d * zoom], [tx, 0.9 + (o.y || 0), tz - (c.ahead ?? 0.6)], c.f, 5],
+      });
+    }
+    const s = (this.cs ??= { x: tx, z: tz }),
+      e = 1 - Math.exp(-dt * 5);
+    s.x += (tx - s.x) * e;
+    s.z += (tz - s.z) * e;
+    const k = port ? c.port || 1.3 : 1;
+    cam.position.set(s.x, c.h * zoom * k, s.z + c.d * zoom * k);
+    cam.lookAt(s.x, 0.9, s.z - (c.ahead ?? 0.6));
+    cam.fov = port ? Math.min(74, c.f * 1.3) : c.f;
+    cam.updateProjectionMatrix();
+  }
+  end() {
+    super.end();
+    this.load?.removeFromParent();
+    this.arrow?.removeFromParent();
+    this.disc?.removeFromParent();
+    this.comp?.removeFromParent();
+    this.me?.dispose();
+    this.mates?.forEach(m => m.dispose());
+  }
+}
+
+// ---- jobs on foot inside the bowl, around the edge of the court ----------------------
+export class Floor extends Walk {
+  // Walk the apron while the game is on; the whole floor when it is not.
+  floor(actor, o = {}) {
+    if (!this.live) this.app.poseIdle();
+    this.roam(actor, {
+      x: 0,
+      z: 8.7,
+      box: [-15.9, -7.4, 15.9, 9.15],
+      speed: 5.2,
+      cam: { h: 5.6, d: 7.4, f: 46, sx: 0.94, k: 1, ahead: 1.4, lim: [-15, 15] },
+      ...o,
+    });
+    this.bound = () => {
+      if (!this.closed) return;
+      const X = 14.75,
+        Z = 8.15;
+      if (Math.abs(this.x) >= X || this.z >= Z) return;
+      const a = X - Math.abs(this.x),
+        b = Z - this.z;
+      // Hustle off when play restarts; never jump there.
+      const st = 0.16;
+      if (a < b) this.x += Math.min(a, st) * Math.sign(this.x || 1);
+      else this.z += Math.min(b, st);
+    };
+  }
+  // Shows may use the floor while play is stopped.
+  get closed() {
+    return this.live && !(this.stage && ['timeout', 'break'].includes(this.S.phase));
+  }
+  // While the ball is live the way round is along the sideline and the baselines.
+  way(x, z, fx = this.x, fz = this.z) {
+    if (!this.closed) return [x, z];
+    const side = fz >= 8.1,
+      b = Math.abs(fx) >= 14.7 ? Math.sign(fx) : 0,
+      tb = Math.abs(x) >= 14.7 ? Math.sign(x) : 0;
+    if (side) return z < 8.1 && b !== tb ? [tb * 15.2, 8.7] : [x, z];
+    return z < 8.1 && b === tb ? [x, z] : [b * 15.2, 8.7];
+  }
+  prop(o, x, z, y = 0) {
+    o.position.set(x, y, z);
+    this.m.group.add(o);
+    (this.props ??= []).push(o);
+    return o;
+  }
+  want() {
+    return this.aim;
+  }
+  close() {
+    this.props?.forEach(o => o.removeFromParent());
+    this.crowd?.forEach(a => a.dispose());
+    if (!this.live) this.app.poseClear();
+  }
+  person(seed, x, z, yaw, over) {
+    const a = npc(seed, over);
+    a.at(x, z, yaw);
+    this.m.group.add(a.root);
+    (this.crowd ??= []).push(a);
+    return a;
+  }
+  part(a) {
+    this.crowd = this.crowd.filter(q => q !== a);
+    a.dispose();
+  }
+  run(dt) {
+    this.crowd?.forEach(a => a.update(dt));
+    this.trail?.walk(this.x, this.z);
+    this.trail?.people(5.4);
+    this.tick(dt);
+  }
+}

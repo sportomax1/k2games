@@ -541,7 +541,7 @@ export class Human {
       crop: ['crop', 'h_short04'],
       pony: ['pony', 'h_ponytail01'],
       bob: ['bob', 'h_toigo_blunt_bob'],
-    }[o.hair];
+    }[o.cap != null && ['afro', 'short', 'bob'].includes(o.hair) ? (o.sex === 'f' ? 'pony' : 'crop') : o.hair]; // big hair does not fit under a cap
     if (H && pack.meta.meshes[sx + '_' + H[0]]) this._add('hair', G(sx + '_' + H[0]), hairMat(H[1], o.hairColor ?? 0x1a1210));
     if (o.headband != null) this._headband(o.headband);
     if (o.cap != null) this._cap(o.cap);

@@ -1,132 +1,25 @@
 // Every job in the building. A shift is one phase of one job: it owns its
 // camera, prompts and scoring, and reports a 0-100 grade when it ends.
 import * as T from 'three';
-import { h, css } from './ui.js';
-import { teams, rosters, abbr, nick, city, logo, roles, look, kit, HEIGHTS } from './data.js';
-import { Kitchen, Lot, Shop, Gate, Gym, Press, car, M, rbox } from './venues.js';
+import { h } from './ui.js';
+import { teams, abbr, nick, city, look } from './data.js';
+import { Gym, Press, M, rbox } from './venues.js';
 import { Actor, npc, npcSpec, mascot, coachSpec, refSpec } from './people.js';
 import { Human } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
-import { SECTIONS } from './arena.js';
+import './arena.js';
 import { C } from './sim.js';
 import { BallFX, HEAT, heat, nextRun } from './ballfx.js';
 import { PRESS } from './content.js';
+import { Cheer, BandLive, shows, CHEER_PADS, BAND_PADS } from './jobs-squad.js';
+import { ParkingIn, ParkingOut, GateShift, Patrol, Usher, BoxOffice, ControlRoom, FloorCrew } from './jobs-crew.js';
+import { Concessions, Store } from './jobs-stand.js';
+import { FanPre, halfCourt, DJLive, MascotLive, Trampoline, CamOp, Studio, Stars, Rounds } from './jobs-show.js';
+import { Recovery, Autographs, Board, Handshakes, RefCheck, ReplayRoom } from './jobs-court.js';
 import { keyName } from './input.js';
+import { Shift, V, pickOne, shuffle, wrap, userLook } from './shift.js';
 
 const W = new T.Vector3();
-const V = new T.Vector3(),
-  pickOne = a => a[Math.floor(Math.random() * a.length)],
-  shuffle = a =>
-    a
-      .map(x => [Math.random(), x])
-      .sort((p, q) => p[0] - q[0])
-      .map(x => x[1]),
-  wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-export const letter = g => (g >= 97 ? 'A+' : g >= 90 ? 'A' : g >= 84 ? 'B+' : g >= 76 ? 'B' : g >= 68 ? 'C+' : g >= 58 ? 'C' : g >= 45 ? 'D' : 'F');
-
-export class Shift {
-  constructor(app, key) {
-    this.app = app;
-    this.key = key;
-    this.live = key.startsWith('live');
-    this.t = 0;
-    this.good = 0;
-    this.bad = 0;
-    this.pts = 0;
-    this.streak = 0;
-    this.best = 0;
-    this.lines = [];
-  }
-  get dur() {
-    return this.app.opt.shift;
-  }
-  get m() {
-    return this.app.match;
-  }
-  get sim() {
-    return this.app.sim;
-  }
-  get S() {
-    return this.app.sim.S;
-  }
-  get ui() {
-    return this.app.ui;
-  }
-  get au() {
-    return this.app.audio;
-  }
-  setup() {}
-  update() {}
-  down() {}
-  up() {}
-  choice() {}
-  event() {}
-  camera() {}
-  end() {}
-  controls() {
-    return {};
-  }
-  venue(v) {
-    this.v = v;
-    this.app.showVenue(v);
-    return v;
-  }
-  venueCam(dt) {
-    const c = this.v.cam,
-      cam = this.app.stage.camera,
-      port = innerHeight > innerWidth,
-      o = this.app.orbit;
-    const s = (this.cs ??= { p: new T.Vector3(...c.p), l: new T.Vector3(...c.l), f: c.f });
-    const e = 1 - Math.exp(-dt * 4);
-    s.p.lerp(V.set(...c.p), e);
-    s.l.lerp(V.set(...c.l), e);
-    s.f += (c.f - s.f) * e;
-    cam.position.copy(s.p);
-    if (o.x || o.y) {
-      V.subVectors(s.p, s.l).applyAxisAngle(new T.Vector3(0, 1, 0), clamp(o.x, -0.5, 0.5));
-      cam.position.copy(s.l).add(V);
-      cam.position.y += clamp(o.y, -0.3, 0.6) * V.length() * 0.3;
-    }
-    cam.position.lerp(s.l, clamp(1 - this.app.zoom, -0.25, 0.4));
-    cam.lookAt(s.l);
-    cam.fov = port ? Math.min(92, (2 * Math.atan(Math.tan((s.f * Math.PI) / 360) * (this.v.portK || 1.5)) * 180) / Math.PI) : s.f;
-    cam.updateProjectionMatrix();
-  }
-  hit(txt, n = 10) {
-    this.good++;
-    this.streak++;
-    this.best = Math.max(this.best, this.streak);
-    this.pts += n + Math.min(10, this.streak);
-    this.ui.toast(txt, 'good');
-    this.au.ok();
-    this.app.input.rumble(0.3, 80);
-  }
-  miss(txt) {
-    this.bad++;
-    this.streak = 0;
-    this.ui.toast(txt, 'bad');
-    this.au.bad();
-    this.app.input.rumble(0.7, 160);
-  }
-  grade() {
-    const n = this.good + this.bad;
-    return n ? clamp(Math.round(((100 * this.good) / n) * Math.min(1, 0.55 + (this.good / (this.target || 8)) * 0.5)), 0, 100) : 0;
-  }
-  result() {
-    return { grade: this.grade(), lines: [['Handled', this.good], ['Missed', this.bad], ['Best streak', this.best], ...this.lines] };
-  }
-  // what the building needs right now; drives the DJ, mascot and fan prompts
-  cue() {
-    const S = this.S,
-      H = this.m.homeT;
-    if (S.phase === 'timeout' || S.phase === 'break') return 'break';
-    if (S.phase === 'dead' && S.reason === 'score' && this.lastScore === H) return 'celebrate';
-    if (S.phase === 'live' && S.poss !== H) return 'defense';
-    if (S.score[H] < S.score[1 - H] - 5 || S.mom * (H ? -1 : 1) < -0.3) return 'lift';
-    return S.phase === 'live' ? 'play' : 'lift';
-  }
-}
-
 // ---- falling-note rhythm lane shared by DJ sets, mascot shows and fan cam ------
 export class Rhythm {
   constructor(app, { labels, bpm = 112, style = 'hype', beats = 96, onHit, density = 0.62 }) {
@@ -558,21 +451,6 @@ export class Drill {
     this.s.app.meter(null);
   }
 }
-export const userLook = (app, i = 0, t = app.sel.mine) => {
-  const p = app.rosters[t][i],
-    L = look(t, i, p.pos),
-    K = t === app.sel.mine && !app.preview ? app.match.kits[0] : kit(t, false);
-  return {
-    ...L,
-    headband: L.headband ? K.alt : null,
-    uniform: { ...K, team: abbr(t) },
-    name: p.name.split(' ').pop(),
-    number: p.number,
-    shoeAccent: K.alt,
-  };
-};
-
-// ================= COURT ===========================================================
 export class PlayerLive extends Shift {
   setup() {
     this.title = this.app.day.two === 'versus' ? 'Head to head' : this.app.day.two ? 'Same team' : 'Play';
@@ -841,7 +719,8 @@ class CoachLive extends Shift {
         cut: 'Cutting',
       };
     return {
-      slots: { shoot: 'Encourage', pass: 'Board', timeout: 'Timeout' },
+      stick: true,
+      slots: { shoot: this.who ? `${this.who.icon} ${this.who.t} ${this.who.n}` : 'Fire up the bench', pass: 'Board', timeout: 'Timeout' },
       choices: [
         { icon: '🛡️', label: N[o.defense], sub: 'Defence' },
         { icon: '🔥', label: N[o.pressure], sub: 'Pressure' },
@@ -878,6 +757,18 @@ class CoachLive extends Shift {
     if (s === 'pass') this.app.tactics();
     if (s === 'shoot') {
       if (this.cd > 0) return;
+      const w = this.who;
+      if (w) {
+        // One player, face to face from the sideline.
+        this.cd = 3;
+        this.c.play(w.k === 'cold' ? 'clap' : w.k === 'tired' ? 'point' : 'yell', { hold: 0.8 });
+        const b = this.sim.bench[0][w.p.r];
+        b.energy = Math.min(1, b.energy + 0.1);
+        this.sim.shift(0, 0.035);
+        this.told[w.p.r] = this.t;
+        this.hit({ cold: `${w.n} shakes it off`, tired: `${w.n} digs in`, talk: `${w.n} locks in` }[w.k], 8);
+        return;
+      }
       this.cd = 9;
       this.c.play(pickOne(['clap', 'yell', 'fistpump']));
       this.S.lineup[0].forEach(r => {
@@ -893,27 +784,71 @@ class CoachLive extends Shift {
     this.cd -= dt;
     const c = this.c;
     c.tw = (c.tw || 0) - dt;
-    const mv = this.app.input.move.x;
+    // The camera looks out from behind the bench, so right on the stick is -x.
+    const I = this.app.input,
+      mv = -I.move.x,
+      p = c.root.position;
+    this.told ??= {};
     if (Math.abs(mv) > 0.2) {
-      c.root.position.x = clamp(c.root.position.x + mv * dt * 2, -11.5, -3.9);
-      c.yaw = mv > 0 ? Math.PI / 2 : -Math.PI / 2;
-      c.a.stop();
-    } else c.face(this.m.ball.position.x, this.m.ball.position.z);
+      const v = mv * (I.sprint ? 5 : 3.4);
+      c.go([[clamp(p.x + v * 0.4, -12.5, 12.5), -8.25]], Math.abs(v));
+      if (c.a.action) c.a.stop();
+    } else {
+      c.path = [];
+      c.face(this.m.ball.position.x, this.m.ball.position.z);
+    }
+    // Whoever needs a word and is close enough to hear it.
+    this.who = null;
+    let best = 6.5;
+    if (this.S.phase !== 'timeout')
+      for (const q of this.S.pl) {
+        if (q.t !== 0 || this.t - (this.told[q.r] ?? -99) < 16) continue;
+        const e = this.sim.bench[0][q.r].energy,
+          k = this.sim.heat(q) < 0 ? 'cold' : e < 0.55 ? 'tired' : 'talk',
+          d = Math.hypot(q.x - p.x, q.z - p.z) + (k === 'talk' ? 2.2 : 0);
+        if (d < best) {
+          best = d;
+          this.who = {
+            p: q,
+            k,
+            n: this.m.rosters[0][q.r].name.split(' ').pop(),
+            icon: { cold: '🥶', tired: '😮‍💨', talk: '📣' }[k],
+            t: { cold: 'Settle', tired: 'Push', talk: 'Coach' }[k],
+          };
+        }
+      }
+    const w = this.who,
+      key = w ? w.k + w.p.r : '';
+    if (key !== this.wk) {
+      this.wk = key;
+      this.ui.pinSet(w && w.k !== 'talk' ? [{ pos: () => V.set(w.p.x, 2.5, w.p.z), icon: w.icon, label: w.n, cls: 'hot' }] : []);
+    }
   }
   camera(dt) {
     const b = this.m.ball.position,
       c = this.c.root.position,
       S = this.S;
-    const hud = S.phase === 'timeout';
+    const hud = S.phase === 'timeout',
+      tall = innerWidth / innerHeight < 0.8,
+      // On a tall screen, line the camera up behind the coach and towards the ball.
+      a = clamp(Math.atan2(b.x - c.x, b.z - c.z + 3), -0.95, 0.95),
+      sx = Math.sin(a),
+      sz = Math.cos(a);
     this.m.camera(this.app.stage.camera, dt, this.sim, {
       mode: 'Custom',
       look: 1,
-      pose: hud ? [[-4.2, 2.7, -4.6], [-7.4, 1.2, -7.9], 46, 3] : [[c.x - 1.5, 2.75, -11.1], [lerp(c.x, b.x, 0.72), 1.05, lerp(-6, b.z, 0.8)], 54, 3],
+      pose: hud
+        ? [[-4.2, 2.7, -4.6], [-7.4, 1.2, -7.9], 46, 3]
+        : tall
+          ? [[c.x - sx * 4.4 + sz * 0.7, 3.1, c.z - sz * 4.4 - sx * 0.7], [c.x + sx * 5, 0.75, c.z + sz * 5], 60, 5]
+          : [[c.x - 1.5, 2.75, -11.1], [lerp(c.x, b.x, 0.72), 1.05, lerp(-6, b.z, 0.8)], 54, 3],
     });
   }
   end() {
     this.c.locked = false;
+    this.c.path = [];
     this.sim.coach = false;
+    this.ui.pinSet([]);
   }
   result() {
     const d = this.S.score[0] - this.S.score[1] - this.d0,
@@ -1001,104 +936,6 @@ class Cards extends Shift {
       ],
     };
   }
-}
-function coachPlan(app, key, half) {
-  const S = app.sim.S,
-    o = app.sim.o,
-    opp = rosters[app.sel.opp].slice(0, 5),
-    best = [...opp].sort((a, b) => b.r.threePointer - a.r.threePointer)[0],
-    big = [...opp].sort((a, b) => b.r.closeShot + b.r.drivingDunk - a.r.closeShot - a.r.drivingDunk)[0],
-    shooters = opp.filter(p => p.r.threePointer > 82).length,
-    d = S.score[0] - S.score[1],
-    set = (k, v) => () => (o[k] = v),
-    en = k => () => app.sim.bench[0].forEach(b => (b.energy = Math.min(1, b.energy + k)));
-  const deck = [
-    {
-      q: half
-        ? `We’re ${d === 0 ? 'level' : d > 0 ? `up ${d}` : `down ${-d}`}. How do we defend after the break?`
-        : `They have ${shooters} real shooters, led by ${best.name}. How do we guard?`,
-      a: [
-        {
-          t: 'Man-to-man, tight',
-          sub: 'Runs shooters off the line',
-          v: shooters > 2 ? 10 : 6,
-          fx: () => {
-            o.defense = 'man';
-            o.pressure = 'tight';
-          },
-        },
-        {
-          t: '2-3 zone',
-          sub: 'Protects the paint',
-          v: shooters > 2 ? 4 : 9,
-          fx: () => {
-            o.defense = '2-3';
-            o.pressure = 'normal';
-          },
-        },
-        {
-          t: '1-3-1 trap',
-          sub: 'Risky, forces turnovers',
-          v: 6,
-          fx: () => {
-            o.defense = '1-3-1';
-            o.pressure = 'tight';
-          },
-        },
-      ],
-    },
-    {
-      q: half ? 'Our offence needs a shape for the second half.' : `${big.name} owns their paint. Where do we attack?`,
-      a: [
-        { t: 'Spread the floor', sub: 'Five out, more threes', v: 8, fx: set('play', 'spread') },
-        { t: 'Baseline cuts', sub: 'Layups off movement', v: 8, fx: set('play', 'cut') },
-        { t: 'Stay balanced', sub: 'Take what they give', v: 6, fx: set('play', 'normal') },
-      ],
-    },
-    {
-      q: half ? 'Legs are heavy in here. Pace?' : 'What pace do we play at?',
-      a: [
-        { t: 'Push it', sub: 'Fast, tiring', v: d < -6 ? 9 : 6, fx: set('tempo', 1.2) },
-        { t: 'Normal', sub: 'Even tempo', v: 7, fx: set('tempo', 1) },
-        { t: 'Slow it down', sub: 'Saves legs, long possessions', v: d > 6 ? 9 : 5, fx: set('tempo', 0.8) },
-      ],
-    },
-    {
-      q: half ? 'Last word before we go back out.' : 'The room is quiet. What do they hear from you?',
-      a: [
-        { t: '“Trust each other.”', sub: 'Calm, +energy', v: 9, fx: en(0.12), act: 'talk' },
-        { t: '“Punch first!”', sub: 'Momentum to start', v: 8, fx: () => app.sim.shift(0, 0.25), act: 'fistpump' },
-        {
-          t: 'Let the captains talk',
-          sub: 'A bit of both',
-          v: 7,
-          fx: () => {
-            en(0.05)();
-            app.sim.shift(0, 0.1);
-          },
-          act: 'fold',
-        },
-      ],
-    },
-  ];
-  return new Cards(app, key, {
-    title: half ? 'Halftime adjustments' : 'Game plan',
-    goal: 'Pick the plan. It carries straight into the game.',
-    who: half ? 'Assistant coach' : 'Scouting report',
-    deck,
-    make() {
-      this.app.poseHuddle();
-      this.star = this.m.staff[0];
-      this.star.locked = true;
-      this.star.at(-7.4, -6.7, Math.PI);
-      this.star.play('board');
-    },
-    pose: t => [[-7.4 + Math.sin(t * 0.15) * 2.6, 2.15, -4.5 - Math.cos(t * 0.15) * 0.4], [-7.4, 1.25, -7.4], 46, 2],
-    done() {
-      this.star.locked = false;
-      this.app.poseClear();
-    },
-  });
 }
 function interview(app, key, coach) {
   const S = app.sim.S,
@@ -1648,7 +1485,8 @@ class FanLive extends Shift {
   controls() {
     const c = this.cue();
     return {
-      slots: this.shirt ? { shoot: 'Catch!' } : { shoot: 'Cheer', pass: 'De-fense', skill: 'Start wave', steal: 'Boo' },
+      stick: true,
+      slots: this.shirt ? { shoot: 'Jump and catch!' } : { shoot: 'Cheer', pass: 'De-fense', skill: 'Start wave', steal: 'Boo' },
       choices: [{ icon: '🎯', label: 'Picks', sub: this.app.credits() + ' cr' }],
     };
   }
@@ -1659,7 +1497,8 @@ class FanLive extends Shift {
     if (this.shirt) {
       if (s === 'shoot') {
         const u = this.shirt.t / this.shirt.T;
-        if (Math.abs(u - 0.9) < 0.1) {
+        if (Math.abs(this.shirt.x - this.pos[0]) > 0.8) this.miss('Out of reach: move along the row');
+        else if (Math.abs(u - 0.9) < 0.1) {
           this.hit('You caught the T-shirt!', 25);
           this.lines = [['T-shirts caught', (this.lines[0]?.[1] || 0) + 1]];
         } else this.miss('Just missed it');
@@ -1725,6 +1564,9 @@ class FanLive extends Shift {
   }
   update(dt) {
     this.cd = (this.cd || 0) - dt;
+    // Shuffle along the row.
+    this.base ??= [...this.pos];
+    this.pos[0] = clamp(this.pos[0] + this.app.input.move.x * dt * 3.2, this.base[0] - 3.4, this.base[0] + 3.4);
     this.noise = Math.max(0.1, this.noise - dt * 0.08);
     this.pals.forEach((p, i) => {
       p.rt = (p.rt || 0) - dt;
@@ -1740,10 +1582,10 @@ class FanLive extends Shift {
     if (s) {
       s.t += dt;
       const u = s.t / s.T;
-      s.m.position.set(lerp(-6, this.pos[0], u), lerp(1.8, this.pos[1] + 1.45, u) + Math.sin(u * Math.PI) * 6, lerp(4, this.pos[2] - 0.6, u));
+      s.m.position.set(lerp(-6, s.x, u), lerp(1.8, this.pos[1] + 1.45, u) + Math.sin(u * Math.PI) * 6, lerp(4, this.pos[2] - 0.6, u));
       s.m.rotation.x += dt * 7;
       s.m.rotation.y += dt * 5;
-      this.app.meter(s.m.position, u, 0.9, 0.1);
+      this.app.meter(s.m.position, Math.abs(s.x - this.pos[0]) < 0.8 ? u : 0, 0.9, 0.1);
       if (u > 1.05) {
         this.miss('It sailed by');
         this.endShirt();
@@ -1775,8 +1617,9 @@ class FanLive extends Shift {
     this.sT = 30;
     const m = new T.Mesh(rbox(0.3, 0.12, 0.22, 0.05), M(this.m.arena.color, 0.8));
     this.m.group.add(m);
-    this.shirt = { m, t: 0, T: 2.1 };
-    this.ui.toast('T-shirt coming your way: time the catch', '');
+    const x0 = this.base[0];
+    this.shirt = { m, t: 0, T: 2.6, x: clamp(this.pos[0] + (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.6), x0 - 3.2, x0 + 3.2) };
+    this.ui.toast('T-shirt! Get under it, then jump', '');
     this.au.boom();
   }
   endShirt() {
@@ -1822,6 +1665,18 @@ class RhythmShow extends Shift {
     A.boardLock = 1;
     this.m.boardLock = 1;
     A.board({ big: this.bigText || 'SHOWTIME', line: city(this.app.sel.home) + ' · ' + nick(this.app.sel.home) });
+    this.cast(K);
+    this.m.group.add(this.act.root);
+    this.R = new Rhythm(this.app, {
+      labels: this.labels,
+      bpm: this.bpm || 112,
+      style: this.style || 'hype',
+      beats: (this.dur * (this.bpm || 112)) / 60 - 2,
+      density: [0.42, 0.58, 0.74][this.app.opt.level],
+      onHit: (l, q) => this.onHit(l, q),
+    });
+  }
+  cast(K) {
     if (this.who === 'dj') {
       this.act = new Actor({ ...npcSpec(2), cache: 'dj', headset: 1, top: 0x15171c, bottom: 0x23262c, outfit: 'casual' });
       this.booth();
@@ -1846,15 +1701,6 @@ class RhythmShow extends Shift {
         return a;
       });
     }
-    this.m.group.add(this.act.root);
-    this.R = new Rhythm(this.app, {
-      labels: this.labels,
-      bpm: this.bpm || 112,
-      style: this.style || 'hype',
-      beats: (this.dur * (this.bpm || 112)) / 60 - 2,
-      density: [0.42, 0.58, 0.74][this.app.opt.level],
-      onHit: (l, q) => this.onHit(l, q),
-    });
   }
   booth() {
     const g = (this.bg = new T.Group()),
@@ -1917,11 +1763,7 @@ class RhythmShow extends Shift {
     if (this.who !== 'dj' && this.mt < 0) this.act.play(['dance1', 'dance2', 'dance3'][Math.floor(b / 16) % 3], { b }, true);
     if (this.act.a.action?.startsWith('dance')) this.act.a.opt.b = b;
     this.act.update(dt);
-    this.dancers?.forEach((d, i) => {
-      d.play(['dance1', 'dance3', 'dance2'][Math.floor(b / 16) % 3], { b: b + (i % 2) }, true);
-      d.a.opt.b = b;
-      d.update(dt);
-    });
+    this.dancers?.forEach((d, i) => this.dance(d, i, b, dt));
     this.decks?.forEach(d => (d.rotation.y += dt * 2.4));
     const e = Math.pow(1 - (b % 1), 3);
     this.m.arena.U.uEx.value += e * 0.12;
@@ -1929,6 +1771,11 @@ class RhythmShow extends Shift {
       this.wv = Math.floor(b / 32);
       if (this.wv % 2) this.m.arena.wave();
     }
+  }
+  dance(d, i, b, dt) {
+    d.play(['dance1', 'dance3', 'dance2'][Math.floor(b / 16) % 3], { b: b + (i % 2) }, true);
+    d.a.opt.b = b;
+    d.update(dt);
   }
   status() {
     return `Combo ${this.R?.combo || 0}`;
@@ -1964,235 +1811,6 @@ class RhythmShow extends Shift {
         ['Longest combo', R.max || 0],
       ],
     };
-  }
-}
-class DJLive extends Shift {
-  setup() {
-    this.title = 'Cue the crowd';
-    this.goal = 'Fire the cue the moment calls for.';
-    this.f = new RhythmShow(this.app, this.key, { who: 'dj' });
-    this.f.booth();
-    this.act = new Actor({ ...npcSpec(2), cache: 'dj', headset: 1, top: 0x15171c, bottom: 0x23262c, outfit: 'casual' });
-    this.act.at(0, 10.35, Math.PI, 0.3);
-    this.act.play('console');
-    this.m.group.add(this.act.root);
-    this.cd = 0;
-    this.w = 0;
-  }
-  controls() {
-    return {
-      choices: [
-        ['🛡️', 'Defence chant'],
-        ['🎉', 'Celebrate'],
-        ['⚡', 'Lift them'],
-        ['🎵', 'Break beat'],
-      ].map(([icon, label]) => ({ icon, label, off: this.cd > 0 })),
-      slots: { shoot: 'Air horn' },
-    };
-  }
-  down(s) {
-    if (s === 'shoot' && !(this.hc > 0)) {
-      this.hc = 6;
-      this.au.pad(4);
-      this.m.arena.cheer(0.6, 1);
-    }
-    const i = LANES.indexOf(s);
-    if (i >= 0 && s !== 'shoot') this.choice(i);
-  }
-  choice(i) {
-    if (this.cd > 0 || i > 3) return;
-    this.cd = 3.4;
-    const c = this.cue(),
-      ok = [c === 'defense', c === 'celebrate', c === 'lift' || c === 'play', c === 'break' || (this.S.phase === 'dead' && c !== 'celebrate')][i];
-    this.au.loop(['defense', 'house', 'organ', 'chill'][i], [104, 122, 112, 92][i]);
-    setTimeout(() => {
-      if (!this.over) this.au.stopLoop();
-    }, 4200);
-    const p = this.f.pads[i];
-    p.material.color.set(['#ff6a5a', '#ffd34d', '#5ec8ff', '#7dffb0'][i]).multiplyScalar(2.2);
-    setTimeout(() => p.material.color.set(0x24303c), 900);
-    if (ok) {
-      this.m.arena.cheer(0.95, 2.6);
-      this.sim.shift(this.m.homeT, 0.025);
-      this.hit(['The whole bowl is chanting', 'Perfect drop', 'You can feel it lift', 'Smooth break'][i]);
-    } else
-      this.miss(
-        {
-          defense: 'They needed a defence chant',
-          celebrate: 'That was a celebration moment',
-          break: 'Break in play: use the break beat',
-          lift: 'Crowd needs a lift',
-          play: 'We have the ball: lift them instead',
-        }[c],
-      );
-  }
-  event(e) {
-    if (e.k === 'score') this.lastScore = e.team;
-  }
-  update(dt) {
-    this.cd -= dt;
-    this.hc = (this.hc || 0) - dt;
-    this.act.update(dt);
-    this.f.decks.forEach(d => (d.rotation.y += dt * 2));
-  }
-  camera(dt) {
-    const b = this.m.ball.position,
-      o = this.app.orbit;
-    this.m.camera(this.app.stage.camera, dt, this.sim, {
-      mode: 'Custom',
-      look: 1,
-      pose: [[0.0 - o.x, 3.0, 12.3], [b.x * 0.55, 0.8, b.z * 0.4 + 1], 60, 3],
-    });
-  }
-  end() {
-    this.over = 1;
-    this.au.stopLoop();
-    this.act.dispose();
-    this.f.bg.removeFromParent();
-  }
-}
-class MascotLive extends Shift {
-  setup() {
-    this.title = 'Work the floor';
-    this.goal = 'Run to the glowing section and give them the move they want.';
-    const K = this.m.kits[this.m.homeT];
-    this.a = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
-    this.a.at(10, 8.7, Math.PI);
-    this.m.group.add(this.a.root);
-    this.spot = new T.Mesh(new T.RingGeometry(0.55, 0.75, 48), new T.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.9 }));
-    this.spot.material.color.multiplyScalar(1.6);
-    this.spot.rotation.x = -Math.PI / 2;
-    this.spot.position.y = 0.03;
-    this.m.group.add(this.spot);
-    this.nx();
-    this.can = 1;
-  }
-  nx() {
-    const P = [
-      [10, 8.8],
-      [5, 8.9],
-      [-5, 8.9],
-      [-10, 8.8],
-      [15.3, 5.8],
-      [15.3, -5.8],
-      [-15.3, 5.8],
-      [-15.3, -5.8],
-    ];
-    let p;
-    do p = pickOne(P);
-    while (p === this.p);
-    this.p = p;
-    this.mv = Math.floor(Math.random() * 4);
-    this.pt = 14;
-    this.spot.position.x = p[0];
-    this.spot.position.z = p[1];
-    this.ui.pinSet([
-      {
-        pos: new T.Vector3(p[0], 2.4, p[1]),
-        icon: ['👋', '🕺', '🙌', '💪'][this.mv],
-        label: ['Wave', 'Dance', 'High-five', 'Victory pose'][this.mv],
-        cls: 'hot',
-      },
-    ]);
-  }
-  controls() {
-    return {
-      stick: true,
-      choices: [
-        ['👋', 'Wave'],
-        ['🕺', 'Dance'],
-        ['🙌', 'High-five'],
-        ['💪', 'Victory pose'],
-      ].map(([icon, label], i) => ({ icon, label, on: i === this.mv })),
-      slots: { shoot: this.can > 0 ? 'T-shirt cannon' : 'Reloading' },
-    };
-  }
-  choice(i) {
-    if (this.mt > 0 || i > 3) return;
-    const a = this.a;
-    a.path = [];
-    const x = a.root.position.x,
-      z = a.root.position.z;
-    if (Math.abs(x) > 14.4) a.face(x * 2, z);
-    else a.face(x, 40 * Math.sign(z));
-    a.play(['wave', 'dance1', 'highfive', 'flex'][i]);
-    this.mt = 1.5;
-    const near = Math.hypot(x - this.p[0], z - this.p[1]) < 1.5;
-    if (near && i === this.mv) {
-      this.hit('They love it');
-      this.m.arena.cheer(0.9, 2);
-      this.nx();
-    } else if (near) this.miss('Not the move they asked for');
-  }
-  down(s) {
-    if (s !== 'shoot' || this.can <= 0) return;
-    this.can = -7;
-    this.a.play('cannon');
-    this.mt = 0.7;
-    this.au.boom();
-    this.m.arena.cheer(0.95, 2);
-    const m = new T.Mesh(rbox(0.3, 0.12, 0.22, 0.05), M(this.m.arena.color, 0.8)),
-      p = this.a.root.position,
-      y = this.a.root.rotation.y;
-    this.m.group.add(m);
-    this.sh = { m, p: p.clone().setY(1.6), v: new T.Vector3(Math.sin(y) * 9, 8, Math.cos(y) * 9), t: 0 };
-    this.pts += 4;
-  }
-  update(dt) {
-    this.mt = (this.mt || 0) - dt;
-    this.can += dt;
-    this.pt -= dt;
-    if (this.pt < 0) {
-      this.miss('That section gave up waiting');
-      this.nx();
-    }
-    const s = this.sh;
-    if (s) {
-      s.t += dt;
-      s.v.y -= 9.8 * dt;
-      s.p.addScaledVector(s.v, dt);
-      s.m.position.copy(s.p);
-      s.m.rotation.x += dt * 9;
-      if (s.t > 1.7) {
-        s.m.removeFromParent();
-        this.sh = null;
-      }
-    }
-    const a = this.a,
-      I = this.app.input,
-      p = a.root.position,
-      m = Math.hypot(I.move.x, I.move.y);
-    this.spot.material.opacity = 0.6 + 0.4 * Math.sin(this.t * 6);
-    if (m > 0.15 && this.mt < 0) {
-      a.a.stop();
-      const nx = p.x + I.move.x * 1.3,
-        nz = p.z + I.move.y * 1.3;
-      let x = clamp(nx, -15.6, 15.6),
-        z = clamp(nz, -9, 9.1);
-      if (Math.abs(x) < 14.9 && Math.abs(z) < 8.3) {
-        if (Math.abs(p.z) >= 8.3 && Math.abs(p.x) < 14.9) z = 8.7 * Math.sign(p.z);
-        else x = 15.2 * Math.sign(p.x);
-      }
-      a.go([[x, z]], m * (I.sprint ? 6 : 4.4));
-    } else if (this.mt < 0) {
-      a.path = [];
-      a.play('dance3', { b: this.t * 2 }, true);
-    }
-    a.update(dt);
-  }
-  camera(dt) {
-    const p = this.a.root.position;
-    this.m.camera(this.app.stage.camera, dt, this.sim, {
-      mode: 'Custom',
-      look: 1,
-      pose: [[p.x * 0.82, 5.4, p.z + (p.z > 0 ? 7.2 : 8.5)], [p.x, 1.1, p.z - 1.4], 46, 4],
-    });
-  }
-  end() {
-    this.a.dispose();
-    this.spot.removeFromParent();
-    this.sh?.m.removeFromParent();
-    this.ui.pinSet([]);
   }
 }
 class Director extends Shift {
@@ -2236,7 +1854,7 @@ class Director extends Shift {
     return 0;
   }
   controls() {
-    return { choices: this.names.map((n, i) => ({ label: n, on: this.on === i })), slots: { shoot: 'Replay', pass: 'Stats' } };
+    return { slots: { shoot: 'Replay', pass: 'Stats', skill: 'Next feed' } };
   }
   choice(i) {
     if (i > 3 || i === this.on) return;
@@ -2248,6 +1866,7 @@ class Director extends Shift {
     this.au.click();
   }
   down(s) {
+    if (s === 'skill') return this.choice((this.on + 1) % 4);
     if (s === 'shoot') {
       if (this.m.rep) return this.m.endReplay();
       if (this.hi > 0) {
@@ -2345,1375 +1964,6 @@ class Director extends Shift {
   }
 }
 
-// ================= ARENA CREW =========================================================
-const PRICE = { popcorn: 6, hotdog: 7, soda: 4, pretzel: 5 },
-  FN = { popcorn: 'Popcorn', hotdog: 'Hot dog', soda: 'Soda', pretzel: 'Pretzel' },
-  FI = { popcorn: '🍿', hotdog: '🌭', soda: '🥤', pretzel: '🥨' };
-class Concessions extends Shift {
-  setup() {
-    const rush = this.key === 'half';
-    this.title = rush ? 'Halftime rush' : 'Concession stand';
-    this.goal = 'Fill the ticket exactly, then serve. Watch the grill.';
-    this.target = rush ? 12 : 9;
-    this.venue(new Kitchen(this.app.sel.home, this.m.arena.color));
-    this.v.portK = 1.9;
-    this.tray = [];
-    this.cust = null;
-    this.seed = 1;
-    this.pour = -1;
-    this.batch = 5;
-    this.rev = 0;
-    this.rush = rush;
-    this.q = [];
-    for (let i = 0; i < 2; i++) this.line();
-    this.v.cup.visible = true;
-  }
-  line() {
-    const a = npc(this.seed++ * 7 + Math.floor(Math.random() * 50));
-    const i = this.q.length;
-    a.at(3 + i * 1.2, -6.5).go([[0.1 + (i ? 1.1 * i : 0), i ? -3 - i * 0.7 : -1.62]], 1.9, q => (q.yaw = 0));
-    this.v.actor(a);
-    this.q.push(a);
-  }
-  order() {
-    const n = 1 + Math.floor(Math.random() * (this.rush ? 3.4 : 2.8 + this.good * 0.08)),
-      k = [];
-    for (let i = 0; i < Math.min(4, n); i++) k.push(pickOne(['popcorn', 'hotdog', 'soda', 'pretzel']));
-    return k;
-  }
-  card() {
-    const c = this.cust;
-    if (!c) return this.ui.pinSet([]);
-    const left = [...this.tray],
-      need = c.o.map(k => {
-        const i = left.indexOf(k);
-        if (i >= 0) {
-          left.splice(i, 1);
-          return [k, 1];
-        }
-        return [k, 0];
-      });
-    this.bar = h('i');
-    this.ui.pinSet([
-      {
-        pos: () => V.copy(c.a.root.position).setY(2.08),
-        node: h(
-          'div.order',
-          {},
-          need.map(([k, ok]) => h('b' + (ok ? '.ok' : ''), {}, FI[k])),
-          h('u', {}, this.bar),
-        ),
-      },
-    ]);
-  }
-  controls() {
-    return {
-      choices: [
-        { icon: '🍿', label: 'Popcorn', sub: this.v.popping ? 'popping' : this.batch + ' left' },
-        { icon: '🌭', label: 'Hot dog', sub: this.ready() + ' ready' },
-        { icon: '🥤', label: this.pour >= 0 ? 'Stop' : 'Pour soda', on: this.pour >= 0 },
-        { icon: '🥨', label: 'Pretzel' },
-        { icon: '🗑️', label: 'Clear' },
-      ],
-      slots: { shoot: 'Serve' },
-    };
-  }
-  ready() {
-    return this.v.dogs.filter(d => d.d > 0.8 && d.d < 1.3).length;
-  }
-  add(k) {
-    if (this.tray.length >= 4) return this.ui.toast('Tray is full', '');
-    this.tray.push(k);
-    this.v.setItems(this.tray);
-    this.card();
-    this.au.click();
-  }
-  choice(i) {
-    if (i === 0) {
-      if (this.v.popping) return;
-      if (this.batch <= 0) return;
-      this.batch--;
-      this.add('popcorn');
-      if (!this.batch) {
-        this.v.popping = true;
-        this.v.heap.scale.y = 0.15;
-        this.pp = 4;
-        this.ui.toast('Popping a new batch', '');
-      }
-    }
-    if (i === 1) {
-      const d = this.v.dogs.reduce((a, b) => (b.d > a.d ? b : a));
-      if (d.d > 1.3) {
-        d.d = 0;
-        this.miss('Burnt. Tossed it');
-      } else if (d.d < 0.8) this.ui.toast('Still cold, give it a second', '');
-      else {
-        d.d = 0;
-        this.add('hotdog');
-        this.au.sizzle();
-      }
-    }
-    if (i === 2) {
-      if (this.pour < 0) {
-        if (this.tray.length >= 4) return;
-        this.pour = 0;
-      } else {
-        const f = this.pour;
-        this.pour = -1;
-        this.app.meter(null);
-        if (f > 0.74 && f <= 1.02) {
-          this.add('soda');
-          if (Math.abs(f - 0.88) < 0.06) {
-            this.pts += 3;
-            this.ui.toast('Perfect pour', 'good');
-          }
-        } else this.ui.toast(f > 1.02 ? 'Overflowed' : 'Half empty: pour again', 'bad');
-      }
-    }
-    if (i === 3) this.add('pretzel');
-    if (i === 4) {
-      this.tray = [];
-      this.v.setItems([]);
-      this.card();
-    }
-  }
-  down(s) {
-    if (s !== 'shoot' || !this.cust || this.cust.done) return;
-    const c = this.cust,
-      ok = c.o.slice().sort().join() === this.tray.slice().sort().join();
-    if (!ok) return this.miss('That isn’t the order');
-    const v = c.o.reduce((a, k) => a + PRICE[k], 0);
-    this.rev += v;
-    this.hit(`Served · $${v}`, 8 + c.o.length * 3 + Math.round(c.p * 8));
-    this.au.cash();
-    this.leave('wave');
-  }
-  leave(act) {
-    const c = this.cust;
-    c.done = 1;
-    c.a.play(act);
-    this.tray = [];
-    this.v.setItems([]);
-    this.ui.pinSet([]);
-    setTimeout(() => {
-      if (!this.v) return;
-      c.a.a.stop();
-      c.a.go([[-7, -5]], 2.2, a => this.v.drop(a));
-      this.cust = null;
-      this.q.shift();
-      this.q.forEach((a, i) => a.go([[0.1 + (i ? 1.1 * i : 0), i ? -3 - i * 0.7 : -1.62]], 1.9, q => (q.yaw = 0)));
-      this.line();
-    }, 650);
-  }
-  update(dt) {
-    const v = this.v;
-    v.dogs.forEach(d => (d.d = Math.min(1.6, d.d + dt * 0.07)));
-    if (v.popping && (this.pp -= dt) < 0) {
-      v.popping = false;
-      this.batch = 5;
-      v.heap.scale.y = 0.9;
-    }
-    if (this.pour >= 0) {
-      this.pour += dt * 0.52;
-      v.stream.visible = true;
-      v.setCup(this.pour);
-      if (Math.random() < dt * 9) this.au.pour();
-      v.soda.getWorldPosition(V).setY(1.5);
-      this.app.meter(V, this.pour, 0.88, 0.14);
-      if (this.pour > 1.15) this.choice(2);
-    } else {
-      v.stream.visible = false;
-      v.setCup(0);
-    }
-    const a = this.q[0];
-    if (!this.cust && a && !a.path.length && a.root.position.z > -2) {
-      this.cust = { a, o: this.order(), p: 1 };
-      a.play('point', { hold: 0.5 });
-      this.card();
-    }
-    const c = this.cust;
-    if (c && !c.done) {
-      c.p -= (dt / (this.rush ? 19 : 25)) * [0.75, 1, 1.25][this.app.opt.level];
-      if (this.bar) {
-        this.bar.style.width = c.p * 100 + '%';
-        this.bar.className = c.p < 0.3 ? 'low' : '';
-      }
-      if (c.p < 0) {
-        this.miss('They walked away');
-        this.leave('dejected');
-      }
-    }
-  }
-  camera(dt) {
-    this.venueCam(dt);
-  }
-  status() {
-    return `$${this.rev}`;
-  }
-  end() {
-    this.v = null;
-    this.app.meter(null);
-    this.ui.pinSet([]);
-  }
-  result() {
-    return {
-      grade: this.grade(),
-      lines: [
-        ['Orders served', this.good],
-        ['Lost or wrong', this.bad],
-        ['Takings', '$' + this.rev],
-      ],
-    };
-  }
-}
-const CARS = [0xb02a2a, 0x2a4fa8, 0xe9ebee, 0x1d2025, 0x8b929b, 0x2f7a55, 0xd09a2c, 0x6b3a7a];
-class ParkingIn extends Shift {
-  setup() {
-    this.title = 'Arrivals';
-    this.goal = 'Read the tag, send each car to the right zone.';
-    this.target = 14;
-    this.venue(new Lot(this.app.sel.home, this.m.arena.color, 'park'));
-    this.q = [];
-    this.mv = [];
-    this.sp = 0;
-    this.v.portK = 1.75;
-    const Z = this.v.zones;
-    for (const [i, s] of Z.general.slots.entries()) if (i % 4 === 1) this.fill(s);
-    this.keys = ['general', 'access', 'ev', 'drop'];
-    for (let i = 0; i < 2; i++) this.spawn();
-    this.pins();
-  }
-  fill(s) {
-    const c = car(pickOne(CARS), Math.random() < 0.5 ? 1 : 0);
-    c.position.set(s.x, 0, s.z);
-    c.rotation.y = s.ry;
-    this.v.group.add(c);
-    s.car = c;
-  }
-  spawn() {
-    const k = pickOne(['general', 'general', 'general', 'access', 'ev', 'drop']),
-      c = car(pickOne(CARS), Math.random() < 0.5 ? 1 : 0);
-    c.position.set(-34, 0, -4);
-    this.v.group.add(c);
-    this.q.push({ c, k, p: 1, tag: { general: '🅿️ Fan', access: '♿ Permit', ev: '🔌 Electric', drop: '🚕 Rideshare' }[k] });
-  }
-  pins() {
-    const Z = this.v.zones,
-      L = this.keys.map((k, i) => ({ pos: Z[k].c, label: Z[k].name, cls: 'area', fn: () => this.choice(i) }));
-    this.tagN = h('div.order.tag', {}, h('span'), h('u', {}, (this.bar = h('i'))));
-    L.push({ pos: () => V.copy(this.q[0]?.c.position || V.set(-60, 0, 0)).setY(2.6), node: this.tagN });
-    this.ui.pinSet(L);
-  }
-  controls() {
-    const Z = this.v.zones;
-    return {
-      choices: this.keys.map((k, i) => ({
-        icon: ['🅿️', '♿', '🔌', '🚕'][i],
-        label: { general: 'General', access: 'Accessible', ev: 'EV', drop: 'Drop-off' }[k],
-        sub: Z[k].slots.filter(s => !s.car).length + ' free',
-      })),
-    };
-  }
-  choice(i) {
-    const q = this.q[0],
-      k = this.keys[i];
-    if (!q || q.c.position.x < -17 || !k) return;
-    const s = this.v.zones[k].slots.find(s => !s.car);
-    if (!s) return this.miss('That zone is full');
-    if (k !== q.k) {
-      this.miss(q.k === 'general' ? 'They have no permit for that zone' : 'Check the tag');
-      return;
-    }
-    s.car = q.c;
-    this.q.shift();
-    this.hit('Parked', 10 + Math.round(q.p * 8));
-    this.v.marshal.play('traffic', { dir: i > 1 ? 'left' : 'go' });
-    setTimeout(() => this.v?.marshal.a.stop(), 1300);
-    const y = -4;
-    const path =
-      k === 'drop'
-        ? [
-            [s.x - 5, y - 1],
-            [s.x - 2.4, s.z],
-            [s.x, s.z],
-          ]
-        : k === 'general' && s.z > 5
-          ? [
-              [-19.5, y],
-              [-19.5, s.z + 5],
-              [s.x, s.z + 5],
-              [s.x, s.z],
-            ]
-          : [
-              [s.x - 3, y],
-              [s.x, y + 2.4],
-              [s.x, s.z],
-            ];
-    this.mv.push({ c: q.c, path, s, k });
-  }
-  update(dt) {
-    this.sp -= dt;
-    if (this.sp < 0 && this.q.length < 5) {
-      this.spawn();
-      this.sp = Math.max(2.6, 5.4 - this.good * 0.13);
-    }
-    this.q.forEach((q, i) => {
-      const tx = -15.2 - i * 5.4,
-        d = tx - q.c.position.x,
-        v = clamp(d * 1.6, 0, 9);
-      q.c.position.x += v * dt;
-      q.c.wheels.forEach(w => (w.rotation.z -= (v * dt) / 0.35));
-    });
-    const q = this.q[0];
-    if (q) {
-      this.tagN.firstChild.textContent = q.tag;
-      q.p -= (dt / 15) * [0.75, 1, 1.25][this.app.opt.level];
-      this.bar.style.width = Math.max(0, q.p * 100) + '%';
-      if (q.p < 0) {
-        this.miss('Driver got fed up and left');
-        this.q.shift();
-        this.mv.push({ c: q.c, path: [[40, -4]], gone: 1 });
-      }
-    }
-    for (const m of [...this.mv]) {
-      const [x, z] = m.path[0],
-        p = m.c.position,
-        dx = x - p.x,
-        dz = z - p.z,
-        d = Math.hypot(dx, dz),
-        v = Math.min(m.gone ? 10 : 7.5, 1 + d * 2.2 + (m.path.length > 1 ? 4 : 0)),
-        yaw = Math.atan2(-dz, dx);
-      m.c.rotation.y += wrap(yaw - m.c.rotation.y) * Math.min(1, dt * 5.5);
-      m.c.wheels.forEach(w => (w.rotation.z -= (v * dt) / 0.35));
-      if (d < 0.25) {
-        m.path.shift();
-        if (!m.path.length) {
-          this.mv = this.mv.filter(q => q !== m);
-          if (m.gone) m.c.removeFromParent();
-          else {
-            m.t = (m.k === 'drop' ? 5 : m.k === 'general' ? 46 : 28) + Math.random() * 6;
-            (this.st ??= []).push(m);
-          }
-        }
-      } else {
-        p.x += (dx / d) * Math.min(d, v * dt);
-        p.z += (dz / d) * Math.min(d, v * dt);
-      }
-    }
-    for (const m of [...(this.st || [])])
-      if ((m.t -= dt) < 0) {
-        this.st = this.st.filter(q => q !== m);
-        m.s.car = null;
-        this.mv.push({
-          c: m.c,
-          path: [
-            [m.s.x + (m.k === 'drop' ? 4 : 0), -6],
-            [40, -6],
-          ],
-          gone: 1,
-        });
-      }
-  }
-  camera(dt) {
-    this.venueCam(dt);
-  }
-  status() {
-    return `${this.good} parked`;
-  }
-  end() {
-    this.v = null;
-    this.ui.pinSet([]);
-  }
-}
-class ParkingOut extends Shift {
-  setup() {
-    this.title = 'Exit traffic';
-    this.goal = 'Wave out one lane at a time. Let people cross.';
-    this.target = 26;
-    this.venue(new Lot(this.app.sel.home, this.m.arena.color, 'exit'));
-    this.go = -1;
-    this.v.portK = 1.7;
-    this.out = [];
-    this.w = [0, 0, 0, 0];
-    this.cross = [];
-    this.walk = [];
-    this.v.lanes.forEach((l, i) => {
-      for (let k = 0; k < 4; k++) this.addCar(l, k);
-    });
-    this.bars = [0, 1, 2, 3].map(() => h('i'));
-    this.ui.pinSet(
-      [0, 1, 2, 3].map(i => ({
-        pos: i < 3 ? new T.Vector3(-7 + i * 7, 2.8, 3.4) : new T.Vector3(16.5, 2.4, -4.4),
-        node: h(
-          'button.order.tag',
-          { type: 'button', tabindex: '-1', onclick: () => this.choice(i) },
-          h('span', {}, ['North lot', 'Main lot', 'South lot', 'Crossing'][i]),
-          h('u', {}, this.bars[i]),
-        ),
-      })),
-    );
-    for (let i = 0; i < 3; i++) this.ped();
-  }
-  addCar(l, k) {
-    const c = car(pickOne(CARS), Math.random() < 0.5 ? 1 : 0);
-    c.rotation.y = Math.PI / 2;
-    c.position.set(l.x, 0, 5.4 + k * 5.3 + (l.cars.length > k ? 6 : 0));
-    this.v.group.add(c);
-    l.cars.push(c);
-  }
-  ped() {
-    const a = npc(300 + Math.floor(Math.random() * 60));
-    a.at(14 + Math.random() * 2, 5 + this.walk.length * 1.1 + Math.random(), Math.PI);
-    this.v.actor(a);
-    this.walk.push(a);
-  }
-  controls() {
-    return {
-      choices: ['North lot', 'Main lot', 'South lot', 'Crossing'].map((l, i) => ({
-        icon: i < 3 ? '🚗' : '🚶',
-        label: l,
-        on: this.go === i,
-        sub: this.w[i] > 0.7 ? 'waiting!' : '',
-      })),
-    };
-  }
-  choice(i) {
-    if (i > 3) return;
-    this.go = i;
-    this.au.whistle();
-    this.v.marshal.play('traffic', { dir: ['go', 'stop', 'left', 'stop'][i] });
-    this.v.marshal.yaw = [-0.6, 0, 0.6, 1.4][i];
-    this.cd = 0.5;
-  }
-  update(dt) {
-    this.cd = (this.cd || 0) - dt;
-    const L = this.v.lanes;
-    L.forEach((l, i) => {
-      l.cars.forEach((c, k) => {
-        const tz = 5.4 + k * 5.3,
-          d = c.position.z - tz;
-        if (d > 0.02) {
-          const v = Math.min(6, d * 2);
-          c.position.z -= v * dt;
-          c.wheels.forEach(w => (w.rotation.z -= (v * dt) / 0.35));
-        }
-      });
-      const f = l.cars[0];
-      if (this.go === i && this.cd < 0 && f && f.position.z < 6) {
-        l.cars.shift();
-        this.out.push({ c: f, t: 0, x0: l.x });
-        this.cd = 1.05;
-        this.addCar(l, 4);
-        this.good++;
-        this.pts += 5;
-        this.w[i] = Math.max(0, this.w[i] - 0.3);
-      }
-      if (this.go !== i) this.w[i] += (dt / 22) * [0.8, 1, 1.2][this.app.opt.level];
-    });
-    if (this.go !== 3) this.w[3] += dt / 18;
-    else if (this.cd < 0 && this.walk.length) {
-      const a = this.walk.shift();
-      a.go(
-        [
-          [14.6 + Math.random(), -0.5],
-          [14.6 + Math.random(), -11],
-          [18, -17],
-        ],
-        2.1,
-        q => this.v?.drop(q),
-      );
-      this.cd = 0.4;
-      this.w[3] = Math.max(0, this.w[3] - 0.28);
-      this.cross.push(a);
-      setTimeout(() => this.cross.splice(this.cross.indexOf(a), 1), 5200);
-      setTimeout(() => this.v && this.ped(), 2500);
-      this.pts += 2;
-    }
-    for (const o of [...this.out]) {
-      o.t += dt;
-      const p = o.c.position,
-        near = this.cross.some(a => a.root.position.z < 1 && a.root.position.z > -9) && p.x < 11 && p.x > 7;
-      let v = near ? 0 : 8;
-      if (this.out.some(q => q !== o && q.t > o.t && q.c.position.x - p.x < 5.4 && q.c.position.x > p.x && Math.abs(q.c.position.z - p.z) < 2)) v = 1;
-      if (p.z > -1.5) {
-        p.z -= Math.min(v, 6) * dt;
-      } else if (p.z > -4.3 || o.c.rotation.y > 0.05) {
-        o.c.rotation.y = Math.max(0, o.c.rotation.y - dt * 1.9);
-        p.x += Math.cos(o.c.rotation.y) * v * 0.7 * dt;
-        p.z -= Math.sin(o.c.rotation.y) * v * 0.7 * dt;
-      } else p.x += v * dt;
-      o.c.wheels.forEach(w => (w.rotation.z -= (v * dt) / 0.35));
-      if (p.x > 42) {
-        o.c.removeFromParent();
-        this.out = this.out.filter(q => q !== o);
-      }
-    }
-    this.w.forEach((w, i) => {
-      this.bars[i].style.width = clamp(w) * 100 + '%';
-      this.bars[i].className = w > 0.7 ? 'low' : '';
-      if (w >= 1) {
-        this.w[i] = 0.35;
-        this.miss(i < 3 ? 'Horns! That lane waited too long' : 'Pedestrians are stuck');
-      }
-    });
-  }
-  camera(dt) {
-    this.venueCam(dt);
-  }
-  status() {
-    return `${this.good} cars out`;
-  }
-  end() {
-    this.v = null;
-    this.ui.pinSet([]);
-  }
-  result() {
-    return {
-      grade: clamp(Math.round((this.good / (this.dur / 2.6)) * 88 - this.bad * 7 + 8), 0, 100),
-      lines: [
-        ['Cars cleared', this.good],
-        ['Backups', this.bad],
-      ],
-    };
-  }
-}
-class Store extends Shift {
-  setup() {
-    this.title = 'Team store';
-    this.goal = 'Find the item, get under budget, keep shelves full.';
-    this.target = 9;
-    const K = this.m.kits[this.m.homeT];
-    this.venue(new Shop(this.app.sel.home, this.m.arena.color, K.accent || 0xffc72c));
-    this.v.portK = 1.9;
-    this.v.group.add(this.v.man.root);
-    this.k = ['jersey', 'cap', 'scarf', 'ball'];
-    this.P = { jersey: [90, 6], cap: [30, 6], scarf: [25, 6], ball: [40, 6] };
-    this.sel = 0;
-    this.rev = 0;
-    this.seed = Math.floor(Math.random() * 90);
-    this.nx();
-    this.pn();
-  }
-  nx() {
-    const a = npc(this.seed++ * 3);
-    a.at(5.5, -1.2).go([[-0.1, -0.25]], 2, () => {
-      a.yaw = 0;
-      const k = pickOne(this.k),
-        p = this.P[k][0];
-      this.c = { a, k, b: Math.round((p * (0.72 + Math.random() * 0.55)) / 5) * 5, p: 1 };
-      a.play('talk');
-      setTimeout(() => a.a.stop(), 1400);
-      this.pn();
-    });
-    this.v.actor(a);
-  }
-  pn() {
-    const v = this.v,
-      L = this.k.map((k, i) => ({
-        pos: v.shelf[k].pos,
-        label: `$${this.P[k][0]}  ·  ${this.P[k][1]}`,
-        cls: this.sel === i ? 'hot' : 'area',
-        fn: () => this.choice(i),
-      }));
-    if (this.c)
-      L.push({
-        pos: () => V.copy(this.c?.a.root.position || V.set(0, -9, 0)).setY(2.05),
-        node: h(
-          'div.order',
-          {},
-          h('span', {}, `${{ jersey: 'Jersey', cap: 'Cap', scarf: 'Scarf', ball: 'Basketball' }[this.c.k]}, up to $${this.c.b}`),
-          h('u', {}, (this.bar = h('i'))),
-        ),
-      });
-    this.ui.pinSet(L);
-  }
-  controls() {
-    const k = this.k[this.sel];
-    return {
-      choices: ['Jersey', 'Cap', 'Scarf', 'Ball'].map((l, i) => ({
-        icon: ['👕', '🧢', '🧣', '🏀'][i],
-        label: l,
-        on: this.sel === i,
-        sub: `$${this.P[this.k[i]][0]}`,
-      })),
-      slots: { shoot: 'Sell', pass: 'Restock', steal: 'Price −', skill: 'Price +' },
-    };
-  }
-  choice(i) {
-    if (i < 4) {
-      this.sel = i;
-      this.pn();
-      this.au.click();
-    }
-  }
-  down(s) {
-    const k = this.k[this.sel],
-      P = this.P[k];
-    if (this.rs > 0) return;
-    if (s === 'steal') {
-      P[0] = Math.max(10, P[0] - 5);
-      this.pn();
-      this.au.click();
-    }
-    if (s === 'skill') {
-      P[0] += 5;
-      this.pn();
-      this.au.click();
-    }
-    if (s === 'pass') {
-      this.rs = 1.3;
-      this.ui.toast('Restocking…', '');
-      setTimeout(() => {
-        if (!this.v) return;
-        P[1] = 6;
-        this.v.stock(k, 6);
-        this.pn();
-      }, 1200);
-    }
-    if (s === 'shoot' && this.c) {
-      const c = this.c;
-      if (k !== c.k) return this.miss('Wrong item');
-      if (!P[1]) return this.miss('Out of stock: restock first');
-      if (P[0] > c.b) return this.miss('Over budget: lower the price');
-      P[1]--;
-      this.v.stock(k, P[1]);
-      this.rev += P[0];
-      const m = P[0] / c.b;
-      this.hit(m > 0.9 ? `Sold at $${P[0]}. Great margin` : `Sold · $${P[0]}`, 8 + m * 10);
-      this.au.cash();
-      this.bye('wave');
-    }
-  }
-  bye(act) {
-    const c = this.c;
-    this.c = null;
-    c.a.play(act);
-    this.pn();
-    setTimeout(() => {
-      if (!this.v) return;
-      c.a.a.stop();
-      c.a.go([[-6.4, -1.4]], 2.2, a => this.v?.drop(a));
-      this.nx();
-    }, 600);
-  }
-  update(dt) {
-    this.rs = (this.rs || 0) - dt;
-    const c = this.c;
-    if (c) {
-      c.p -= (dt / 17) * [0.75, 1, 1.25][this.app.opt.level];
-      if (this.bar) {
-        this.bar.style.width = c.p * 100 + '%';
-        this.bar.className = c.p < 0.3 ? 'low' : '';
-      }
-      if (c.p < 0) {
-        this.miss('Customer left');
-        this.bye('dejected');
-      }
-    }
-  }
-  camera(dt) {
-    this.venueCam(dt);
-  }
-  status() {
-    return `$${this.rev}`;
-  }
-  end() {
-    this.v.man.dispose();
-    this.v = null;
-    this.ui.pinSet([]);
-  }
-  result() {
-    return {
-      grade: this.grade(),
-      lines: [
-        ['Sales', this.good],
-        ['Lost sales', this.bad],
-        ['Revenue', '$' + this.rev],
-      ],
-    };
-  }
-}
-class Tickets extends Shift {
-  setup() {
-    this.title = 'Box office';
-    this.goal = 'Match group, taste and budget. See the view before you sell.';
-    this.target = 9;
-    this.app.poseIdle();
-    this.m.arena.setFill(this.app.day.fill * 0.6);
-    this.Z = [
-      { n: 'Upper bowl', p: 28, sec: [SECTIONS + 1, SECTIONS + 12, SECTIONS + 22], t: 'cheap', y: 0 },
-      { n: 'Lower bowl', p: 85, sec: [1, 12, 22], t: 'close' },
-      { n: 'Courtside', p: 240, sec: [0, 23], t: 'best' },
-      { n: 'Family zone', p: 45, sec: [6, 17], t: 'family' },
-    ];
-    this.left = [40, 26, 8, 30];
-    this.sel = 1;
-    this.rev = 0;
-    this.look();
-    this.nx();
-  }
-  look() {
-    const z = this.Z[this.sel],
-      s = pickOne(z.sec),
-      A = this.m.arena;
-    this.sec = s;
-    A.highlight(s);
-    const L = A.seats.filter(q => q.sec === s),
-      q = L[Math.floor(L.length * (this.sel === 2 ? 0.04 : 0.45))];
-    this.seat = q;
-    const g = this.app.stage.camera;
-    this.pv = [[q.x, q.y + 1.5, q.z], [q.x * 0.1, 0.6, q.z * 0.08], this.sel === 0 ? 40 : 56, 3.2];
-    this.vt = 2.4;
-    this.ui.pinSet([{ pos: new T.Vector3(q.x, q.y + 1.2, q.z), label: `Sec ${s >= SECTIONS ? 201 + s - SECTIONS : 101 + s} · $${z.p}`, cls: 'hot' }]);
-  }
-  nx() {
-    const W = [
-        ['cheap', 'just want to be in the building'],
-        ['close', 'want to see the sweat'],
-        ['best', 'are celebrating big tonight'],
-        ['family', 'have two kids and need quick exits'],
-      ][Math.floor(Math.random() * 4)],
-      z = this.Z.findIndex(q => q.t === W[0]),
-      n = W[0] === 'best' ? 2 : 1 + Math.floor(Math.random() * 5);
-    this.g = { w: W, z, n, b: Math.round((this.Z[z].p * n * (1 + Math.random() * 0.3)) / 10) * 10, p: 1 };
-    this.node?.remove();
-    this.node = h('div.ask', {}, h('small', {}, `Party of ${n} · budget $${this.g.b}`), h('p', {}, `“We ${W[1]}.”`), h('u', {}, (this.bar = h('i'))));
-    this.ui.hud.append(this.node);
-  }
-  controls() {
-    return {
-      choices: this.Z.map((z, i) => ({
-        icon: ['🎈', '🏟️', '⭐', '👨‍👩‍👧'][i],
-        label: z.n,
-        sub: `$${z.p} · ${this.left[i]} left`,
-        on: this.sel === i,
-        off: this.left[i] <= 0,
-      })),
-      slots: { shoot: 'Sell seats', pass: 'View from seat' },
-    };
-  }
-  choice(i) {
-    if (i < 4) {
-      this.sel = i;
-      this.look();
-      this.vt = 0;
-      this.au.click();
-    }
-  }
-  down(s) {
-    if (s === 'pass') {
-      this.vt = 2.6;
-    }
-    if (s === 'shoot' && this.g) {
-      const g = this.g,
-        z = this.Z[this.sel],
-        c = z.p * g.n;
-      if (c > g.b) return this.miss('Over their budget');
-      if (this.left[this.sel] < g.n) return this.miss('Not enough seats together');
-      this.left[this.sel] -= g.n;
-      this.rev += c;
-      if (this.sel === g.z) this.hit(`Sold ${g.n} · $${c}`, 14);
-      else {
-        this.good += 0.5;
-        this.pts += 4;
-        this.ui.toast('Sold, but not what they pictured', '');
-        this.au.cash();
-      }
-      this.nx();
-    }
-  }
-  update(dt) {
-    this.vt -= dt;
-    const g = this.g;
-    g.p -= (dt / 16) * [0.75, 1, 1.25][this.app.opt.level];
-    this.bar.style.width = g.p * 100 + '%';
-    this.bar.className = g.p < 0.3 ? 'low' : '';
-    if (g.p < 0) {
-      this.miss('They left the window');
-      this.nx();
-    }
-  }
-  camera(dt) {
-    const t = this.t,
-      q = this.seat,
-      a = Math.atan2(q.x, q.z) + Math.PI + Math.sin(t * 0.1) * 0.3 + this.app.orbit.x;
-    this.m.camera(this.app.stage.camera, dt, this.sim, {
-      mode: 'Custom',
-      pose: this.vt > 0 ? this.pv : [[Math.sin(a) * 14, 8.4 * this.app.zoom, Math.cos(a) * 10], [q.x * 0.75, q.y * 0.75, q.z * 0.75], 50, 2.4],
-    });
-  }
-  end() {
-    this.node?.remove();
-    this.m.arena.highlight(null);
-    this.ui.pinSet([]);
-    this.app.poseClear();
-    this.good = Math.round(this.good);
-  }
-  status() {
-    return `$${this.rev}`;
-  }
-  result() {
-    return {
-      grade: this.grade(),
-      lines: [
-        ['Groups seated', this.good],
-        ['Lost', this.bad],
-        ['Gate revenue', '$' + this.rev],
-      ],
-    };
-  }
-}
-class GateShift extends Shift {
-  setup() {
-    this.title = 'Gate screening';
-    this.goal = 'Check ticket, bag and body language, then respond.';
-    this.target = 12;
-    this.venue(new Gate(this.app.sel.home, this.m.arena.color));
-    this.q = [];
-    this.seed = Math.floor(Math.random() * 60);
-    for (let i = 0; i < 4; i++) this.add();
-  }
-  add() {
-    const a = npc(this.seed++),
-      i = this.q.length;
-    a.at(i % 2 ? 0.4 : -0.4, -9 - i, 0);
-    this.v.actor(a);
-    this.q.push(a);
-    this.mv();
-  }
-  mv() {
-    this.q.forEach((a, i) => a.go([[0, -2.35 - i * 1.25]], 1.8, q => (q.yaw = 0)));
-  }
-  case() {
-    const r = Math.random(),
-      N = [{ e: '📱' }, { e: '🔑' }, { e: '🧥' }, { e: '👛' }, { e: '🎫' }, { e: '🧢' }],
-      it = shuffle(N).slice(0, 2 + (Math.random() < 0.5 ? 1 : 0)),
-      s = `SEC ${101 + Math.floor(Math.random() * 24)}  ROW ${1 + Math.floor(Math.random() * 14)}`,
-      c = { ticket: 'VALID', seat: s, items: it, k: 0 };
-    if (r < 0.36) return c;
-    if (r < 0.6) {
-      it[0] = { e: pickOne(['✂️', '🍾', '🔧', '🥁']), bad: 1 };
-      return { ...c, k: 1, say: null };
-    }
-    if (r < 0.8) return { ...c, ticket: pickOne(['USED', 'WRONG DATE', 'NOT FOUND']), k: 2 };
-    return { ...c, k: 3, say: pickOne(['I can’t find my kids', 'Which way to the ramp?', 'I feel a bit dizzy', 'I lost my wallet inside']) };
-  }
-  controls() {
-    return {
-      choices: [
-        ['✅', 'Welcome in'],
-        ['🔎', 'Inspect bag'],
-        ['🎟️', 'Ticket desk'],
-        ['🤝', 'Guest assist'],
-      ].map(([icon, label]) => ({ icon, label })),
-    };
-  }
-  choice(i) {
-    const c = this.c;
-    if (!c || i > 3) return;
-    const a = this.q.shift();
-    this.c = null;
-    this.v.screens(null);
-    this.ui.pinSet([]);
-    this.v.guard.play(['clap', 'wand', 'point', 'talk'][i]);
-    if (i === c.k)
-      this.hit(['Enjoy the game!', 'Item checked in at the desk', 'Sent to the box office', 'Help is on the way'][i], 9 + Math.round(c.p * 7));
-    else this.miss(['All clear: that one could walk in', 'There was a flagged item', 'Look at the ticket screen', 'They needed help'][c.k]);
-    a.a.stop();
-    a.go(
-      i === 2
-        ? [
-            [-1.4, -3],
-            [-6, -6],
-          ]
-        : [
-            [0, 1.4],
-            [i === 3 ? -3 : 3, 5],
-          ],
-      2.4,
-      q => this.v?.drop(q),
-    );
-    this.add();
-  }
-  update(dt) {
-    const a = this.q[0];
-    if (!this.c && a && !a.path.length && a.root.position.z > -2.7) {
-      this.c = { ...this.case(), p: 1 };
-      this.v.screens(this.c);
-      const n = [
-        h('span', {}, this.c.say ? `“${this.c.say}”` : pickOne(['“Evening!”', '“Big game tonight.”', '“Let’s go!”'])),
-        h('u', {}, (this.bar = h('i'))),
-      ];
-      this.ui.pinSet([{ pos: () => V.copy(a.root.position).setY(2.12), node: h('div.order', {}, n) }]);
-      if (this.c.say) a.play('talk');
-      this.au.tone(this.c.k ? 330 : 880, 0.12, { v: 0.1 });
-    }
-    const c = this.c;
-    if (c) {
-      c.p -= (dt / 11) * [0.75, 1, 1.25][this.app.opt.level];
-      this.bar.style.width = c.p * 100 + '%';
-      this.bar.className = c.p < 0.3 ? 'low' : '';
-      if (c.p < 0) {
-        this.miss('The line is backing up');
-        c.p = 0.6;
-      }
-    }
-  }
-  camera(dt) {
-    this.venueCam(dt);
-  }
-  status() {
-    return `${this.good} through`;
-  }
-  end() {
-    this.v = null;
-    this.ui.pinSet([]);
-  }
-}
-class Dispatch extends Shift {
-  // security patrol, safe exit and operations share one 3D bowl board
-  constructor(app, key, ops) {
-    super(app, key);
-    this.ops = ops;
-  }
-  setup() {
-    const post = this.key === 'post',
-      A = this.m.arena;
-    this.title = this.ops
-      ? { pre: 'Building open', half: 'Halftime turnover', post: 'Clean-up' }[this.key] || 'Control room'
-      : post
-        ? 'Safe exit'
-        : 'Aisle patrol';
-    this.goal = this.ops ? 'Send crews before a backlog spills over.' : 'Tap an incident, send the right team.';
-    this.target = this.ops ? 14 : 10;
-    if (!this.live) this.app.poseIdle();
-    if (post) A.setFill(0.35);
-    this.cr = [];
-    if (this.ops) {
-      this.D = [
-        ['🍔', 'Food service', [17, 6.6, 6]],
-        ['🚗', 'Parking', [-17, 1, 13]],
-        ['🎟️', 'Ticketing', [-17, 6.6, -6]],
-        ['🧹', 'Guest services', [6, 4, -14]],
-      ].map(([i, n, p]) => ({
-        i,
-        n,
-        p: new T.Vector3(...p),
-        b: 0.2 + Math.random() * 0.3,
-        r: { pre: [0.8, 1.5, 1.4, 0.8], half: [1.8, 0.3, 0.4, 1.6], post: [0.7, 1.7, 0.2, 1.7] }[this.key]?.[(this.idx ??= 0)] ?? 1,
-      }));
-      const R = { pre: [0.8, 1.4, 1.4, 0.8], half: [1.8, 0.3, 0.4, 1.6], post: [0.6, 1.7, 0.2, 1.7] }[this.key] || [1.1, 0.5, 0.6, 1.1];
-      this.D.forEach((d, i) => (d.r = R[i]));
-      this.bars = this.D.map(() => h('i'));
-      this.ui.pinSet(
-        this.D.map((d, i) => ({
-          pos: d.p,
-          node: h(
-            'button.order.tag',
-            { type: 'button', tabindex: '-1', onclick: () => this.choice(i) },
-            h('span', {}, d.i + ' ' + d.n),
-            h('u', {}, this.bars[i]),
-          ),
-        })),
-      );
-    } else {
-      this.inc = [];
-      this.it = 0.5;
-    }
-    const n = this.ops ? 3 : 4;
-    for (let i = 0; i < n; i++) {
-      const m = new T.Group(),
-        c = this.ops ? 0x5ec8ff : [0x5ec8ff, 0xffd34d, 0x7dffb0, 0xff8a5a][i],
-        b = new T.Mesh(new T.SphereGeometry(0.38, 24, 16), new T.MeshBasicMaterial({ color: c }));
-      b.material.color.multiplyScalar(1.7);
-      const r = new T.Mesh(
-        new T.CylinderGeometry(0.06, 0.6, 2.4, 20, 1, true),
-        new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide }),
-      );
-      r.position.y = -1.2;
-      m.add(b, r);
-      m.position.set(-3 + i * 2, 2.4, 9.6);
-      this.m.group.add(m);
-      this.cr.push({ m, home: m.position.clone(), st: 0, tgt: null });
-    }
-  }
-  controls() {
-    return this.ops
-      ? { choices: this.D.map((d, i) => ({ icon: d.i, label: d.n, sub: Math.round(d.b * 100) + '%' })), slots: {} }
-      : {
-          choices: [
-            ['👮', 'Officer'],
-            ['🧹', 'Clean-up'],
-            ['🤝', 'Guest assist'],
-            ['🩹', 'Medical'],
-          ].map(([icon, label], i) => ({ icon, label, off: this.cr[i].st > 0 })),
-        };
-  }
-  spawn() {
-    const K = [
-        ['🗣️', 'Seat dispute', 0],
-        ['🥤', 'Spill in the aisle', 1],
-        ['🧒', 'Lost child', 2],
-        ['🤕', 'Fan feels faint', 3],
-        ['🚧', 'Blocked stairs', 0],
-        ['🍕', 'Slippery step', 1],
-        ['🧭', 'Can’t find the exit', 2],
-      ],
-      k = pickOne(K),
-      L = this.m.arena.seats,
-      s = L[Math.floor(Math.random() * L.length)];
-    if (s.z > 14) s.z;
-    this.inc.push({ k, p: new T.Vector3(s.x, s.y + 1.4, s.z), t: 1, bar: h('i') });
-    this.cur ??= this.inc[0];
-    this.rp();
-  }
-  rp() {
-    this.ui.pinSet(
-      this.inc.map(n => ({
-        pos: n.p,
-        node: h(
-          'button.order.tag' + (n === this.cur ? '.sel' : ''),
-          {
-            type: 'button',
-            tabindex: '-1',
-            onclick: () => {
-              this.cur = n;
-              this.rp();
-            },
-          },
-          h('span', {}, n.k[0] + ' ' + (n === this.cur ? n.k[1] : '')),
-          h('u', {}, n.bar),
-        ),
-      })),
-    );
-  }
-  choice(i) {
-    if (this.ops) {
-      const d = this.D[i],
-        c = this.cr.find(c => !c.st);
-      if (!d) return;
-      if (!c) return this.ui.toast('All crews are out', '');
-      c.st = 1;
-      c.tgt = d;
-      c.pos = d.p;
-      this.au.click();
-      if (d.b > 0.55) this.hit('Crew on the way to ' + d.n.toLowerCase());
-      else if (d.b < 0.2) {
-        this.miss('Nothing to fix there yet');
-      } else {
-        this.good++;
-        this.pts += 6;
-      }
-    } else {
-      const n = this.cur,
-        c = this.cr[i];
-      if (!n || !c || c.st) return;
-      if (n.k[2] !== i) return this.miss('Not the right team for that');
-      c.st = 1;
-      c.tgt = n;
-      c.pos = n.p;
-      n.done = 1;
-      this.hit(n.k[1] + ' handled', 8 + Math.round(n.t * 8));
-      this.inc = this.inc.filter(q => q !== n);
-      this.cur = this.inc[0] || null;
-      this.rp();
-    }
-  }
-  down(s) {
-    if (!this.ops && s === 'pass' && this.inc.length) {
-      this.cur = this.inc[(this.inc.indexOf(this.cur) + 1) % this.inc.length];
-      this.rp();
-    }
-  }
-  update(dt) {
-    for (const c of this.cr) {
-      const t = c.st === 1 ? c.pos : c.st === 2 ? c.pos : c.home,
-        d = V.subVectors(t, c.m.position),
-        L = d.length();
-      if (c.st === 2) {
-        c.w -= dt;
-        if (this.ops) c.tgt.b = Math.max(0, c.tgt.b - dt * 0.3);
-        if (c.w < 0) c.st = 3;
-      } else if (L > 0.3) c.m.position.addScaledVector(d, Math.min(1, (dt * 11) / L));
-      else if (c.st === 1) {
-        c.st = 2;
-        c.w = 1.8;
-      } else if (c.st === 3) c.st = 0;
-    }
-    const k = [0.8, 1, 1.25][this.app.opt.level];
-    if (this.ops)
-      this.D.forEach((d, i) => {
-        d.b += dt * 0.028 * d.r * k * (0.6 + 0.8 * Math.abs(Math.sin(this.t * 0.13 + i * 2)));
-        this.bars[i].style.width = clamp(d.b) * 100 + '%';
-        this.bars[i].className = d.b > 0.7 ? 'low' : '';
-        if (d.b >= 1) {
-          d.b = 0.55;
-          this.miss(d.n + ' overflowed');
-        }
-      });
-    else {
-      this.it -= dt;
-      if (this.it < 0 && this.inc.length < 4) {
-        this.spawn();
-        this.it = 4.6 / k - Math.min(1.6, this.good * 0.1);
-      }
-      for (const n of [...this.inc]) {
-        n.t -= (dt / 14) * k;
-        n.bar.style.width = n.t * 100 + '%';
-        n.bar.className = n.t < 0.3 ? 'low' : '';
-        if (n.t < 0) {
-          this.inc = this.inc.filter(q => q !== n);
-          if (this.cur === n) this.cur = this.inc[0] || null;
-          this.miss(n.k[1] + ' went unanswered');
-          this.rp();
-        }
-      }
-    }
-  }
-  camera(dt) {
-    const a = this.t * 0.035 + this.app.orbit.x,
-      z = this.app.zoom;
-    this.m.camera(this.app.stage.camera, dt, this.sim, {
-      mode: 'Custom',
-      pose: [[Math.sin(a) * 21 * z, 24 * z, Math.cos(a) * 27 * z], [0, 2, 0], 52, 3],
-    });
-  }
-  end() {
-    this.cr.forEach(c => c.m.removeFromParent());
-    this.ui.pinSet([]);
-    this.app.poseClear();
-    if (this.key === 'post') this.m.arena.setFill(this.app.day.fill);
-  }
-}
-
-// ================= FRONT OFFICE =======================================================
-function gmDesk(app, key) {
-  const sim = app.sim,
-    S = sim.S,
-    d = S.score[0] - S.score[1],
-    day = app.day,
-    en = k => () => sim.bench[0].forEach(b => (b.energy = Math.min(1, b.energy + k))),
-    crowd = k => () => {
-      day.crowd = (day.crowd || 0) + k;
-      app.match.arena.cheer(0.8, 2);
-    },
-    star = app.rosters[app.sel.mine][0].name,
-    A = (t, sub, cost, v, fx, r) => ({ t, sub: `$${cost}k · ${sub}`, cost, v, fx, r });
-  const D = {
-    pre: [
-      {
-        q: 'Doors open in an hour. Where does the first spend go?',
-        a: [
-          A('Recovery & hydration', 'Fresher legs all night', 40, 9, en(0.1), 'Training staff approves'),
-          A('Giveaway towels', 'Louder crowd', 30, 8, crowd(0.2), 'The bowl looks great'),
-          A('Hold the money', 'Keep options open', 0, 5),
-        ],
-      },
-      {
-        q: `${star} wants a private chef on the road.`,
-        a: [
-          A('Agree', 'Happy star', 25, 7, () => sim.shift(0, 0.1)),
-          A('Team-wide chef', 'Everyone eats well', 45, 9, en(0.06), 'Locker room loves it'),
-          A('Not tonight', 'He’ll live', 0, 4),
-        ],
-      },
-      {
-        q: 'Walk-up sales are slow in the upper bowl.',
-        a: [
-          A(
-            'Two-for-one offer',
-            'More bodies',
-            20,
-            9,
-            () => {
-              day.fill = Math.min(1, day.fill + 0.1);
-              app.match.arena.setFill(day.fill);
-            },
-            'Line at the box office',
-          ),
-          A('Send street team', 'Some bodies', 10, 7, () => {
-            day.fill = Math.min(1, day.fill + 0.05);
-            app.match.arena.setFill(day.fill);
-          }),
-          A('Leave it', 'Risk empty seats', 0, 3),
-        ],
-      },
-    ],
-    half: [
-      {
-        q: `Halftime, ${d >= 0 ? 'up' : 'down'} ${Math.abs(d)}. Sponsors want longer ads.`,
-        a: [
-          A('Sell one extra spot', 'Earns, dulls crowd', 0, 6, crowd(-0.05), 'Budget boosted'),
-          A('Refuse', 'Keep the energy', 0, 8, crowd(0.05)),
-          A('Fan contest instead', 'Win-win', 15, 9, crowd(0.15), 'Half-court heave, huge noise'),
-        ],
-      },
-      {
-        q: 'Medical asks for extra courtside ice and staff.',
-        a: [
-          A('Approve in full', 'Players recover', 30, 9, en(0.1)),
-          A('Approve half', 'Partial help', 15, 7, en(0.05)),
-          A('Decline', 'Save money', 0, 2),
-        ],
-      },
-    ],
-    live1: [
-      {
-        q: 'A scout says their bench can’t guard cutters.',
-        a: [
-          A('Text the coach', 'Offence leans on cuts', 0, 9, () => (sim.o.play = 'cut'), 'Coach nods at the suite'),
-          A('Commission a full report', 'Better, later', 20, 6),
-          A('Stay out of it', 'Trust the staff', 0, 6),
-        ],
-      },
-      {
-        q: 'The air handling is struggling. The crowd is warm.',
-        a: [
-          A('Emergency repair', 'Comfort fixed', 30, 8, crowd(0.1)),
-          A('Free water', 'Goodwill', 12, 9, crowd(0.12)),
-          A('Ignore', 'Complaints', 0, 2, crowd(-0.1)),
-        ],
-      },
-    ],
-    live2: [
-      {
-        q: d < 0 ? 'We need a spark for the fourth.' : 'Let’s close this out.',
-        a: [
-          A('Light show at the break', 'Crowd erupts', 25, 9, crowd(0.25)),
-          A('Bonus for the bench', 'Energy', 30, 8, en(0.08)),
-          A('Sit tight', 'No spend', 0, 5),
-        ],
-      },
-      {
-        q: 'A rival GM calls about a trade, mid-game.',
-        a: [A('Call me tomorrow', 'Focus', 0, 9), A('Talk now', 'Distracting', 0, 4), A('Send the assistant GM', 'Delegate', 5, 8)],
-      },
-    ],
-    post: [
-      {
-        q: `Final: ${S.score[0]}–${S.score[1]}. The owner is on the phone.`,
-        a: [A('Give the credit away', 'Players and coach', 0, 9), A('Promise a title', 'Bold', 0, 5), A('Ask for more budget', 'Honest', 0, 6)],
-      },
-      {
-        q: 'Free agency opens soon. What does this roster need?',
-        a: [A('Shooting', 'Spacing', 0, 8), A('Rim protection', 'Defence', 0, 8), A('Keep continuity', 'Chemistry', 0, 8)],
-      },
-      {
-        q: 'Community night proposal: free tickets for local schools.',
-        a: [
-          A('Fund it', 'City pride', 20, 10, null, 'Easiest yes of the year'),
-          A('Match a sponsor', 'Shared cost', 10, 9),
-          A('Not this season', 'Save money', 0, 3),
-        ],
-      },
-    ],
-  }[key];
-  day.budget ??= 160;
-  return new Cards(app, key, {
-    title: 'The suite',
-    goal: 'One budget for the whole night. Spend where it counts.',
-    who: 'Chief of staff',
-    deck: D,
-    budget: day.budget,
-    make() {
-      if (!this.live) this.app.poseIdle();
-      const g = (this.g = new T.Group()),
-        y = 6;
-      const add = (geo, m, x, yy, z) => {
-        const o = new T.Mesh(geo, m);
-        o.position.set(x, yy, z);
-        g.add(o);
-        o.castShadow = true;
-        return o;
-      };
-      add(rbox(9, 0.12, 5, 0.04), M(0x3a2c22, 0.5), 0, -0.06, 2.2);
-      add(rbox(9, 0.06, 0.08, 0.02), M(0xc9ced6, 0.2, 0.9), 0, 1.02, -0.2);
-      add(rbox(9, 0.95, 0.03, 0.01), M(0xbfe3ff, 0.05, 0, { transparent: true, opacity: 0.14 }), 0, 0.5, -0.2);
-      add(rbox(1.8, 0.1, 0.7, 0.03), M(0x5a4030, 0.4), 1.5, 0.92, 0.8);
-      add(rbox(0.1, 0.9, 0.5, 0.02), M(0x2a2018, 0.5), 2.2, 0.45, 0.8);
-      add(rbox(0.1, 0.9, 0.5, 0.02), M(0x2a2018, 0.5), 0.8, 0.45, 0.8);
-      add(rbox(0.4, 0.02, 0.28, 0.01), M(0x10151c, 0.2), 1.4, 0.985, 0.8);
-      g.position.set(0, y, 14.4);
-      this.m.group.add(g);
-      this.star = new Actor(coachSpec(1, 0x20304a));
-      this.star.at(-0.95, 15.3, 0.35, y);
-      this.m.group.add(this.star.root);
-    },
-    pose: t => {
-      const b = app.match.ball.position;
-      return [[0.85 + Math.sin(t * 0.2) * 0.15, 7.75, 17.7], [lerp(-0.35, b.x, 0.06), 6.55, 12.6], 52, 3];
-    },
-    done() {
-      this.star.dispose();
-      this.g.removeFromParent();
-      day.budget = this.budget;
-      this.app.poseClear();
-    },
-  });
-}
-{
-  const u = Cards.prototype.update;
-  Cards.prototype.update = function (dt) {
-    if (!this.v && this.star && !this.star.locked) this.star.update(dt);
-    u.call(this, dt);
-  };
-}
-
-class SeatPick extends Shift {
-  // fan, pre-game
-  get dur() {
-    return 0;
-  }
-  setup() {
-    this.title = 'Find your seat';
-    this.goal = 'Pick where you’ll watch from.';
-    this.app.poseWarmup();
-    this.sel = 1;
-  }
-  controls() {
-    return {
-      choices: [
-        ['⭐', 'Courtside', 'Inches away'],
-        ['🏟️', 'Lower bowl', 'Best all round'],
-        ['🎈', 'Upper bowl', 'See it all'],
-      ].map(([icon, label, sub], i) => ({ icon, label, sub, on: this.sel === i })),
-      slots: { shoot: 'Sit here', pass: 'Make picks' },
-    };
-  }
-  choice(i) {
-    if (i < 3) {
-      this.sel = i;
-      this.au.click();
-    }
-  }
-  down(s) {
-    if (s === 'pass') this.app.predictions();
-    if (s === 'shoot') {
-      this.app.day.seat = ['court', 'lower', 'upper'][this.sel];
-      this.good = 1;
-      this.fin = true;
-    }
-  }
-  camera(dt) {
-    const [x, y, z] = [
-        [2.2, 1.45, 10.1],
-        [2.2, 4.2, 15.6],
-        [1.6, 13.6, 27.4],
-      ][this.sel],
-      o = this.app.orbit;
-    this.m.camera(this.app.stage.camera, dt, this.sim, {
-      mode: 'Custom',
-      pose: [[x, y, z], [Math.sin(this.t * 0.2) * 3 - o.x * 12, 1 + o.y * 6, 0], [60, 48, 34][this.sel], 2.4],
-    });
-  }
-  end() {
-    this.app.poseClear();
-    this.app.day.seat ??= 'lower';
-  }
-  result() {
-    return { grade: 85, lines: [['Seat', { court: 'Courtside', lower: 'Lower bowl', upper: 'Upper bowl' }[this.app.day.seat || 'lower']]] };
-  }
-}
 export class Watch extends Shift {
   // spectator fallback: free camera on the live game
   setup() {
@@ -3791,31 +2041,40 @@ export function press(app, key) {
 const SHOW = {
   dj: { pre: ['Intro set', 'house', 118, 'WELCOME'], half: ['Halftime set', 'hype', 112, 'HALFTIME'] },
   mascot: { pre: ['Welcome show', 'hype', 108, 'HERE COMES HOOPY'], half: ['Halftime show', 'house', 120, 'HALFTIME SHOW'] },
+  cheer: { half: ['Halftime routine', 'hype', 116, 'CHEER SQUAD', CHEER_PADS] },
+  band: {
+    pre: ['Sound check', 'band', 112, 'WELCOME', BAND_PADS],
+    half: ['Halftime march', 'band', 118, 'THE BAND', BAND_PADS],
+    post: ['Victory march', 'band', 124, 'GOOD NIGHT', BAND_PADS],
+  },
   fan: { half: ['Fan cam', 'house', 116, 'FAN CAM'], post: ['Post-game party', 'hype', 112, 'THANK YOU FANS'] },
 };
+let HalfCourt, Shows;
 export function makeShift(app, role, key) {
   const live = key.startsWith('live');
   switch (role) {
     case 'player':
-      return live ? new PlayerLive(app, key) : key === 'pre' ? new PlayerPre(app, key) : interview(app, key, false);
+      return live ? new PlayerLive(app, key) : new { pre: PlayerPre, half: Recovery, post: Autographs }[key](app, key);
     case 'coach':
-      return live ? new CoachLive(app, key) : key === 'post' ? interview(app, key, true) : coachPlan(app, key, key === 'half');
+      return live ? new CoachLive(app, key) : key === 'post' ? new Handshakes(app, key) : new Board(app, key);
     case 'referee':
-      return live ? new RefLive(app, key) : crewReport(app, key);
+      return live ? new RefLive(app, key) : key === 'pre' ? new RefCheck(app, key) : new ReplayRoom(app, key);
     case 'practice':
       return new Practice(app, key);
     case 'fan':
       if (live) return new FanLive(app, key);
-      if (key === 'pre') return new SeatPick(app, key);
+      if (key === 'pre') return new FanPre(app, key);
+      if (key === 'half') return new (HalfCourt ??= halfCourt(Drill))(app, key);
       break;
     case 'dj':
       if (live) return new DJLive(app, key);
       break;
     case 'mascot':
       if (live) return new MascotLive(app, key);
+      if (key === 'half') return new Trampoline(app, key);
       break;
     case 'broadcaster':
-      return live ? new Director(app, key) : studio(app, key);
+      return live ? new Director(app, key) : key === 'pre' ? new CamOp(app, key) : new Studio(app, key);
     case 'concessions':
       return new Concessions(app, key);
     case 'parking':
@@ -3823,15 +2082,19 @@ export function makeShift(app, role, key) {
     case 'store':
       return new Store(app, key);
     case 'tickets':
-      return new Tickets(app, key);
+      return live ? new Usher(app, key) : new BoxOffice(app, key);
     case 'security':
-      return key === 'pre' ? new GateShift(app, key) : new Dispatch(app, key, false);
+      return key === 'pre' ? new GateShift(app, key) : new Patrol(app, key);
     case 'gm':
-      return gmDesk(app, key);
+      return live ? new CamOp(app, key) : key === 'post' ? new Stars(app, key) : new Rounds(app, key);
     case 'operations':
-      return new Dispatch(app, key, true);
+      return live || key === 'pre' ? new ControlRoom(app, key) : new FloorCrew(app, key);
   }
-  const [title, style, bpm, bigText] = SHOW[role][key];
+  if (role === 'cheer' && key !== 'half') return new Cheer(app, key);
+  if (role === 'band' && live) return new BandLive(app, key);
+  const [title, style, bpm, bigText, labels] = SHOW[role][key];
+  if (labels)
+    return new (Shows ??= shows(RhythmShow))[role](app, key, { who: role, title, style, bpm, bigText, labels, goal: 'Hit the pads on the beat.' });
   return new RhythmShow(app, key, {
     who: role,
     title,
@@ -3853,100 +2116,5 @@ export function makeShift(app, role, key) {
             ['🙌', role === 'fan' ? 'Hands up' : 'High-five'],
             ['💪', 'Pose'],
           ],
-  });
-}
-function crewReport(app, key) {
-  const c = app.day.calls || [[0, 0]],
-    g = c.reduce((a, x) => a + x[0], 0),
-    b = c.reduce((a, x) => a + x[1], 0),
-    A = (t, v, r) => ({ t, v, r });
-  return new Cards(app, key, {
-    title: 'Crew report',
-    goal: 'File the report. Honesty counts.',
-    who: 'League office',
-    deck: [
-      {
-        q: `You made ${g} correct calls and ${b} mistakes. How do you grade the crew?`,
-        a: [A(g > b * 2 ? 'Strong night' : 'Room to improve', 10, 'Accurate self-assessment'), A('Flawless', b ? 3 : 9), A('Rough', g > b ? 4 : 8)],
-      },
-      {
-        q: 'A coach is waiting in the hallway, unhappy.',
-        a: [A('Listen, stay calm', 10, 'Handled'), A('Walk past', 6), A('Argue it out', 2, 'That gets written up')],
-      },
-      { q: 'What goes in the training notes?', a: [A('Positioning on drives', 9), A('Communication with crew', 9), A('Nothing', 2)] },
-    ],
-    make() {
-      this.star = new Actor({ ...npcSpec(1), stripe: 1, top: 0xffffff, bottom: 0x121317, cache: 'ref0b' });
-      this.venue(new Press(app.sel.home, app.match.arena.color, this.star));
-    },
-  });
-}
-function studio(app, key) {
-  const S = app.sim.S,
-    b = app.sim.potg(),
-    A = (t, sub, v, r) => ({ t, sub, v, r }),
-    me = abbr(app.sel.home),
-    aw = abbr(app.sel.away),
-    D = {
-      pre: [
-        {
-          q: 'Ten seconds to air. How do we open?',
-          a: [A('Arena flyover', 'Scale and noise', 10, 'Goosebumps'), A('Straight to desk', 'Safe', 6), A('Cold stats board', 'Dry', 4)],
-        },
-        {
-          q: `${me} against ${aw}. What is the story?`,
-          a: [
-            A(
-              'The star matchup',
-              `${app.rosters[app.sel.home][0].name.split(' ').pop()} v ${app.rosters[app.sel.away][0].name.split(' ').pop()}`,
-              10,
-            ),
-            A('League standings', 'Context', 6),
-            A('Ticket prices', 'Hm', 2),
-          ],
-        },
-        {
-          q: 'Sideline reporter has 30 seconds. Who do they grab?',
-          a: [A('The home coach', 'Game plan', 9), A('A superfan', 'Colour', 8), A('Nobody', 'Dead air', 2)],
-        },
-      ],
-      half: [
-        {
-          q: `Halftime: ${S.score[0]}–${S.score[1]}. Lead package?`,
-          a: [
-            A(`${b.p.name}’s half`, `${b.pts} points`, 10, 'Edit bay had it ready'),
-            A('Full box score', 'Numbers', 5),
-            A('Commercials', 'Pays bills', 3),
-          ],
-        },
-        {
-          q: 'The analyst wants the touchscreen.',
-          a: [A('Break down one play', 'Teach the viewer', 10), A('Let them ramble', 'Fun, long', 5), A('Skip it', 'Stay on time', 6)],
-        },
-      ],
-      post: [
-        {
-          q: `Final. First shot of the wrap?`,
-          a: [A('The celebration', 'Emotion first', 10), A('Desk two-shot', 'Clean', 6), A('Empty seats', 'Bleak', 2)],
-        },
-        {
-          q: 'Player of the game graphic goes to…',
-          a: [A(b.p.name, `${b.pts} pts, ${b.reb} reb`, 10, 'The numbers agree'), A('The mascot', 'Cute', 4), A('Bench unit', 'Unusual', 5)],
-        },
-        {
-          q: 'Last word before credits.',
-          a: [A('Tease the rematch', 'Keep them hooked', 9), A('Thank the crew', 'Classy', 9), A('Run long', 'Over time', 3)],
-        },
-      ],
-    }[key];
-  return new Cards(app, key, {
-    title: { pre: 'Open the show', half: 'Studio segment', post: 'Wrap show' }[key],
-    goal: 'Produce the segment.',
-    who: 'Director',
-    deck: D,
-    make() {
-      this.star = new Actor({ ...npcSpec(4), cache: 'anchor', top: app.match.arena.color, headset: 1 });
-      this.venue(new Press(app.sel.home, app.match.arena.color, this.star));
-    },
   });
 }

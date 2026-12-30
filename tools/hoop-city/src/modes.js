@@ -6,7 +6,8 @@ import { teams, roles, PHASE_NAME, abbr, nick, city, logo } from './data.js';
 import { Season } from './season.js';
 import { TROPHIES, CLUTCH } from './content.js';
 import { ThreeContest, DunkContest } from './contests.js';
-import { PlayerLive, letter } from './roles.js';
+import { PlayerLive } from './roles.js';
+import { letter } from './shift.js';
 import { M } from './venues.js';
 import { clamp } from './anim.js';
 import { load as read, save as write } from './store.js';
@@ -127,7 +128,7 @@ export const modes = {
           '.cta',
         ),
       ],
-      { cls: 'slim', back: () => this.home() },
+      { cls: 'slim' },
     );
   },
   seasonHub() {
@@ -378,13 +379,10 @@ export const modes = {
           ),
         ),
         info,
-        h(
-          'p',
-          {},
-          `${nick(this.opt.side ? this.opt.away : this.opt.home)} against ${nick(this.opt.side ? this.opt.home : this.opt.away)}. Change clubs from the matchup card on the home screen.`,
-        ),
+        h('p', {}, `${nick(this.opt.side ? this.opt.away : this.opt.home)} against ${nick(this.opt.side ? this.opt.home : this.opt.away)}.`),
       ],
       [
+        btn('Change clubs', () => this.matchup(() => (this.playMenu(), this.twoPlayer()))),
         btn(
           'Tip off',
           () => {

@@ -5,7 +5,7 @@ import { Arena, makeBall, COURT } from './arena.js';
 import { Human } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
 import { Actor, refSpec, coachSpec, npc } from './people.js';
-import { teams, abbr, kit, look } from './data.js';
+import { abbr, kit, look } from './data.js';
 import { C } from './sim.js';
 
 const UP = new T.Vector3(0, 1, 0),
@@ -160,12 +160,24 @@ export class Match {
   capture(sim) {
     const S = sim.S,
       b = S.ball,
-      own = b.owner;
+      late = b.mode === 'pass' && b.ps?.tm < 0, // still leaving the passer's hands
+      own = late ? b.ps.from : b.owner;
     return {
       t: S.t,
       ph: S.phase,
       poss: S.poss,
-      b: { x: b.x, y: b.y, z: b.z, m: b.mode, o: own, s: b.side, f: b.f, lo: b.low ? 1 : 0 },
+      b: {
+        x: b.x,
+        y: b.y,
+        z: b.z,
+        m: late ? 'held' : b.mode,
+        o: own,
+        to: b.mode === 'pass' ? b.ps?.to : null,
+        lf: b.mode === 'pass' ? b.ps.T - b.ps.tm : 9,
+        s: b.side,
+        f: b.f,
+        lo: b.low ? 1 : 0,
+      },
       pl: S.pl.map((p, i) => ({
         t: p.t,
         r: p.r,
@@ -196,18 +208,40 @@ export class Match {
         });
         m.seat = null;
         m.a.seated = false;
+        m.a.stop(); // a substitute must not run on in the seated pose
       }
       const R = m.h.root;
       R.visible = true;
       R.position.set(p.x, p.y, p.z);
-      const w = wrap(p.a - R.rotation.y);
-      R.rotation.y = p.a;
-      const c = Math.cos(p.a),
-        s = Math.sin(p.a),
+      // Turn the body rather than snapping it round, except after a cut.
+      const cut = Math.hypot(p.x - (m.px ?? 99), p.z - (m.pz ?? 99)) > 0.8,
+        w = wrap(p.a - R.rotation.y) * (cut ? 1 : 1 - Math.exp(-dt * 16));
+      m.px = p.x;
+      m.pz = p.z;
+      const ya = (R.rotation.y = wrap(R.rotation.y + w));
+      const c = Math.cos(ya),
+        s = Math.sin(ya),
         a = m.a;
       a.y = p.y;
       a.stance = p.d ? 'def' : f.ph === 'live' || f.ph === 'ft' ? 'ready' : 'idle';
       const mine = f.b.o === i;
+      // Hands go out to meet a pass, a rebound or a blocked shot before it arrives.
+      const near =
+        f.b.to === i
+          ? clamp((0.34 - f.b.lf) / 0.16)
+          : p.act === 'rebound' || p.act === 'block' || p.act === 'contest' || p.act === 'jumpball'
+            ? 0.9
+            : 0;
+      if (near > 0 && f.b.o < 0 && f.b.m !== 'net' && f.b.m !== 'dead') {
+        const dx = f.b.x - p.x,
+          dz = f.b.z - p.z,
+          D = Math.hypot(dx, dz, f.b.y - p.y - 1.5);
+        if (D < (f.b.to === i ? 5 : 1.35)) {
+          const q = Math.min(1, 0.82 / Math.max(0.01, D));
+          const ry = lerp(1.5, f.b.y - p.y, q < 1 ? q : 1);
+          a.reach = { x: (dx * c - dz * s) * q, y: Math.max(0.5, ry), z: Math.max(0.12, (dx * s + dz * c) * q), w: near };
+        }
+      }
       a.dribble = null;
       if (mine && f.b.m === 'dribble') {
         this.ds[i] += clamp(f.b.s - this.ds[i], -dt * 6, dt * 6);
@@ -257,26 +291,25 @@ export class Match {
     const b = f.b,
       held = (b.m === 'held' || b.m === 'dribble') && b.o >= 0,
       m = held ? this.on[b.o] : null;
+    // Whenever what drives the ball changes (hand to air, dribble to gather, one pose
+    // to the next) it keeps its place and the difference fades out quickly.
+    let src = b.m;
     if (m) {
       m.h.root.updateMatrixWorld(true);
       if (m.a.ballWorld(V)) {
         if (b.m === 'dribble') V.y = Math.max(0.121, V.y);
       } else V.set(b.x, b.y, b.z);
-      this.off = V2.set(0, 0, 0).clone();
-      this.held = V.clone();
-    } else {
-      V.set(b.x, b.y, b.z);
-      if (this.held) {
-        this.off.copy(this.held).sub(V);
-        this.held = null;
-        if (this.off.length() > 1.6) this.off.setScalar(0);
-      }
-      if (this.off) {
-        this.off.multiplyScalar(Math.exp(-dt * 13));
-        V.add(this.off);
-      }
-      V.y = Math.max(0.121, V.y);
+      src = b.o;
+    } else V.set(b.x, b.y, b.z);
+    this.off ??= new T.Vector3();
+    if (this.src !== src) {
+      if (this.src != null && !this.ballLock) this.off.subVectors(this.ball.position, V);
+      if (this.off.length() > 2.2) this.off.setScalar(0);
+      this.src = src;
     }
+    this.off.multiplyScalar(Math.exp(-dt * (m ? 17 : 13)));
+    V.add(this.off);
+    V.y = Math.max(0.121, V.y);
     // A drill or contest moves the ball itself while it holds the lock.
     if (this.ballLock) V.copy(this.ball.position);
     const mv = V2.subVectors(V, this.ball.position),

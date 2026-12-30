@@ -219,6 +219,24 @@ export class Audio {
         }
         if (s === 0 || s === 4) org(262);
         if (s === 8) org(330);
+      } else if (l.style === 'band') {
+        // Pep band: l.mix says who is playing, from 0 to 1 each.
+        const m = l.mix || { drums: 1, brass: 1, low: 1, cym: 1 },
+          T = [523, 523, 659, 784, 659, 523, 587, 698][s >> 1] * [1, 1, 0.89, 1][bar];
+        if (m.drums > 0.05) {
+          if (s % 8 === 0) this.tone(130, 0.24, { to: 46, v: 0.7 * m.drums, at, bus: B });
+          if (s % 2 === 0 || s === 11 || s === 15) this.burst(2300, 0.7, 0.09, (s % 8 === 4 ? 0.6 : 0.26) * m.drums, { at, bus: B });
+        }
+        if (m.brass > 0.05 && [0, 3, 4, 6, 8, 10, 12].includes(s))
+          for (const [q, v] of [
+            [1, 0.075],
+            [0.75, 0.05],
+            [0.5, 0.045],
+          ])
+            this.tone(T * q, s % 8 === 4 ? 0.3 : 0.16, { type: 'sawtooth', v: v * m.brass, at, a: 0.015, bus: B });
+        if (m.low > 0.05 && s % 4 === 0)
+          this.tone([65.4, 98, 65.4, 73.4][s >> 2] * [1, 1, 0.89, 1][bar], 0.3, { type: 'square', v: 0.13 * m.low, at, a: 0.02, bus: B });
+        if (m.cym > 0.05 && s % 8 === 0) this.burst(6500, 0.4, 0.7, 0.3 * m.cym, { at, bus: B });
       } else if (l.style === 'organ') {
         const m = [262, 330, 392, 523, 392, 330, 392, 523];
         if (s % 2 === 0) org(m[s / 2] * [1, 1, 1.125, 1.335][bar]);

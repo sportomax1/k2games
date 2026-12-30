@@ -1,6 +1,6 @@
 // Everyone who is not one of the ten players: officials, coaches, staff, customers, mascot.
 import * as T from 'three';
-import { Human, shade } from './human.js';
+import { Human } from './human.js';
 import { Animator } from './anim.js';
 import { seeded } from './data.js';
 

@@ -2,7 +2,7 @@
 // matchups, and the team studio with a live 3D player preview. Mixed into App.
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
 import { teams, rosters, abbr, city, custom, look } from './data.js';
-import { userLook } from './roles.js';
+import { userLook } from './shift.js';
 import { Actor } from './people.js';
 import { Gym } from './venues.js';
 import { clamp } from './anim.js';

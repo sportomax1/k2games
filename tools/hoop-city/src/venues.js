@@ -1,11 +1,11 @@
 // 3D sets for the jobs that happen away from the court. Each returns
 // {group, cam, actors, update(dt), ...handles used by its shift}.
 import * as T from 'three';
-import { Actor, npc, npcSpec } from './people.js';
-import { Hoop, courtCanvas, makeBall, cv, ctex, css, FONT, COURT, mergeBoxes, rng } from './arena.js';
+import { Actor, npc } from './people.js';
+import { Hoop, courtCanvas, makeBall, cv, ctex, css, FONT, mergeBoxes, rng } from './arena.js';
 import { shade, clothNormal } from './human.js';
 import { logo, nick, teams, abbr } from './data.js';
-import { lerp, clamp } from './anim.js';
+import { clamp } from './anim.js';
 
 const PI = Math.PI;
 const mats = new Map();
@@ -14,7 +14,7 @@ export const M = (c, r = 0.6, m = 0, o = {}) => {
   if (!mats.has(k)) mats.set(k, new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o }));
   return mats.get(k);
 };
-const glow = (c, k = 1) => {
+export const glow = (c, k = 1) => {
   const m = new T.MeshBasicMaterial({ color: c });
   m.color.multiplyScalar(k);
   return m;
@@ -32,7 +32,7 @@ export function rbox(w, h, d, r = 0.03, seg = 3) {
   g.translate(0, 0, -(d - 2 * r) / 2);
   return g;
 }
-const add = (g, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+export const add = (g, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
   const o = new T.Mesh(geo, mat);
   o.position.set(x, y, z);
   o.rotation.set(rx, ry, rz);
@@ -40,7 +40,7 @@ const add = (g, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
   g.add(o);
   return o;
 };
-const cyl = (a, b, h, s = 28, open) => new T.CylinderGeometry(a, b, h, s, 1, open);
+export const cyl = (a, b, h, s = 28, open) => new T.CylinderGeometry(a, b, h, s, 1, open);
 export function sign(text, w, h, bg, ink = '#fff', o = {}) {
   const [c, x] = cv(Math.round(w * 220), Math.round(h * 220));
   x.fillStyle = bg;
@@ -63,7 +63,7 @@ export function sign(text, w, h, bg, ink = '#fff', o = {}) {
   const p = new T.Mesh(new T.PlaneGeometry(w, h), m);
   return p;
 }
-function tiles(a, b, n = 8, size = 512) {
+export function tiles(a, b, n = 8, size = 512) {
   const [c, x] = cv(size, size),
     k = size / n,
     r = rng(5);
@@ -76,7 +76,7 @@ function tiles(a, b, n = 8, size = 512) {
     }
   return ctex(c, true);
 }
-const room = (g, w, d, h, floor, wall, z0 = 0) => {
+export const room = (g, w, d, h, floor, wall, z0 = 0) => {
   const f = add(g, new T.PlaneGeometry(w, d), floor, 0, 0, z0, -PI / 2);
   f.castShadow = false;
   const wl = add(g, new T.PlaneGeometry(w, h), wall, 0, h / 2, z0 - d / 2);
@@ -86,7 +86,7 @@ const room = (g, w, d, h, floor, wall, z0 = 0) => {
     q.castShadow = false;
   }
 };
-class Venue {
+export class Venue {
   constructor(club) {
     this.group = new T.Group();
     this.actors = [];
@@ -591,10 +591,6 @@ export class Lot extends Venue {
         g.add(cn);
       }
     }
-    const ma = (this.marshal = this.actor(
-      new Actor({ ...npcSpec(3), cache: 'marshal', top: 0xd8ff2f, bottom: 0x20242c, cap: 0xff7a1f, outfit: 'casual' }),
-    ));
-    ma.at(mode === 'park' ? -13.6 : 0, mode === 'park' ? -6.6 : -1.2, mode === 'park' ? -1 : 0);
   }
 }
 
@@ -753,90 +749,19 @@ export class Gate extends Venue {
         g.add(a);
         return a;
       };
-    this.arch = arch(0);
-    arch(-3.4);
-    arch(3.4);
-    // bag scanner with a live screen
-    add(g, rbox(1.5, 0.8, 0.8, 0.04), st, 1.75, 0.4, -1.4);
-    const bx = add(g, rbox(1.1, 0.75, 0.85, 0.06), M(color, 0.45), 1.75, 1.2, -1.5);
-    add(g, rbox(2.3, 0.05, 0.6, 0.02), M(0x111318, 0.8), 1.75, 0.83, -1.2);
-    [this.xc, this.xx] = cv(512, 320);
-    this.xt = ctex(this.xc);
-    const scr = add(g, new T.PlaneGeometry(1.25, 0.78), new T.MeshBasicMaterial({ map: this.xt }), 1.65, 1.98, -0.55, -0.12, -0.28);
-    add(g, rbox(1.35, 0.88, 0.05, 0.02), M(0x0f1216, 0.4), 1.65, 1.98, -0.585, -0.12, -0.28);
-    add(g, cyl(0.03, 0.03, 1.6, 12), st, 1.7, 0.9, -0.62);
-    [this.tc, this.tx2] = cv(512, 320);
-    this.tt = ctex(this.tc);
-    add(g, new T.PlaneGeometry(1.25, 0.78), new T.MeshBasicMaterial({ map: this.tt }), -1.65, 1.98, -0.55, -0.12, 0.28);
-    add(g, rbox(1.35, 0.88, 0.05, 0.02), M(0x0f1216, 0.4), -1.65, 1.98, -0.585, -0.12, 0.28);
-    add(g, cyl(0.03, 0.03, 1.6, 12), st, -1.7, 0.9, -0.62);
+    this.arch = [-3.4, 0, 3.4].map(arch);
     for (const x of [-2.4, 2.4])
       for (let i = 0; i < 4; i++) {
         add(g, cyl(0.03, 0.03, 1, 12), M(0xc9ced6, 0.2, 0.9), x * 0.55, 0.5, -3.6 - i * 1.6);
         add(g, cyl(0.16, 0.16, 0.03, 20), st, x * 0.55, 0.015, -3.6 - i * 1.6);
         if (i) add(g, rbox(0.03, 0.06, 1.55, 0.01), M(color, 0.7), x * 0.55, 0.92, -2.8 - i * 1.6);
       }
-    const of = (this.guard = this.actor(new Actor({ ...npcSpec(1), cache: 'guard', top: 0x14181f, bottom: 0x14181f, cap: 0x14181f })));
-    of.at(-1.05, -1.0, 0.5);
-    this.cam = { p: [0, 1.95, 3.3], l: [0, 1.35, -2.4], f: 52 };
-    this.screens(null);
   }
-  screens(p) {
-    const x = this.xx,
-      t = this.tx2;
-    x.fillStyle = '#061018';
-    x.fillRect(0, 0, 512, 320);
-    t.fillStyle = '#0b1118';
-    t.fillRect(0, 0, 512, 320);
-    t.textAlign = x.textAlign = 'center';
-    t.fillStyle = '#7f93a8';
-    t.font = `600 36px ${FONT}`;
-    t.fillText('TICKET', 256, 46);
-    x.fillStyle = '#7f93a8';
-    x.font = `600 30px ${FONT}`;
-    x.fillText('BAG SCAN', 256, 36);
-    if (p) {
-      const ok = p.ticket === 'VALID';
-      t.fillStyle = ok ? '#2fd37a' : '#ff5148';
-      t.fillRect(36, 84, 440, 130);
-      t.fillStyle = '#071015';
-      t.font = `800 84px ${FONT}`;
-      t.fillText(p.ticket, 256, 178, 420);
-      t.fillStyle = '#dfe8f2';
-      t.font = `600 40px ${FONT}`;
-      t.fillText(p.seat, 256, 270);
-      x.strokeStyle = '#4fb4e8';
-      x.fillStyle = 'rgba(70,160,220,.25)';
-      x.lineWidth = 5;
-      x.beginPath();
-      x.roundRect(86, 80, 340, 190, 34);
-      x.fill();
-      x.stroke();
-      x.beginPath();
-      x.arc(256, 84, 52, PI, 0);
-      x.stroke();
-      p.items.forEach((it, i) => {
-        x.fillStyle = it.bad ? '#ff8a3c' : '#7fd1a0';
-        x.font = '62px system-ui';
-        x.globalAlpha = 0.95;
-        x.fillText(it.e, 150 + i * 105, 196);
-        x.globalAlpha = 1;
-        if (it.bad) {
-          x.strokeStyle = '#ff5a3c';
-          x.lineWidth = 6;
-          x.strokeRect(105 + i * 105, 128, 90, 92);
-        }
-      });
-    } else {
-      t.fillStyle = '#7f93a8';
-      t.font = `600 48px ${FONT}`;
-      t.fillText('NEXT GUEST', 256, 180);
-    }
-    this.xt.needsUpdate = this.tt.needsUpdate = true;
-    const col = !p ? 0x3cff8a : p.items.some(i => i.bad) || p.ticket !== 'VALID' ? 0xff4a3c : 0x3cff8a;
-    this.arch.l0.material.color.setHex(col);
-    this.arch.l1.material.color.setHex(col);
-    this.arch.bar.material.color.setHex(col);
+  // 0 clear, 1 attention, 2 stop
+  light(i, k) {
+    const c = [0x3cff8a, 0xffc53c, 0xff4a3c][k],
+      a = this.arch[i];
+    for (const m of [a.l0, a.l1, a.bar]) m.material.color.setHex(c);
   }
 }
 

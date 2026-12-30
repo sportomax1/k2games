@@ -62,6 +62,8 @@ export class UI {
   }
   sync() {
     this.root.classList.toggle('modal', this.modal);
+    // A panel says it all: leftover messages must not sit on top of it.
+    if (this.modal && this.toasts) this.toasts.textContent = '';
     this.app.onModal?.(this.modal);
   }
   focusables(w) {

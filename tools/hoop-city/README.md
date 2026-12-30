@@ -8,11 +8,24 @@ the files in `src/`, then rebuild:
 
 - `sim.js`: the match simulation (no DOM or WebGL, runs in Node). `season.js`: the league.
 - `match.js`, `arena.js`, `venues.js`, `human.js`, `anim.js`, `render.js`, `ballfx.js`: 3D presentation.
+- `menus.js`: title, main menu and its branches (`hub`), game setup, role selector, settings.
 - `main.js`: app core, options and the frame loop. It mixes in `day.js` (game-day
   timeline and grading), `hud.js`, `menus.js`, `panels.js` (predictions, box score,
   tactics, team studio), `modes.js` (season, two players, contests, clutch,
   resume, trophies, photo mode) and `show.js` (intros, commentary, celebrations).
-- `roles.js`: every job. `contests.js`: three-point and dunk contests.
+- `roles.js`: picks the shift for each job and phase, and holds the ones played as
+  part of the match (player, coach, referee, fan, director) and the beat shows.
+- `shift.js` is the base for a shift; `station.js` adds hands and timed steps;
+  `walk.js` adds a person you walk around (`Walk` in a venue, `Floor` courtside).
+  `hands.js` is drag, drop, hold and draw for mouse, touch, keys and controllers.
+- `jobs-court.js` (player, coach, referee), `jobs-stand.js` (food, store),
+  `jobs-crew.js` (parking, gate, seats, building) and `jobs-show.js` (DJ, mascot,
+  camera, studio, GM): the hands-on jobs. `jobs-squad.js`: cheer squad and pep band.
+  `sets.js`: the rooms they happen in.
+- `crew.js`: coworkers. A shift calls `this.mate(look, { find })`; `find` returns the
+  steps of the next useful thing to do. `cast.js`: the figure shown for each role in the selector.
+- `tv.js`: keeps the match running and on screen while a job is away from the court.
+- `follow.js`: people and cars that follow you. `contests.js`: three-point and dunk contests.
 - `content.js`: written content. `data.js`: clubs, rosters, looks, and which phase each job works.
 - `input.js`: keyboard, controllers and touch, for one or two players.
 

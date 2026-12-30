@@ -1,13 +1,14 @@
 // Skill contests on the main floor: three-point racks and a dunk contest, each
 // against three rivals, with the crowd and scoreboard live.
 import * as T from 'three';
-import { Shift, Drill, userLook } from './roles.js';
+import { Drill } from './roles.js';
+import { Shift, userLook } from './shift.js';
 import { Human } from './human.js';
 import { Animator, clamp, lerp, ss } from './anim.js';
 import { Actor } from './people.js';
 import { M, rbox } from './venues.js';
 import { C } from './sim.js';
-import { teams, rosters, kit, look, abbr } from './data.js';
+import { rosters, kit, look, abbr } from './data.js';
 import { h } from './ui.js';
 
 const V = new T.Vector3();
