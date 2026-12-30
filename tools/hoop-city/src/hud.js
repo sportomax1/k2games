@@ -93,7 +93,7 @@ export const hudMixin = {
       key = [
         S.score,
         m.clk,
-        Math.ceil(S.shot),
+        m.shotOver ?? Math.ceil(S.shot),
         S.poss,
         S.tf,
         S.to,
@@ -117,7 +117,7 @@ export const hudMixin = {
             h('b', {}, String(S.score[t])),
           );
         },
-        sh = this.sim.o.shotClock && ['live', 'inbound'].includes(S.phase) ? Math.ceil(Math.max(0, S.shot)) : '';
+        sh = this.sim.o.shotClock && ['live', 'inbound'].includes(S.phase) ? (m.shotOver ?? Math.ceil(Math.max(0, S.shot))) : '';
       const A = T1(H),
         Z = T1(1 - H);
       Z.append(Z.children[1]);
@@ -171,7 +171,7 @@ export const hudMixin = {
           !this.intro &&
           this.day.live &&
           tg !== 'off' &&
-          !['gm', 'operations', 'security', 'tickets'].includes(s?.role) &&
+          !['gm', 'operations', 'security', 'tickets', 'usher', 'clock', 'assistant', 'hype', 'photographer'].includes(s?.role) &&
           (tg === 'all' || i === S.ball.owner || (s?.role === 'player' && i === S.active) || (two && i === S.active2));
       if (!show) {
         if (e.style.display !== 'none') e.style.display = 'none';

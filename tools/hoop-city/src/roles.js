@@ -17,6 +17,11 @@ import { Concessions, Store } from './jobs-stand.js';
 import { FanPre, halfCourt, DJLive, MascotLive, Trampoline, CamOp, Studio, Stars, Rounds } from './jobs-show.js';
 import { Recovery, Autographs, Board, Handshakes, RefCheck, ReplayRoom } from './jobs-court.js';
 import { keyName } from './input.js';
+import { Phone, PHONE_APPS } from './phone.js';
+import { ClockTest, ClockLive, StatsLive, JumboLive, TapeLive } from './jobs-table.js';
+import { Photo } from './jobs-media.js';
+import { Runner, Assist, Hype } from './jobs-team.js';
+import { Sing } from './jobs-sing.js';
 import { Shift, V, pickOne, shuffle, wrap, userLook } from './shift.js';
 
 const W = new T.Vector3();
@@ -590,9 +595,9 @@ class Tips {
             : [I.keys.up, I.keys.left, I.keys.down, I.keys.right].map(q => keyName(q[0])).join(' ');
     return [
       ['move', `Move with ${mv}`],
-      ['pass', `Tap ${k('pass')} to pass. On defence it switches player`],
+      ['pass', `Tap ${k('pass')} to pass. On defense it switches player`],
       ['shoot', `Hold ${k('shoot')}, let go when the bar is in the green`],
-      ['steal', `On defence, get close and tap ${k('steal')} to steal`],
+      ['steal', `On defense, get close and tap ${k('steal')} to steal`],
     ];
   }
   show() {
@@ -722,9 +727,9 @@ class CoachLive extends Shift {
       stick: true,
       slots: { shoot: this.who ? `${this.who.icon} ${this.who.t} ${this.who.n}` : 'Fire up the bench', pass: 'Board', timeout: 'Timeout' },
       choices: [
-        { icon: '🛡️', label: N[o.defense], sub: 'Defence' },
+        { icon: '🛡️', label: N[o.defense], sub: 'Defense' },
         { icon: '🔥', label: N[o.pressure], sub: 'Pressure' },
-        { icon: '📐', label: o.play === 'normal' ? 'Balanced' : N[o.play], sub: 'Offence' },
+        { icon: '📐', label: o.play === 'normal' ? 'Balanced' : N[o.play], sub: 'Offense' },
         { icon: '⏱️', label: { 0.8: 'Slow', 1: 'Normal', 1.2: 'Push' }[o.tempo], sub: 'Tempo' },
         { icon: '🔁', label: 'Subs', sub: Math.round(100 * Math.min(...this.S.lineup[0].map(r => this.sim.bench[0][r].energy))) + '% low' },
       ],
@@ -830,7 +835,7 @@ class CoachLive extends Shift {
       S = this.S;
     const hud = S.phase === 'timeout',
       tall = innerWidth / innerHeight < 0.8,
-      // On a tall screen, line the camera up behind the coach and towards the ball.
+      // On a tall screen, line the camera up behind the coach and toward the ball.
       a = clamp(Math.atan2(b.x - c.x, b.z - c.z + 3), -0.95, 0.95),
       sx = Math.sin(a),
       sz = Math.cos(a);
@@ -969,7 +974,7 @@ function interview(app, key, coach) {
     : [
         Q(
           w ? `${sc}. What won it tonight?` : `${sc}. Where did it get away?`,
-          [w ? '“Defence travelled.”' : '“That’s on me first.”', 10, 'The room nods'],
+          [w ? '“Defense traveled.”' : '“That’s on me first.”', 10, 'The room nods'],
           [w ? '“We’re just better.”' : '“Ask the referees.”', 2, 'Headline material, not the good kind', 'fold'],
           ['“Credit to both sides.”', 7, 'Gracious'],
         ),
@@ -1030,7 +1035,7 @@ class RefLive extends Shift {
     this.sig = 1.7;
     if (r.ok) {
       this.rx.push(r.react);
-      this.hit(`Good call: ${{ foul: 'foul', travel: 'travelling', '3sec': 'three in the key' }[type]} · ${r.react.toFixed(1)}s`, 14 - r.react * 3);
+      this.hit(`Good call: ${{ foul: 'foul', travel: 'traveling', '3sec': 'three in the key' }[type]} · ${r.react.toFixed(1)}s`, 14 - r.react * 3);
     } else
       this.miss(r.was ? `Wrong call, that was ${{ foul: 'a foul', travel: 'a travel', '3sec': 'three seconds' }[r.was]}` : 'Inadvertent whistle');
   }
@@ -1127,7 +1132,7 @@ class Practice extends Shift {
     const L = userLook(this.app),
       r = this.app.rosters[this.app.sel.mine][0].r;
     this.d = new Drill(this, g, v.hoop, 1, { look: L, r, ball: v.ball });
-    const D = ['Shooting rack', 'Passing', 'One-on-one defence', 'Free throws'][this.di];
+    const D = ['Shooting rack', 'Passing', 'One-on-one defense', 'Free throws'][this.di];
     this.ui.big(
       D.toUpperCase(),
       [
@@ -1453,7 +1458,7 @@ class Practice extends Shift {
 class FanLive extends Shift {
   setup() {
     this.title = 'In the stands';
-    this.goal = 'Match the moment: chant on defence, cheer the makes.';
+    this.goal = 'Match the moment: chant on defense, cheer the makes.';
     this.noise = 0.3;
     this.seatPick = this.app.day.seat || 'lower';
     this.pals = [];
@@ -1481,17 +1486,20 @@ class FanLive extends Shift {
     this.tk = [];
     this.shirt = null;
     this.sT = 22 + Math.random() * 10;
+    this.ph = new Phone(this);
   }
   controls() {
-    const c = this.cue();
+    const p = this.ph;
+    // With the phone out the buttons drive the phone; a flying shirt always wins.
+    if (p.open && !this.shirt) return { stick: true, slots: { shoot: 'Select', pass: 'Put away' }, choices: PHONE_APPS };
     return {
       stick: true,
       slots: this.shirt ? { shoot: 'Jump and catch!' } : { shoot: 'Cheer', pass: 'De-fense', skill: 'Start wave', steal: 'Boo' },
-      choices: [{ icon: '🎯', label: 'Picks', sub: this.app.credits() + ' cr' }],
+      choices: [{ icon: '📱', label: 'Phone', sub: p.ord?.here ? 'Food is here' : p.new ? `${p.new} new` : this.app.credits() + ' cr' }],
     };
   }
-  choice() {
-    this.app.predictions();
+  choice(i) {
+    this.ph.open ? this.ph.go(i) : this.ph.toggle(true);
   }
   down(s) {
     if (this.shirt) {
@@ -1504,6 +1512,11 @@ class FanLive extends Shift {
         } else this.miss('Just missed it');
         this.endShirt();
       }
+      return;
+    }
+    if (this.ph.open) {
+      if (s === 'pass') return this.ph.toggle(false);
+      if (s === 'shoot') this.ph.press();
       return;
     }
     if (this.cd > 0) return;
@@ -1557,6 +1570,7 @@ class FanLive extends Shift {
     );
   }
   event(e) {
+    this.ph.event(e);
     if (e.k === 'score') {
       this.lastScore = e.team;
       if (e.team === this.m.homeT) this.react('handsup');
@@ -1566,6 +1580,7 @@ class FanLive extends Shift {
     this.cd = (this.cd || 0) - dt;
     // Shuffle along the row.
     this.base ??= [...this.pos];
+    this.ph.update(dt);
     this.pos[0] = clamp(this.pos[0] + this.app.input.move.x * dt * 3.2, this.base[0] - 3.4, this.base[0] + 3.4);
     this.noise = Math.max(0.1, this.noise - dt * 0.08);
     this.pals.forEach((p, i) => {
@@ -1606,7 +1621,7 @@ class FanLive extends Shift {
           ? ['We’re cooking tonight', 'Start the bus for them', 'I told you this team was real']
           : d < -8
             ? ['Somebody get a stop, please', 'Still time. Still time.', 'My nachos are the only bright spot']
-            : ['Can’t sit down for this one', 'That defence is tight', 'Who’s got the last shot?', 'Best seats I’ve ever had'];
+            : ['Can’t sit down for this one', 'That defense is tight', 'Who’s got the last shot?', 'Best seats I’ve ever had'];
     const p = pickOne(this.pals);
     if (!p) return;
     const n = h('div.bubble', {}, pickOne(L));
@@ -1619,6 +1634,7 @@ class FanLive extends Shift {
     this.m.group.add(m);
     const x0 = this.base[0];
     this.shirt = { m, t: 0, T: 2.6, x: clamp(this.pos[0] + (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.6), x0 - 3.2, x0 + 3.2) };
+    if (this.ph.open) this.ph.toggle(false);
     this.ui.toast('T-shirt! Get under it, then jump', '');
     this.au.boom();
   }
@@ -1642,6 +1658,7 @@ class FanLive extends Shift {
     });
   }
   end() {
+    this.ph.dispose();
     this.pals.forEach(p => p.dispose());
     if (this.shirt) this.endShirt();
     this.ui.pinSet([]);
@@ -1682,11 +1699,17 @@ class RhythmShow extends Shift {
       this.booth();
       this.act.at(0, 10.35, Math.PI, 0.3);
       this.act.play('console');
-    } else if (this.who === 'mascot') {
-      this.act = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+    } else if (this.who === 'mascot' || this.who === 'hype') {
+      const hype = this.who === 'hype';
+      this.act = hype
+        ? new Actor({ ...npcSpec(6), cache: 'hype', outfit: 'casual', top: 0xe0532a, bottom: 0x20242c, cap: 0xe0532a })
+        : mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
       this.act.at(0, 1.5, 0);
+      // The hype crew dances with fans pulled out of the crowd.
       this.dancers = [-2, 2, -3.6, 3.6].map((x, i) => {
-        const a = npc(100 + i, { ...npcSpec([4, 6, 5, 7][i]), sex: 'f', outfit: 'sport', top: K.court, bottom: 0x15171c, cache: null });
+        const a = hype
+          ? npc(61 + i * 5, i % 2 ? { top: K.court } : {})
+          : npc(100 + i, { ...npcSpec([4, 6, 5, 7][i]), sex: 'f', outfit: 'sport', top: K.court, bottom: 0x15171c, cache: null });
         a.at(x, 0, 0);
         this.m.group.add(a.root);
         return a;
@@ -1744,7 +1767,7 @@ class RhythmShow extends Shift {
     if (q > 0) {
       this.good++;
       A.cheer(0.5 + Math.min(0.6, this.R.combo * 0.03), 1.2);
-      if (this.who === 'mascot') {
+      if (this.who !== 'dj' && this.who !== 'fan') {
         const mv = ['wave', 'dance1', 'highfive', 'flex'][l];
         this.act.play(mv, {});
         this.mt = 0.9;
@@ -1785,7 +1808,7 @@ class RhythmShow extends Shift {
       p =
         this.who === 'dj'
           ? [[Math.sin(t * 0.13) * 1.1, 2.75, 12.1], [0, 1.1, 3], 58, 3]
-          : this.who === 'mascot'
+          : this.who !== 'fan'
             ? [[Math.sin(t * 0.22) * 4.2, 1.7 + Math.sin(t * 0.1) * 0.5, 1.5 + Math.cos(t * 0.22) * 6.2], [0, 0.3, 0.6], 50, 3]
             : [[Math.sin(t * 0.2) * 0.9, 1.7, 5.6], [0, 0.45, 10.4], 46, 3];
     this.m.camera(this.app.stage.camera, dt, this.sim, { mode: 'Custom', look: 1, pose: p });
@@ -1816,6 +1839,7 @@ class RhythmShow extends Shift {
 class Director extends Shift {
   setup() {
     this.title = 'Direct the show';
+    this.tape = true;
     this.goal = 'Cut to the feed that tells the story. Replays win awards.';
     const st = this.app.stage,
       q = this.app.q;
@@ -2006,7 +2030,7 @@ export function press(app, key) {
         )
       : Q(
           `${city(app.sel.opp)} are in town. How does the building feel?`,
-          ['“Loud already. That helps everyone.”', 9, 'Nice colour for the preview'],
+          ['“Loud already. That helps everyone.”', 9, 'Nice color for the preview'],
           ['“They won’t enjoy it here.”', 6, 'Spicy'],
           ['“Same as any other day.”', 4, 'Flat'],
         ),
@@ -2047,6 +2071,7 @@ const SHOW = {
     half: ['Halftime march', 'band', 118, 'THE BAND', BAND_PADS],
     post: ['Victory march', 'band', 124, 'GOOD NIGHT', BAND_PADS],
   },
+  hype: { half: ['Fan dance-off', 'hype', 118, 'DANCE-OFF'] },
   fan: { half: ['Fan cam', 'house', 116, 'FAN CAM'], post: ['Post-game party', 'hype', 112, 'THANK YOU FANS'] },
 };
 let HalfCourt, Shows;
@@ -2082,7 +2107,33 @@ export function makeShift(app, role, key) {
     case 'store':
       return new Store(app, key);
     case 'tickets':
-      return live ? new Usher(app, key) : new BoxOffice(app, key);
+      return new BoxOffice(app, key);
+    case 'usher':
+      return new Usher(app, key);
+    case 'clock':
+      return live ? new ClockLive(app, key) : new ClockTest(app, key);
+    case 'stats':
+    case 'assistant':
+      if (live) return new (role === 'stats' ? StatsLive : Assist)(app, key);
+      if (role === 'assistant' && key === 'half') return new Recovery(app, key);
+      return new (class extends Runner {
+        role1 = role;
+      })(app, key);
+    case 'jumbotron':
+      return new JumboLive(app, key);
+    case 'replay':
+      return live ? new TapeLive(app, key) : key === 'post' ? new ReplayRoom(app, key) : new Studio(app, key);
+    case 'photographer':
+      return new Photo(app, key);
+    case 'singer':
+      return new Sing(app, key);
+    case 'hype':
+      if (live) return new Hype(app, key);
+      if (key === 'pre')
+        return new (class extends Runner {
+          role1 = role;
+        })(app, key);
+      break;
     case 'security':
       return key === 'pre' ? new GateShift(app, key) : new Patrol(app, key);
     case 'gm':

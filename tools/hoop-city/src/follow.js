@@ -33,7 +33,7 @@ export class Trail {
     this.list = this.list.filter(q => q !== a);
   }
 }
-// Steer a car body towards a point. Returns the distance left.
+// Steer a car body toward a point. Returns the distance left.
 export function drive(c, x, z, dt, vmax, park) {
   const p = c.position,
     dx = x - p.x,

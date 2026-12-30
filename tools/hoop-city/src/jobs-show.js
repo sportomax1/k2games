@@ -173,7 +173,7 @@ export function halfCourt(Drill) {
   return class HalfCourt extends Walk {
     setup() {
       this.title = 'Halftime challenge';
-      this.goal = 'Lay-up, free throw, three, half court. The last one pays.';
+      this.goal = 'Layup, free throw, three, half court. The last one pays.';
       this.keepShoot = true;
       this.app.poseIdle();
       this.m.hideBall = false;
@@ -190,7 +190,7 @@ export function halfCourt(Drill) {
       this.host.play('mic');
       this.m.group.add(this.host.root);
       this.S4 = [
-        [11.4, 0.9, 'Lay-up', 25],
+        [11.4, 0.9, 'Layup', 25],
         [C.RX - 4.6, 0, 'Free throw', 50],
         [C.RX - 7.6, 0, 'Three-pointer', 100],
         [0.4, 0, 'Half court', 500],
@@ -307,7 +307,7 @@ export function halfCourt(Drill) {
 
 // ================= DJ: LIVE =========================================================
 const CRATE = [
-  ['defense', 'Defence', 0xff6a5a, 'defense', 104, '🛡️'],
+  ['defense', 'Defense', 0xff6a5a, 'defense', 104, '🛡️'],
   ['celebrate', 'Party', 0xffd34d, 'house', 122, '🎉'],
   ['lift', 'Organ', 0x5ec8ff, 'organ', 112, '⚡'],
   ['break', 'Chill', 0x7dffb0, 'chill', 92, '🎵'],
@@ -412,7 +412,7 @@ export class DJLive extends Walk {
     } else
       this.miss(
         {
-          defense: 'They needed a defence chant',
+          defense: 'They needed a defense chant',
           celebrate: 'That was a party moment',
           break: 'Break in play: go chill',
           lift: 'The crowd needs a lift',
@@ -455,7 +455,7 @@ export class DJLive extends Walk {
     if (this.app.opt.level === 2) this.aim = null;
     this.task(
       {
-        defense: 'They have the ball: get a defence chant going',
+        defense: 'They have the ball: get a defense chant going',
         celebrate: 'We scored! Party time',
         lift: 'The crowd is flat: lift them',
         break: 'Break in play: something chill',
@@ -486,11 +486,39 @@ export class MascotLive extends Floor {
     this.title = 'Work the floor';
     this.goal = 'Run the rails, slap hands, dance on the beat, fire the cannon.';
     this.target = 9;
-    const K = this.m.kits[this.m.homeT];
-    this.floor(mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }), { x: 9, z: 8.7, speed: 6 });
+    this.floor(this.body(), { x: 9, z: 8.7, speed: 6 });
     this.ammo = 3;
     this.sh = [];
     this.next();
+  }
+  // Hooks for the hype crew, who work the same rails with different kit.
+  body() {
+    const K = this.m.kits[this.m.homeT];
+    return mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+  }
+  get kinds() {
+    return ['five', 'dance', 'cannon'];
+  }
+  get signs() {
+    return { five: '🙌 High-five line', dance: '🕺 Dance break', cannon: '👕 They want shirts' };
+  }
+  rig() {}
+  slap() {}
+  text1(J) {
+    return [
+      { five: 'Run along the line and slap every hand', dance: 'Get there and dance on the beat', cannon: 'Aim at the stand and fire' }[J.k],
+      J.k === 'five' ? `${J.n} of 6` : J.k === 'dance' ? '●'.repeat(1 + (Math.floor(this.t * 2) % 4)) : '',
+    ];
+  }
+  shoot(x, z, a, pw, n = 3) {
+    this.au.boom();
+    for (let i = 0; i < n; i++) {
+      const m = shirtBundle(this.m.arena.color),
+        q = a + (i - (n - 1) / 2) * 0.18;
+      m.position.set(x, 1.6, z);
+      this.m.group.add(m);
+      this.sh.push({ m, v: new T.Vector3(Math.sin(q) * pw * 0.75, pw * 0.95, Math.cos(q) * pw * 0.75), t: 0 });
+    }
   }
   zone() {
     const L = [
@@ -505,9 +533,10 @@ export class MascotLive extends Floor {
   }
   next() {
     this.job?.s && this.unspot(this.job.s);
+    this.job?.mark?.removeFromParent();
     this.crowd?.forEach(a => a.dispose());
     this.crowd = [];
-    const k = (this.kind = pickOne(['five', 'dance', 'cannon'].filter(q => q !== this.kind))),
+    const k = (this.kind = pickOne(this.kinds.filter((q, _, L) => L.length < 2 || q !== this.kind))),
       [x, z, side] = this.zone(),
       J = (this.job = { k, x, z, side, t: 1, n: 0 });
     const out = side ? [side, 0] : [0, 1];
@@ -539,7 +568,8 @@ export class MascotLive extends Floor {
         label: () => 'Hold to charge the cannon',
         hold: () => ({ t: 1.2, green: 1, pose: 'cannon', done: (p, ok) => this.fire(p, ok) }),
       });
-    this.tg = this.tag(h('span', {}, { five: '🙌 High-five line', dance: '🕺 Dance break', cannon: '👕 They want shirts' }[k]));
+    this.rig(J);
+    this.tg = this.tag(h('span', {}, this.signs[k]));
     this.ui.pinSet([{ pos: new T.Vector3(x, 2.7, z), node: this.tg.node }]);
   }
   step1() {
@@ -554,15 +584,8 @@ export class MascotLive extends Floor {
   }
   fire(p, ok) {
     const J = this.job,
-      a = this.me.root.rotation.y,
-      pw = 6 + p * 6;
-    this.au.boom();
-    for (let i = -1; i <= 1; i++) {
-      const m = shirtBundle(this.m.arena.color);
-      m.position.set(this.x, 1.6, this.z);
-      this.m.group.add(m);
-      this.sh.push({ m, v: new T.Vector3(Math.sin(a + i * 0.18) * pw * 0.75, pw * 0.95, Math.cos(a + i * 0.18) * pw * 0.75), t: 0 });
-    }
+      a = this.me.root.rotation.y;
+    this.shoot(this.x, this.z, a, 6 + p * 6);
     if (ok) return this.win('Right into the seats');
     this.miss(p > 0.9 ? 'Over their heads' : 'Fell short');
     if (++J.n > 1) this.next();
@@ -588,6 +611,7 @@ export class MascotLive extends Floor {
         if (a.done1 || Math.hypot(a.root.position.x - this.x, a.root.position.z - this.z) > 0.95) return;
         a.done1 = 1;
         a.play('jumpjoy');
+        this.slap(a);
         this.act('highfive', 0.25);
         this.au.tone(700 + J.n * 60, 0.05, { v: 0.12 });
         this.pts += 3;
@@ -602,10 +626,7 @@ export class MascotLive extends Floor {
       }
     }
     this.aim = J.s;
-    this.task(
-      { five: 'Run along the line and slap every hand', dance: 'Get there and dance on the beat', cannon: 'Aim at the stand and fire' }[J.k],
-      J.k === 'five' ? `${J.n} of 6` : J.k === 'dance' ? '●'.repeat(1 + (Math.floor(this.t * 2) % 4)) : '',
-    );
+    this.task(...this.text1(J));
     if (J.k === 'dance' && this.at === J.s) {
       const b = Math.floor(this.t * 2);
       if (b !== this.lb) this.au.tone(b % 4 ? 90 : 130, 0.05, { v: 0.2 });
@@ -972,7 +993,7 @@ export class CamOp extends Floor {
     }
     this.task(
       `${this.scout ? 'Watch' : 'Shot'}: ${this.sj.n}`,
-      ok ? (this.rec ? 'Hold it there' : 'Hold the button') : cen > 0.55 ? 'Turn towards them' : 'Move closer, or zoom in',
+      ok ? (this.rec ? 'Hold it there' : 'Hold the button') : cen > 0.55 ? 'Turn toward them' : 'Move closer, or zoom in',
     );
     this.ok1 = ok;
     // Walk to the nearest legal spot with a clear view.
@@ -1176,7 +1197,7 @@ export class Stars extends Studio {
     };
   }
 }
-// ---- pre-game and halftime: walk the building with the cheque book ---------------------
+// ---- pre-game and halftime: walk the building with the checkbook ---------------------
 const DEPT = [
   {
     k: 'train',
@@ -1234,7 +1255,7 @@ export class Rounds extends Floor {
         fz: x > 14 ? 0 : 1,
         r: 1.3,
         y: 2.3,
-        label: () => (q.ok ? null : !q.met ? 'Say hello' : 'Hold to sign the cheque'),
+        label: () => (q.ok ? null : !q.met ? 'Say hello' : 'Hold to sign the check'),
         tap: () => {
           q.met = 1;
           a.play('talk');

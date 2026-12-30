@@ -60,7 +60,7 @@ const bell = (r, L, m) =>
     ),
     m,
   );
-// Modelled in the wearer's own space, so each one sits right for every height.
+// Modeled in the wearer's own space, so each one sits right for every height.
 const INST = {
   trumpet(g) {
     const m = GOLD();
@@ -386,7 +386,7 @@ export class Cheer extends Floor {
       need = floor || !this.live ? i : this.S.poss === this.m.homeT ? 0 : 1;
     if (!this.live && !floor && J.n % 2 !== i) return this.ui.toast(`Your ${i ? 'left' : 'right'} side says it next`, 'bad');
     if (i !== need) {
-      this.ui.toast(need ? 'They have the ball: defence!' : 'We have the ball: go, fight, win!', 'bad');
+      this.ui.toast(need ? 'They have the ball: defense!' : 'We have the ball: go, fight, win!', 'bad');
       return this.au.bad();
     }
     this.all(floor ? ['vee', 'kick', 'pump', 'dance2'][J.n % 4] : i ? 'pump' : 'vee', 0.6);
@@ -490,7 +490,7 @@ export class Cheer extends Floor {
                 ? 'Load the basket and throw'
                 : 'Squad, get set',
         wave: Q.on ? 'Run it all the way down' : 'Go to the end of the rail',
-        floor: 'Timeout! Eight counts at centre court',
+        floor: 'Timeout! Eight counts at center court',
       }[Q.k],
       Q.k === 'chant' || Q.k === 'floor' ? '●'.repeat(1 + (Math.floor(b) % 4)) : '',
     );

@@ -359,6 +359,7 @@ export const dayMixin = {
             (r.lines || []).map(([a, b]) => h('div.kv', {}, h('span', {}, a), h('span', {}, String(b)))),
           ),
         ),
+        r.art || null,
         goals.length
           ? h(
               'ul.goals',
@@ -488,7 +489,10 @@ export const dayMixin = {
         btn('Home', () => this.goHome()),
         ...(day.season
           ? [btn('Season', () => this.goHome().then(() => this.seasonHub()), '.cta')]
-          : [day.quick ? null : btn('New role', () => this.rolePicker()), btn(two ? 'Rematch' : 'Run it back', again, '.cta')]),
+          : [
+              day.quick ? null : btn('New role', () => this.goHome().then(() => (this.playMenu(), this.setup('day')))),
+              btn(two ? 'Rematch' : 'Run it back', again, '.cta'),
+            ]),
       ],
       { back: () => this.goHome(), x: false },
     );

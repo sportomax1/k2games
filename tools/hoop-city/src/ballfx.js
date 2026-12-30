@@ -1,5 +1,5 @@
 // Hot and cold streaks. A run of makes or misses maps to a heat level, and the
-// ball shows it: embers, then flames; cold vapour, then a frozen ball shedding ice.
+// ball shows it: embers, then flames; cold vapor, then a frozen ball shedding ice.
 import * as T from 'three';
 
 // Two in a row is warming up or going cold; three or more is on fire or ice cold.
@@ -13,7 +13,7 @@ export const HEAT = {
 // The next run after a make or a miss.
 export const nextRun = (run, made) => (made ? Math.max(0, run) + 1 : Math.min(0, run) - 1);
 
-// Per level: glow colour and strength, birth and death colours, particles per
+// Per level: glow color and strength, birth and death colors, particles per
 // second, lifetime, start size, rise (m/s), spread (m/s).
 const LOOK = {
   2: { glow: 0xff5a10, k: 1.5, a: [2.6, 1.35, 0.3], b: [1.1, 0.12, 0.02], rate: 230, life: 0.7, size: 0.3, rise: 1.5, spread: 0.4 },

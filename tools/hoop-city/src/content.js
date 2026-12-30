@@ -16,7 +16,7 @@ export const PRESS = {
   ],
   practice: [
     ['Which skill are you working on?', 'What did the drills teach you?'],
-    ['“Timing, passing and defence.”', '“Only long shots.”', '“I skipped the drills.”'],
+    ['“Timing, passing and defense.”', '“Only long shots.”', '“I skipped the drills.”'],
   ],
   fan: [
     ['What are you expecting tonight?', 'How was the arena?'],
@@ -27,7 +27,7 @@ export const PRESS = {
     ['“Watch the game, match the moment.”', '“Same track all night.”', '“I don’t look at the court.”'],
   ],
   mascot: [
-    ['How will you get them going?', 'Favourite crowd moment?'],
+    ['How will you get them going?', 'Favorite crowd moment?'],
     ['“Give each section what it asks for.”', '“One routine, all game.”', '“I only do the front row.”'],
   ],
   cheer: [
@@ -35,7 +35,7 @@ export const PRESS = {
     ['“Safe stunts, loud chants, all together.”', '“Me at the front, mostly.”', '“We skip the hard ones.”'],
   ],
   band: [
-    ['What will we hear tonight?', 'Favourite moment for the band?'],
+    ['What will we hear tonight?', 'Favorite moment for the band?'],
     ['“The right tune for the moment.”', '“Everything, as loud as we can.”', '“One song. All game.”'],
   ],
   broadcaster: [
@@ -62,13 +62,49 @@ export const PRESS = {
     ['What is your approach to guest safety?', 'How were incidents handled?'],
     ['“Help first, and keep it proportionate.”', '“Everything is an incident.”', '“I ignore the small stuff.”'],
   ],
+  assistant: [
+    ['What does the team need from you tonight?', 'How did the bench hold up?'],
+    ['“Water, towels and tape before they ask.”', '“They can fetch their own.”', '“I mostly watch the game.”'],
+  ],
+  clock: [
+    ['How do you prepare for a close finish?', 'Any trouble with the clock?'],
+    ['“Eyes on the whistle, finger on the button.”', '“Near enough is good enough.”', '“I like it when it runs fast.”'],
+  ],
+  stats: [
+    ['How do you keep up with the game?', 'Were the numbers right tonight?'],
+    ['“One play at a time, checked twice.”', '“I fill in the gaps later.”', '“I give my favorites a few extra.”'],
+  ],
+  hype: [
+    ['What is in the cannon tonight?', 'How loud did it get?'],
+    ['“Shirts for every row, even the top one.”', '“Front row only.”', '“I keep the good ones.”'],
+  ],
+  singer: [
+    ['How do you settle the nerves?', 'How did it feel out there?'],
+    ['“Breathe, listen, then sing it simply.”', '“As many extra notes as I can fit.”', '“I may have forgotten the words.”'],
+  ],
+  photographer: [
+    ['What makes a great game photo?', 'Did you get the shot?'],
+    ['“Know where the play is going, then wait.”', '“Take a thousand and hope.”', '“I was mostly shooting the food.”'],
+  ],
+  replay: [
+    ['What do you watch for?', 'Which replay are you proudest of?'],
+    ['“The frame that settles the argument.”', '“Whatever is on the tape.”', '“I replay my favorite player.”'],
+  ],
+  jumbotron: [
+    ['What will we see on the board tonight?', 'What got the biggest reaction?'],
+    ['“The right picture for the moment.”', '“Ads. Lots of ads.”', '“My own face, mostly.”'],
+  ],
+  usher: [
+    ['What is the secret to a smooth night?', 'How were the aisles?'],
+    ['“Know the sections and wait for a whistle.”', '“Point in a general direction.”', '“Let them sit anywhere.”'],
+  ],
   gm: [
     ['What are your priorities tonight?', 'Did the money go to the right place?'],
     ['“Fund what the night actually needs.”', '“Spend all of it.”', '“I didn’t check on the players.”'],
   ],
   operations: [
     ['How will you coordinate the building?', 'How did the building cope?'],
-    ['“Crews go where the queue is longest.”', '“Everyone stays where they are.”', '“One department matters.”'],
+    ['“Crews go where the line is longest.”', '“Everyone stays where they are.”', '“One department matters.”'],
   ],
 };
 
@@ -107,6 +143,25 @@ export function objectives(role, key) {
     case 'fan':
       if (live) return [handled(6, '%n well-timed cheers'), streak(4), clean(2)];
       break;
+    case 'photographer':
+      if (live) return [handled(3, '%n photos worth three stars'), handled(6, '%n photos worth three stars'), grade(84, 'B+')];
+      return [grade(70, 'C+'), grade(88, 'A-')];
+    case 'singer':
+      return [line('In tune', 60, 'Stay in tune 60% of the time'), line('In tune', 80, 'Stay in tune 80% of the time'), grade(90, 'A')];
+    case 'clock':
+      if (live)
+        return [
+          handled(12, '%n good calls'),
+          clean(3),
+          { t: 'Lose less than 6 seconds', test: r => parseFloat(r.lines.find(l => l[0] === 'Time lost')?.[1]) < 6 },
+        ];
+      return [handled(4, '%n clean tests'), grade(84, 'B+')];
+    case 'stats':
+      if (live) return [handled(10, 'Log %n plays'), line('Accuracy', 85, '85% accuracy')];
+      break;
+    case 'replay':
+      if (live) return [line('Replays cut', 3, 'Cut 3 replays'), handled(8, '%n good marks and cuts'), clean(3)];
+      return [grade(76, 'B'), grade(90, 'A')];
     case 'gm':
       if (live || key === 'post') break;
       return [
@@ -122,7 +177,8 @@ export function objectives(role, key) {
   )
     return [grade(76, 'B'), grade(90, 'A')];
   if (role === 'gm') return [handled(3, 'File %n reports'), handled(5, 'File %n reports')];
-  if ((['dj', 'mascot', 'band'].includes(role) && !live) || (role === 'cheer' && key === 'half')) return [grade(70, 'C+'), grade(88, 'A-')];
+  if ((['dj', 'mascot', 'band'].includes(role) && !live) || (role === 'hype' && key === 'half') || (role === 'cheer' && key === 'half'))
+    return [grade(70, 'C+'), grade(88, 'A-')];
   return [handled(6), streak(5), clean(1)];
 }
 
@@ -197,7 +253,7 @@ export const CONTROLS = {
       ['move', 'Move'],
       ['sprint', 'Sprint'],
       ['shoot', 'Hold and release to shoot, tap to block'],
-      ['pass', 'Pass, or switch on defence'],
+      ['pass', 'Pass, or switch on defense'],
       ['steal', 'Pump fake, or reach in'],
       ['skill', 'Crossover, or contest'],
       ['timeout', 'Tactics'],
@@ -233,7 +289,7 @@ export const CONTROLS = {
   practice: {
     all: [
       ['shoot', 'Hold, release in the green'],
-      ['move', 'Slide on defence'],
+      ['move', 'Slide on defense'],
       ['num', 'Pass left, middle, right'],
     ],
   },
@@ -244,7 +300,7 @@ export const CONTROLS = {
       ['steal', 'Boo'],
       ['skill', 'Start the wave'],
       ['move', 'Shuffle along the row'],
-      ['num', 'Picks'],
+      ['num', 'Phone: picks, camera, chat, food, stats'],
     ],
     pre: WALK('Use what is in front of you'),
     half: [
@@ -264,7 +320,7 @@ export const CONTROLS = {
     all: BEAT,
   },
   cheer: {
-    live: [...WALK('Chant on the beat, hold to throw a stunt'), ['pass', 'Defence chant']],
+    live: [...WALK('Chant on the beat, hold to throw a stunt'), ['pass', 'Defense chant']],
     pre: [...WALK('Chant on the beat, hold to throw a stunt'), ['pass', 'Answer']],
     all: BEAT,
   },
@@ -282,7 +338,52 @@ export const CONTROLS = {
   concessions: { all: [...WALK('Take food, hold to pour, serve'), ['camera', 'Game picture size']] },
   parking: { all: [...WALK('Lead, park, wave cars out'), ['camera', 'Game picture size']] },
   store: { all: [...WALK('Take, hand over, ring it up'), ['camera', 'Game picture size']] },
-  tickets: { live: WALK('Lead a group, then seat them'), all: DRAG('Take the party to its seats') },
+  assistant: { half: DRAG('Move ice, water and tape to where it hurts'), all: WALK('Take supplies, hand them over') },
+  clock: {
+    live: [
+      ['shoot', 'Start and stop the clock'],
+      ['pass', 'Reset the shot clock to 24'],
+      ['skill', 'Reset it to 14'],
+      ['move', 'Step to the horn or the foul paddles'],
+    ],
+    all: WALK('Hold to run the clock, let go on the mark'),
+  },
+  stats: {
+    live: [
+      ['move', 'Step to that team’s screen'],
+      ['num', 'Pick the player'],
+      ['shoot', '2 points'],
+      ['pass', '3 points'],
+      ['steal', 'Rebound'],
+      ['skill', 'Steal or block'],
+    ],
+    all: WALK('Take a sheet, hand it over'),
+  },
+  jumbotron: {
+    all: [...WALK('Use the desk that fits the moment'), ['skill', 'Ask a coworker for help']].slice(0, 3),
+  },
+  replay: {
+    live: [
+      ['shoot', 'Mark the play, then freeze the frame'],
+      ['move', 'Walk between desks, or move the tape'],
+      ['pass', 'Change the angle'],
+    ],
+    post: [...DRAG('Scrub the replay'), ['shoot', 'First ruling'], ['pass', 'Second ruling']],
+    all: DRAG('Draw on the screen, move clips'),
+  },
+  photographer: {
+    all: [...WALK('Take the photo'), ['pass', 'Change lens'], ['skill', 'Focus on the rim or the ball'], ['steal', 'Kneel']],
+  },
+  hype: { half: BEAT, all: WALK('Hold to charge the cannon, hand things out') },
+  singer: {
+    all: [
+      ['move', 'Walk, then up and down to move your voice'],
+      ['drag', 'Also moves your voice'],
+      ['shoot', 'Take the mic, then hold to belt long notes'],
+    ],
+  },
+  usher: { all: WALK('Lead a group, seat them, check tickets') },
+  tickets: { all: DRAG('Take the party to its seats') },
   security: { all: WALK('Check, carry, lead, calm') },
   gm: { live: [...WALK('Hold to observe'), ['pass', 'Zoom']], post: DRAG('Rank the performers'), all: WALK('Say hello, then hold to sign') },
   operations: { all: WALK('Fix it, fetch tools, pick up') },
@@ -301,9 +402,9 @@ export const BRIEF = {
     post: 'Fans are waiting along the tunnel. Sign everything they hand you before they have to go.',
   },
   coach: {
-    pre: 'Work the board: match up defenders, draw two plays and clip up a defence. It all carries into tip-off.',
+    pre: 'Work the board: match up defenders, draw two plays and clip up a defense. It all carries into tip-off.',
     live: 'Walk the sideline and talk to whoever is struggling. Change the scheme, manage tired legs, spend timeouts well.',
-    half: 'Swap in fresh legs, draw up something new and settle on a defence for the third quarter.',
+    half: 'Swap in fresh legs, draw up something new and settle on a defense for the third quarter.',
     post: 'Win or lose, you shake hands. Match each greeting as it reaches you.',
   },
   referee: {
@@ -311,11 +412,11 @@ export const BRIEF = {
     live: 'Move with the play. When you see a foul, a travel or three seconds in the key, call it before the moment passes. Wrong calls count against you.',
     post: 'Five close calls went to review. Scrub to the deciding frame, then rule.',
   },
-  practice: { all: 'Shooting rack, passing, one-on-one defence, then free throws.' },
+  practice: { all: 'Shooting rack, passing, one-on-one defense, then free throws.' },
   fan: {
     pre: 'Get a foam finger, two autographs and a selfie with Hoopy, then choose your seat. Your seat is your camera tonight.',
-    live: 'Chant on defence, cheer the makes and start the wave. When a T-shirt flies, get under it.',
-    half: 'You are the lucky fan: lay-up, free throw, three, then one from half court.',
+    live: 'Chant on defense, cheer the makes and start the wave. When a T-shirt flies, get under it. Your phone has picks, a camera, the group chat, food to your seat and live stats.',
+    half: 'You are the lucky fan: layup, free throw, three, then one from half court.',
     post: 'Stay for the party. Dance on the beat.',
   },
   dj: {
@@ -324,14 +425,14 @@ export const BRIEF = {
     half: 'The floor is yours. Longer set, bigger crowd.',
   },
   mascot: {
-    pre: 'Open the show at centre court.',
+    pre: 'Open the show at center court.',
     live: 'Slap a line of hands, dance on the beat, fire shirts into the seats. Get to each section before it cools off.',
     half: 'Sprint, hit the trampoline, flip and slam. Four attempts, scored out of ten.',
   },
   cheer: {
     pre: 'Take the squad round the floor. Call and answer on the beat, then load, throw and catch the basket toss.',
     live: 'Your squad follows you along the sideline. Go, fight, win when we have the ball, de-fense when they do. Timeouts belong to you.',
-    half: 'Eight of you at centre court. Hit the pads on the beat and the squad hits its marks.',
+    half: 'Eight of you at center court. Hit the pads on the beat and the squad hits its marks.',
   },
   band: {
     pre: 'Sound check on the snare. Stay on the beat and the rest of the band fills in around you.',
@@ -358,8 +459,48 @@ export const BRIEF = {
     post: 'Everyone wants a souvenir. Fetch, ring up, and print game-day tees on the heat press.',
   },
   tickets: {
-    pre: 'Drag each party to seats that fit what they asked for and what they can spend.',
-    live: 'Meet late arrivals at the entrance and walk them round to their section.',
+    all: 'Drag each party to seats that fit what they asked for and what they can spend.',
+  },
+  usher: {
+    pre: 'The doors are open. Meet each group at the entrance and walk them round to the section on their tickets.',
+    live: 'Late groups keep coming, and someone is always in the wrong seat. Seat people between plays when you can: it earns extra.',
+    half: 'Everyone comes back at once. Get them to their seats before the third quarter.',
+  },
+  assistant: {
+    pre: 'Bottles, towels, tape and balls all need to be somewhere else. Take the right thing from the right table and get it there.',
+    live: 'Work the bench. Players call for water, a towel, ice or tape: fetch it from the carts and hand it over. In a timeout the five on the floor want something too. It really does restore their energy.',
+    half: 'The star is sore. Put ice, water, tape and towels where they are needed.',
+    post: 'Feed them, ice them, and get everyone ready for the bus.',
+  },
+  clock: {
+    pre: 'Test the clocks at both baskets and at the table. Hold to run, let go on the mark.',
+    live: 'The real clock listens to you. Start it on the catch, stop it on the whistle, and reset the shot clock to 24 on a new possession or 14 on an offensive rebound. In dead time, sound the horn and show the foul paddles.',
+  },
+  stats: {
+    live: 'Each team has its own screen. When something happens, step to that team’s screen, pick the player and log what they did. At a timeout, run the sheet to the coach.',
+    all: 'Everybody wants the numbers. Grab sheets from a printer and get them round the building.',
+  },
+  jumbotron: {
+    all: 'Four desks: player cards, replays, fan cam and noise. Read the game, get to the right desk and put it on the board. The small picture shows what the building sees.',
+  },
+  replay: {
+    live: 'Press the moment something big happens to mark it. At the next stop, take the tape to the playout desk, or to the officials after a foul, and find the exact frame.',
+    half: 'Draw on the replay: circle the player, trace the play.',
+    post: 'Five close calls went to review. Scrub to the deciding frame, then rule.',
+  },
+  photographer: {
+    pre: 'The desk wants portraits. Find each person, let the lens settle and press.',
+    live: 'Work the baseline and sidelines. Every photo is scored on framing and timing, and you only have 30. Pre-focus on the rim for dunks, kneel for drama. When play stops, the desk sends a request.',
+    post: 'Three last pictures, then choose the one that goes on the front page.',
+  },
+  hype: {
+    pre: 'Shirts, noise sticks and popcorn go out to the sections before the building fills.',
+    live: 'Charge the cannon for the row that is asking, hand sticks down the line, run the flag. A timeout means the whole floor is yours.',
+    half: 'Pull four fans out of the crowd and dance. Hit the pads on the beat.',
+  },
+  singer: {
+    pre: 'Walk out to center court and take the mic. Follow the line with your voice, up and down. Hold the button to belt the long notes.',
+    half: 'Your own show. Get to the lit mark before each line starts, then sing it.',
   },
   security: {
     pre: 'Check guests at three gates. Take away what is not allowed, and walk people to the desk that can help.',
@@ -367,7 +508,7 @@ export const BRIEF = {
     post: 'Walk people to the exit and deal with whatever is in the way.',
   },
   gm: {
-    all: 'Walk the building, hear what each department needs and write the cheque. One budget covers the whole night.',
+    all: 'Walk the building, hear what each department needs and write the check. One budget covers the whole night.',
     live: 'Work the sideline with binoculars. Keep each target in view to file a report.',
     post: 'Pick the three stars of the night, then match up your roster for next time.',
   },

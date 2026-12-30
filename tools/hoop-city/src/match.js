@@ -480,7 +480,7 @@ export class Match {
       this.ring2.material.uniforms.e.value = sim.rec(two).energy;
     }
     const clk = this.clock(sim);
-    const sh = sim.o.shotClock ? String(Math.ceil(Math.max(0, S.shot))) : '';
+    const sh = this.shotOver != null ? String(this.shotOver) : sim.o.shotClock ? String(Math.ceil(Math.max(0, S.shot))) : '';
     for (const h of this.arena.hoops) h.clock(sh, clk, S.clock <= 0 && S.phase !== 'break' && S.phase !== 'idle');
     const H = this.homeT;
     if (!this.boardLock)
@@ -522,7 +522,9 @@ export class Match {
   replayStep(dt) {
     const r = this.rep;
     const left = r.f.length - r.i,
-      sp = left < 55 ? 0.42 : 1;
+      // An operator at the replay desk moves through the tape by hand.
+      sp = r.manual ? 0 : left < 55 ? 0.42 : 1;
+    if (r.manual) r.i = clamp(r.i, 0, r.f.length - 2.01);
     r.i += dt * 32 * sp;
     const k = Math.floor(r.i);
     if (k >= r.f.length - 1) {

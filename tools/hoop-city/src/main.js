@@ -285,7 +285,7 @@ class App {
   // ---- input ----------------------------------------------------------------------
   down(s) {
     this.audio.start();
-    if (this.match?.rep && s !== 'pause' && this.shift?.role !== 'broadcaster') return this.match.endReplay();
+    if (this.match?.rep && s !== 'pause' && !this.shift?.tape) return this.match.endReplay();
     if (s === 'pause') return this.mode === 'home' ? null : this.pauseMenu();
     if (this.intro) {
       this.intro.t = 99;
@@ -421,7 +421,8 @@ class App {
         this.acc -= 1 / 60;
       }
       if (this.acc > 0.1) this.acc = 0;
-      if (S.phase === 'timeout' && S.ph > 6 && !['dj', 'mascot', 'fan', 'cheer', 'band'].includes(s?.role)) sim.resume();
+      if (S.phase === 'timeout' && S.ph > 6 && !['dj', 'mascot', 'fan', 'cheer', 'band', 'hype', 'jumbotron', 'assistant'].includes(s?.role))
+        sim.resume();
     }
     const ev = sim.events.splice(0);
     for (const e of ev) {
@@ -536,8 +537,7 @@ class App {
     const s = this.shift,
       cam = this.stage.camera;
     cam.updateMatrixWorld();
-    if (!this.ui.modal && s && !this.intro)
-      this.ui.controls(this.match.rep && s.role !== 'broadcaster' ? { slots: { shoot: 'Skip replay' } } : s.controls());
+    if (!this.ui.modal && s && !this.intro) this.ui.controls(this.match.rep && !s.tape ? { slots: { shoot: 'Skip replay' } } : s.controls());
     else if (this.intro) this.ui.controls({ slots: { shoot: 'Skip intro' } });
     else if (!s) this.ui.controls({});
     this.hud();

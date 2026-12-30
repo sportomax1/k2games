@@ -104,7 +104,7 @@ export function courtCanvas({ team = 0, color = 0x224488, accent = 0xffc72c, sca
     };
   x.strokeRect(X(-L), Y(-B), 2 * L * s, 2 * B * s);
   line(0, -B, 0, B);
-  // centre mark
+  // center mark
   x.fillStyle = main;
   x.beginPath();
   x.arc(X(0), Y(0), 1.83 * s, 0, 7);
@@ -795,7 +795,7 @@ export class Arena {
     [this.jc, this.jx] = cv(1024, 576);
     this.jt = ctex(this.jc);
     this.vid = { value: null };
-    const scr = new T.MeshBasicMaterial({ map: this.jt });
+    const scr = (this.scr = new T.MeshBasicMaterial({ map: this.jt }));
     for (let i = 0; i < 4; i++) {
       const w = i % 2 ? 4.2 : 6.4,
         d = i % 2 ? 3.24 : 2.14,
@@ -950,6 +950,11 @@ export class Arena {
     pts.forEach((p, i) => im.setMatrixAt(i, M.makeRotationY(p[2]).setPosition(p[0], 0, p[1])));
     im.castShadow = true;
     g.add(im);
+    // Jobs on their feet at the scorer's table need the six chairs behind it out of the way.
+    this.tableChairs = on => {
+      for (let i = 18; i < pts.length; i++) im.setMatrixAt(i, M.makeScale(on ? 1 : 0, on ? 1 : 0, on ? 1 : 0).setPosition(pts[i][0], 0, pts[i][1]));
+      im.instanceMatrix.needsUpdate = true;
+    };
     this.benchSeats = s => pts.slice(s < 0 ? 0 : 9, s < 0 ? 9 : 18);
   }
   _roof(low) {

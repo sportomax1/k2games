@@ -1,5 +1,5 @@
 // Renderer with three quality tiers, planar floor reflections and a small HDR
-// post chain (bloom, vignette, colour grade).
+// post chain (bloom, vignette, color grade).
 import * as T from 'three';
 
 const VS = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';

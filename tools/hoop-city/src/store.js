@@ -15,4 +15,21 @@ export const save = (k, v) => {
   }
 };
 // Jobs whose live shift lasts as long as the half instead of a fixed time.
-export const TIED = ['player', 'coach', 'referee', 'fan', 'dj', 'mascot', 'cheer', 'band', 'broadcaster'];
+export const TIED = [
+  'player',
+  'coach',
+  'referee',
+  'fan',
+  'dj',
+  'mascot',
+  'cheer',
+  'band',
+  'broadcaster',
+  'photographer',
+  'clock',
+  'stats',
+  'jumbotron',
+  'replay',
+  'assistant',
+  'hype',
+];

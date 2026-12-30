@@ -1,5 +1,5 @@
 // Match simulation. No rendering and no DOM: it can be run headless, skipped
-// forward, snapshotted and tested in Node. Units are metres and seconds.
+// forward, snapshotted and tested in Node. Units are meters and seconds.
 export const C = { L: 14.3256, W: 7.62, RX: 12.7254, RY: 3.05, R3: 7.239, C3: 6.7056, FT: 8.5344, KEY: 2.4384, G: 9.81, BR: 0.121 };
 const cl = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
   mix = (a, b, t) => a + (b - a) * t,
@@ -23,7 +23,7 @@ export const DEFAULTS = {
   quick: false,
 };
 const SPOTS = {
-  // attack frame: u = metres out from the rim, v = lateral
+  // attack frame: u = meters out from the rim, v = lateral
   normal: [
     [8.9, 0],
     [6.2, 5.9],
@@ -1218,7 +1218,7 @@ export class Sim {
     const S = this.S,
       b = S.ball;
     const run = b.mode !== 'net';
-    if (run) S.clock -= dt;
+    if (run && !this.held) S.clock -= dt;
     for (let t = 0; t < 2; t++)
       this.bench[t].forEach(x => {
         if (!S.lineup[t].includes(x.i)) x.energy = Math.min(1, x.energy + dt * 0.0022 * this.pace);
@@ -1770,7 +1770,7 @@ export class Sim {
       });
       return;
     }
-    // offence
+    // offense
     const play = T === 0 ? this.o.play : 'normal',
       tempo = T === 0 ? this.o.tempo : 1,
       spots = SPOTS[play] || SPOTS.normal,
@@ -1891,7 +1891,7 @@ export class Sim {
         p.tz = z;
       }
     }
-    // defence
+    // defense
     const def = D === 0 ? this.o.defense : this.o.oppDefense,
       pr = { tight: 0.82, normal: 1.12, gap: 1.75 }[D === 0 ? this.o.pressure : this.o.oppPressure] || 1.12,
       rx = this.dir(T) * C.RX;

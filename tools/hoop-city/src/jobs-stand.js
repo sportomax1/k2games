@@ -672,7 +672,7 @@ export class Store extends Walk {
       w ??= this.spots.find(q => q.label?.() === 'Put it back');
     } else if (this.till) {
       w = this.sReg;
-      t = 'Ring up the customer at the till';
+      t = 'Ring up the customer at the register';
     } else if (c) {
       const k = c.c.k;
       w = k === 'tee' ? this.tee : this.n[k] ? this[k] : this.sBox;

@@ -962,8 +962,11 @@ export class Patrol extends Floor {
 // ---- late arrivals: walk groups to their section ---------------------------------------
 export class Usher extends Floor {
   setup() {
-    this.title = 'Late arrivals';
-    this.goal = 'Lead each group to the section on their tickets.';
+    this.title = { pre: 'Doors open', half: 'Back to your seats' }[this.key] || 'Late arrivals';
+    this.goal = this.live
+      ? 'Lead groups to their section, seat them between plays, and sort out wrong seats.'
+      : 'Lead each group to the section on their tickets.';
+    this.gap = { pre: 4, half: 3.4 }[this.key] || 5.5;
     this.target = 7;
     this.floor(new Actor({ ...npcSpec(4), cache: 'usher', top: this.m.arena.color, bottom: 0x15171c, outfit: 'casual' }), { x: 12, z: 8.7 });
     this.trail = new Trail(0.95);
@@ -989,7 +992,9 @@ export class Usher extends Floor {
             this.after(k * 0.25, () => a.go([[x + (side ? Math.sign(x) * 2.5 : 0), z + (side ? 0 : 2.5)]], 2.2, () => this.part(a)));
           });
           this.act('point', 0.8);
-          this.hit('Enjoy the game', 10 + L.length * 2);
+          // Good ushers wait for a whistle before walking people past the front row.
+          const calm = this.live && this.S.phase !== 'live';
+          this.hit(calm ? 'Seated between plays, nobody’s view blocked' : 'Enjoy the game', 10 + L.length * 2 + (calm ? 8 : 0));
           this.pins();
         },
       });
@@ -1063,8 +1068,58 @@ export class Usher extends Floor {
       },
     );
   }
+  // Every so often somebody sits in the wrong section and will not move until asked.
+  mixup(dt) {
+    if (this.key === 'pre') return;
+    this.mT = (this.mT ?? 11) - dt;
+    if (this.mT < 0 && !this.bad1) {
+      const at = pickOne(this.sec.filter(s => Math.abs(s.x) < 14 && this.dist(s) > 3)),
+        to = pickOne(this.sec.filter(s => s !== at));
+      const a = this.person(this.seed++, at.x + 1.5, 9.45, Math.PI);
+      a.play('fold');
+      a.sec = to.n;
+      const s = this.spot({
+        x: at.x + 1.5,
+        z: 8.7,
+        fz: 1,
+        r: 1.2,
+        y: 2.3,
+        first: 0.35,
+        label: () => (this.trail.list.length < 6 ? 'Check their ticket' : null),
+        tap: () => {
+          this.act('point', 0.7);
+          this.unspot(s);
+          this.bad1 = null;
+          this.mT = 16;
+          a.a.stop();
+          this.trail.list.push(a);
+          this.hit(`Their seats are in ${a.sec}`, 8);
+          this.pins();
+        },
+      });
+      this.bad1 = { s, a, p: 1 };
+      this.pins();
+    }
+    const b = this.bad1;
+    if (!b) return;
+    b.p -= (dt / 24) * this.rush;
+    this.gauge(b.tag?.bar, b.p);
+    if (b.p < 0) {
+      this.miss('The people who paid for that seat complained');
+      this.unspot(b.s);
+      this.part(b.a);
+      this.bad1 = null;
+      this.mT = 14;
+      this.pins();
+    }
+  }
   pins() {
     const L = [];
+    if (this.bad1) {
+      const b = this.bad1;
+      b.tag = this.tag(h('span', {}, '🎫 Wrong seat'));
+      L.push({ pos: () => V.copy(b.a.root.position).setY(2.3), node: b.tag.node });
+    }
     const g = this.wait[0];
     if (g) {
       g.tag = this.tag(h('span', {}, `🎟️ Section ${g.sec}`));
@@ -1079,7 +1134,7 @@ export class Usher extends Floor {
     this.trail2.walk(this.mates[0].x, this.mates[0].z);
     this.trail2.people(3.6);
     if ((this.gT -= dt) < 0 && this.wait.length < 2) {
-      this.gT = 5.5;
+      this.gT = this.gap;
       const sec = pickOne(this.sec.filter(s => Math.abs(s.x - 14) > 3)).n,
         n = 1 + Math.floor(Math.random() * 3);
       const g = { sec, p: 1, a: [] };
@@ -1103,9 +1158,18 @@ export class Usher extends Floor {
         this.pins();
       }
     }
+    this.mixup(dt);
     const f = this.trail.list[0];
-    this.aim = f ? this.sec.find(s => s.n === f.sec) : g?.here ? this.sIn : null;
-    this.task(f ? `Lead them to section ${f.sec}` : g ? 'A group is waiting at the entrance' : 'More people are on the way');
+    this.aim = f ? this.sec.find(s => s.n === f.sec) : this.bad1 ? this.bad1.s : g?.here ? this.sIn : null;
+    this.task(
+      f
+        ? `Lead them to section ${f.sec}`
+        : this.bad1
+          ? 'Someone is in the wrong seat. Check their ticket'
+          : g
+            ? 'A group is waiting at the entrance'
+            : 'More people are on the way',
+    );
   }
   status() {
     return `${this.good} groups`;

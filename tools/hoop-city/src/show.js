@@ -80,7 +80,7 @@ export const showMixin = {
     m.cutTo = 1;
   },
   poseTick(dt) {
-    // lay-up lines: a moving loop past each rim
+    // layup lines: a moving loop past each rim
     if (this.posed?.mode !== 'warm') return;
     this.sim.S.pl.forEach((p, i) => {
       if (!i && this.posed.user) return;
@@ -254,12 +254,12 @@ export const showMixin = {
       if (e.run === 2) A.say(`${last} is heating up!`);
       if (e.was >= 3 && e.run < 0 && mine) this.ui.toast(`${last} cools off`);
     }
-    if (e.k === 'foul') this.ui.toast(`Foul on ${P ? P.name.split(' ').pop() : 'the defence'}`);
+    if (e.k === 'foul') this.ui.toast(`Foul on ${P ? P.name.split(' ').pop() : 'the defense'}`);
     if (e.k === 'fouledout') this.ui.toast(`${P?.name || 'Player'} has fouled out`, 'bad');
     if (e.k === 'violation')
       this.ui.toast(
         {
-          travel: 'Travelling',
+          travel: 'Traveling',
           '3sec': 'Three seconds',
           shot: 'Shot-clock violation',
           shotclock: 'Shot-clock violation',

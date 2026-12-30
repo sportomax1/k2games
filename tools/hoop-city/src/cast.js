@@ -6,6 +6,7 @@ import { userLook } from './shift.js';
 import { cheerer, bander, jam } from './jobs-squad.js';
 import { mop } from './jobs-crew.js';
 import { rest } from './crew.js';
+import { PROP } from './sets.js';
 import { makeBall } from './arena.js';
 
 const staff = (seed, o) => new Actor({ ...npcSpec(seed), cache: null, outfit: 'casual', ...o });
@@ -36,6 +37,28 @@ const camera = () => {
   add(g, new T.CylinderGeometry(0.07, 0.08, 0.2, 32).rotateX(Math.PI / 2), M(0x23272e, 0.3, 0.4), 0, 0.15, 0.3);
   return g;
 };
+const still = () => {
+  const g = new T.Group();
+  add(g, rbox(0.22, 0.15, 0.11, 0.02), M(0x14171c, 0.35), 0, 0.12, 0);
+  add(g, new T.CylinderGeometry(0.06, 0.05, 0.24, 32).rotateX(Math.PI / 2), M(0xe4e6ea, 0.35), 0, 0.12, 0.16);
+  return g;
+};
+const bottles = () => {
+  const g = new T.Group();
+  add(g, rbox(0.42, 0.12, 0.26, 0.02), M(0x1f5f8a, 0.5), 0, 0.06, 0);
+  for (let i = 0; i < 6; i++) {
+    const b = PROP.bottle(0xe9ebee);
+    b.position.set(-0.14 + (i % 3) * 0.14, 0.08, i > 2 ? 0.06 : -0.06);
+    g.add(b);
+  }
+  return g;
+};
+const micro = () => {
+  const g = new T.Group();
+  add(g, new T.CylinderGeometry(0.02, 0.017, 0.16, 18), M(0x15181d, 0.4));
+  add(g, new T.SphereGeometry(0.032, 20, 16), M(0x9aa2ad, 0.35, 0.8), 0, 0.1, 0);
+  return g;
+};
 const ball = () => {
   const g = new T.Group(),
     b = makeBall(0.121);
@@ -64,6 +87,15 @@ export function castOf(app, role) {
     store: () => [staff(4, { top: K.court, ...dark }), 'carry', box(0xb98a55)],
     tickets: () => [staff(5, { top: K.court, bottom: 0x15171c }), 'point'],
     security: () => [staff(1, { top: 0x14181f, bottom: 0x14181f, cap: 0x14181f }), 'hips'],
+    assistant: () => [staff(4, { top: 0x1f5f8a, ...dark }), 'carry', bottles()],
+    clock: () => [staff(2, { top: K.court, ...dark }), 'whistle'],
+    stats: () => [staff(5, { top: 0x2b4f86, ...dark }), 'carry', board()],
+    jumbotron: () => [staff(4, { top: 0x5a2f86, headset: true, ...dark }), 'point'],
+    replay: () => [staff(8, { top: 0x20303c, headset: true, ...dark }), 'carry', camera()],
+    photographer: () => [staff(6, { top: 0x66707f, bottom: 0x2a2f38, cap: 0x14181f }), 'carry', still()],
+    hype: () => [staff(6, { top: 0xe0532a, cap: 0xe0532a, ...dark }), 'jumpjoy'],
+    singer: () => [staff(5, { top: 0x1f3f8f, bottom: 0x14181f }), 'mic', micro()],
+    usher: () => [staff(4, { top: K.court, bottom: 0x15171c }), 'point'],
     gm: () => [new Actor(coachSpec(1, 0x2a3346)), 'carry', board()],
     operations: () => [staff(2, { top: 0x2f7a55, cap: 0x2f7a55, ...dark }), 'carry', mop()],
   }[role]();
@@ -83,7 +115,10 @@ export function castOf(app, role) {
         a.a.opt.b = t * 1.9;
       }
       a.update(dt);
-      if (prop) rest(a, prop, role === 'operations' ? 0.05 : 0);
+      if (prop && role === 'singer') {
+        a.root.updateMatrixWorld(true);
+        a.h.b.handR.getWorldPosition(prop.position).y += 0.05;
+      } else if (prop) rest(a, prop, role === 'operations' ? 0.05 : 0);
     },
     dispose() {
       prop?.removeFromParent();

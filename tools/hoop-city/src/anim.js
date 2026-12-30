@@ -1296,7 +1296,7 @@ export class Animator {
   get busy() {
     return this.action && this.at < (ACTION_LEN[this.action] ?? Infinity);
   }
-  // vx, vz: velocity in the character's own frame, metres per second
+  // vx, vz: velocity in the character's own frame, meters per second
   update(dt, vx = 0, vz = 0, yawRate = 0) {
     dt = Math.min(dt, 0.1);
     const h = this.h,
@@ -1664,7 +1664,7 @@ export class Animator {
   }
 }
 // Aims bone A (origin o, length a) and bone B (length b) at target t. bend=+1 for
-// knees (joint pushed towards pole), -1 for elbows. Outputs root-space rotations.
+// knees (joint pushed toward pole), -1 for elbows. Outputs root-space rotations.
 const tb = Array.from({ length: 8 }, () => new T.Vector3());
 function twoBone(o, t, a, b, pole, bend, qa, qb, mem, rate) {
   const d = tb[0].subVectors(t, o);

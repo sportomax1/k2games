@@ -171,6 +171,57 @@ export class Audio {
     this.tone(90, 0.35, { to: 35, v: 0.5 });
     this.burst(300, 0.5, 0.3, 0.5);
   }
+  // A held singing voice: two detuned reeds through vowel-shaped filters.
+  sing(f, v = 1) {
+    if (!this.c) return;
+    const c = this.c,
+      t = c.currentTime;
+    if (!this.vox) {
+      const g = c.createGain(),
+        o = [0, 1].map(i => {
+          const s = c.createOscillator();
+          s.type = 'sawtooth';
+          s.detune.value = i ? 7 : -7;
+          s.start();
+          return s;
+        }),
+        lfo = c.createOscillator(),
+        lg = c.createGain();
+      g.gain.value = 0;
+      lfo.frequency.value = 5.4;
+      lg.gain.value = 16;
+      lfo.connect(lg);
+      lfo.start();
+      for (const s of o) lg.connect(s.detune);
+      for (const [fr, q, k] of [
+        [720, 5, 1],
+        [1180, 7, 0.6],
+        [2700, 8, 0.25],
+      ]) {
+        const b = c.createBiquadFilter(),
+          bg = c.createGain();
+        b.type = 'bandpass';
+        b.frequency.value = fr;
+        b.Q.value = q;
+        bg.gain.value = k;
+        for (const s of o) s.connect(b);
+        b.connect(bg);
+        bg.connect(g);
+      }
+      g.connect(this.out);
+      g.connect(this.rev);
+      this.vox = { g, o, lfo };
+    }
+    for (const s of this.vox.o) s.frequency.setTargetAtTime(f, t, 0.03);
+    this.vox.g.gain.setTargetAtTime(0.42 * v, t, 0.05);
+  }
+  singOff() {
+    if (!this.vox) return;
+    const { g, o, lfo } = this.vox;
+    this.vox = null;
+    g.gain.setTargetAtTime(0, this.c.currentTime, 0.05);
+    for (const s of [...o, lfo]) s.stop(this.c.currentTime + 0.4);
+  }
   // ---- step-sequenced loops for DJ, mascot and shows; beat = quarter notes since start
   loop(style = 'hype', bpm = 112) {
     this.stopLoop();

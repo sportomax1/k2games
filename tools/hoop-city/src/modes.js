@@ -219,10 +219,11 @@ export const modes = {
           f
             ? row(
                 'Your job',
-                pick(
-                  Object.entries(roles).map(([k, r]) => [k, `${r.icon} ${r.name}`]),
-                  this.opt.role,
-                  v => (this.set('role', v), this.seasonHub()),
+                h(
+                  'button.btn',
+                  { type: 'button', onclick: () => this.rolePicker(k => (this.set('role', k), setTimeout(() => this.seasonHub()))) },
+                  `${roles[this.opt.role].icon} ${roles[this.opt.role].name}`,
+                  h('small', {}, 'Change'),
                 ),
               )
             : null,
@@ -285,7 +286,7 @@ export const modes = {
       if (this.mode === 'day') this.raiseTrophy();
     }
   },
-  // The cup at centre court, with the winners around it.
+  // The cup at center court, with the winners around it.
   raiseTrophy() {
     if (this.cup) return;
     const gold = M(0xffc23a, 0.22, 1);
@@ -382,7 +383,7 @@ export const modes = {
         h('p', {}, `${nick(this.opt.side ? this.opt.away : this.opt.home)} against ${nick(this.opt.side ? this.opt.home : this.opt.away)}.`),
       ],
       [
-        btn('Change clubs', () => this.matchup(() => (this.playMenu(), this.twoPlayer()))),
+        btn('Change clubs', () => this.clubs(() => (this.home(), this.playMenu(), this.twoPlayer()))),
         btn(
           'Tip off',
           () => {

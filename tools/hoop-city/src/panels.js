@@ -20,148 +20,7 @@ const STATS = [
 const EVENTS = { basket: 'field goal', rebound: 'rebound', steal: 'steal', block: 'block' };
 
 export const panels = {
-  // ---- predictions -----------------------------------------------------------------
-  predictions(tab = 'game') {
-    if (!this.opt.picks) return this.ui.toast('Predictions are off in Settings');
-    const S = this.sim.S;
-    const d = this.day;
-    d.picks ??= [];
-    if (d.settled || S.phase === 'final') return this.ui.toast('Picks are closed');
-    const n = this.match.clubs.map(abbr);
-    const o = this.sim.o;
-    const total = S.score[0] + S.score[1];
-    const played = S.q * o.period - S.clock;
-    const full = this.sim.periods * o.period;
-    const line = Math.max(10, Math.round((total + Math.max(0, full - played) * 0.085) / 5) * 5) + 0.5;
-    let stake = 10;
-    let who = 0;
-    let stat = 'pts';
-    let over = null;
-    const body = h('div');
-    const same = p => q => !q.done && ['type', 'v', 't', 'i', 'kind', 'stat', 'line', 'over'].every(k => q[k] === p[k]);
-    const place = p => {
-      if (this.credits() < stake) return;
-      this.setCredits(this.credits() - stake);
-      d.picks.push({ ...p, stake });
-      this.savePicks();
-      this.audio.cash();
-      draw();
-    };
-    const offer = p =>
-      h('button.role', { type: 'button', disabled: this.credits() < stake || d.picks.some(same(p)), onclick: () => place(p) }, h('b', {}, p.label));
-    const games = () =>
-      [
-        { type: 'winner', v: 0, label: `${n[0]} win` },
-        { type: 'winner', v: 1, label: `${n[1]} win` },
-        { type: 'margin', v: 0, label: `${n[0]} by 6 or more` },
-        { type: 'margin', v: 1, label: `${n[1]} by 6 or more` },
-        { type: 'total', v: line, label: `Over ${line} points` },
-        { type: 'total', v: -line, label: `Under ${line} points` },
-        ...(d.first == null ? [0, 1].map(t => ({ type: 'first', v: t, label: `${n[t]} score first` })) : []),
-      ].map(offer);
-    const props = () => {
-      const p = S.pl[who];
-      const P = this.sim.info(p);
-      const now = this.sim.st(p)[stat];
-      const guess = { pts: 0.22, reb: 0.1, ast: 0.06, stl: 0.025, blk: 0.02 }[stat] * total;
-      const base =
-        Math.max(
-          now,
-          Math.round(now + (total ? guess * 0.3 : 0) + (full - played) * { pts: 0.012, reb: 0.004, ast: 0.003, stl: 0.001, blk: 0.001 }[stat]),
-        ) + 0.5;
-      const at = over ?? base;
-      const box = h('div.roles');
-      const word = STATS.find(s => s[0] === stat)[1].toLowerCase();
-      const paint = v =>
-        box.replaceChildren(
-          ...[true, false].map(up =>
-            offer({ type: 'prop', t: p.t, i: p.r, stat, line: v, over: up, label: `${last(P)} ${up ? 'over' : 'under'} ${v} ${word}` }),
-          ),
-        );
-      paint(at);
-      return [
-        row(
-          'Player',
-          pick(
-            S.pl.map((q, i) => [i, `${this.sim.info(q).name}, ${n[q.t]}`]),
-            who,
-            v => ((who = +v), (over = null), draw()),
-          ),
-        ),
-        row(
-          'Stat',
-          seg(STATS, stat, v => ((stat = v), (over = null), draw())),
-        ),
-        row(
-          'Line',
-          range(
-            now + 0.5,
-            now + 30.5,
-            1,
-            at,
-            v => ((over = v), paint(v)),
-            v => v.toFixed(1),
-          ),
-          `Has ${now} now`,
-        ),
-        box,
-      ];
-    };
-    const next = () => [
-      h(
-        'div.roles',
-        {},
-        Object.entries(EVENTS).flatMap(([kind, name]) => [0, 1].map(t => offer({ type: 'event', kind, t, label: `${n[t]} next ${name}` }))),
-      ),
-      row(
-        'Next field goal by',
-        pick(
-          S.pl.map((q, i) => [i, `${this.sim.info(q).name}, ${n[q.t]}`]),
-          who,
-          v => ((who = +v), draw()),
-        ),
-      ),
-      h(
-        'div.roles',
-        {},
-        offer({ type: 'event', kind: 'basket', t: S.pl[who].t, i: S.pl[who].r, label: `${last(this.sim.info(S.pl[who]))} scores next` }),
-      ),
-    ];
-    const draw = () => {
-      const open = d.picks.filter(p => !p.done);
-      body.replaceChildren(
-        seg(
-          [
-            ['game', 'Game'],
-            ['props', 'Players'],
-            ['next', 'Next play'],
-          ],
-          tab,
-          v => ((tab = v), draw()),
-        ),
-        row(
-          'Stake',
-          range(
-            5,
-            100,
-            5,
-            stake,
-            v => (stake = v),
-            v => `${v} cr`,
-          ),
-        ),
-        ...(tab === 'game' ? [h('div.roles', {}, games())] : tab === 'props' ? props() : next()).filter(Boolean),
-        h('h3', {}, `Your picks`),
-        ...d.picks
-          .slice(-8)
-          .reverse()
-          .map(p => kv(p.label, p.done ? (p.hit ? `+${p.stake * 2}` : 'Missed') : p.stake, p.done ? (p.hit ? '.hit' : '.lost') : '')),
-        h('p', {}, `${open.length} open. You have ${this.credits()} virtual credits. A correct pick returns double. No real value.`),
-      );
-    };
-    draw();
-    this.panel('Predictions', '', body, [btn('Back to my seat', () => this.ui.close(), '.cta')]);
-  },
+  // ---- picks made on the fan's phone (phone.js); they settle here ----------------------
   // "Next play" picks settle the moment the play happens.
   pickEvent(e) {
     const P = this.day?.picks;
@@ -376,7 +235,7 @@ export const panels = {
           case 'fouledout':
             return `${P(e)} fouls out`;
           case 'violation':
-            return `${{ travel: 'Travelling', '3sec': 'Three seconds', shotclock: 'Shot clock', backcourt: 'Backcourt', oob: 'Out of bounds' }[e.type] || 'Violation'}, ${team_}`;
+            return `${{ travel: 'Traveling', '3sec': 'Three seconds', shotclock: 'Shot clock', backcourt: 'Backcourt', oob: 'Out of bounds' }[e.type] || 'Violation'}, ${team_}`;
           case 'timeout':
             return `Timeout, ${team_}`;
           case 'sub':
@@ -457,7 +316,7 @@ export const panels = {
       );
     const plan = () => [
       row(
-        'Defence',
+        'Defense',
         seg(
           [
             ['man', 'Man'],
@@ -482,7 +341,7 @@ export const panels = {
         ),
       ),
       row(
-        'Offence',
+        'Offense',
         seg(
           [
             ['normal', 'Balanced'],
@@ -668,14 +527,14 @@ export const panels = {
       });
       const cl = h('input', {
         type: 'color',
-        'aria-label': 'Club colour',
+        'aria-label': 'Club color',
         onchange: () => ((teams[t][2] = parseInt(cl.value.slice(1), 16)), dress()),
       });
       nm.value = teams[t][1];
       cl.value = css(teams[t][2]);
       return [
         row('Name', nm),
-        row('Colour', cl),
+        row('Color', cl),
         h('h3', {}, 'Roster'),
         ...rosters[t].map((p, i) => {
           const e = h('input', {
@@ -770,7 +629,7 @@ export const panels = {
           ),
         ),
         row(
-          'Hair colour',
+          'Hair color',
           swatches(
             [
               [0x17110e, '#17110e', 'Black'],
@@ -817,7 +676,7 @@ export const panels = {
             [
               [0xffffff, '#f4f4f4', 'White'],
               [0x3a3d45, '#3a3d45', 'Black'],
-              [teams[t][2], css(teams[t][2]), 'Club colour'],
+              [teams[t][2], css(teams[t][2]), 'Club color'],
             ],
             L.shoeBase,
             v => edit('shoeBase', v),
@@ -861,7 +720,7 @@ export const panels = {
       this.home();
     };
     const reset = () =>
-      this.confirm('Reset every club?', 'All names, colours and player looks go back to the originals.', 'Reset all clubs', () => {
+      this.confirm('Reset every club?', 'All names, colors and player looks go back to the originals.', 'Reset all clubs', () => {
         try {
           localStorage.removeItem('k2-studio');
         } catch {

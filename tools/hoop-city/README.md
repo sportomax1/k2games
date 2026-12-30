@@ -8,9 +8,9 @@ the files in `src/`, then rebuild:
 
 - `sim.js`: the match simulation (no DOM or WebGL, runs in Node). `season.js`: the league.
 - `match.js`, `arena.js`, `venues.js`, `human.js`, `anim.js`, `render.js`, `ballfx.js`: 3D presentation.
-- `menus.js`: title, main menu and its branches (`hub`), game setup, role selector, settings.
+- `menus.js`: title, main menu and its branches (`hub`), game setup (role, matchup, options), settings.
 - `main.js`: app core, options and the frame loop. It mixes in `day.js` (game-day
-  timeline and grading), `hud.js`, `menus.js`, `panels.js` (predictions, box score,
+  timeline and grading), `hud.js`, `menus.js`, `panels.js` (pick settling, box score,
   tactics, team studio), `modes.js` (season, two players, contests, clutch,
   resume, trophies, photo mode) and `show.js` (intros, commentary, celebrations).
 - `roles.js`: picks the shift for each job and phase, and holds the ones played as
@@ -21,7 +21,10 @@ the files in `src/`, then rebuild:
 - `jobs-court.js` (player, coach, referee), `jobs-stand.js` (food, store),
   `jobs-crew.js` (parking, gate, seats, building) and `jobs-show.js` (DJ, mascot,
   camera, studio, GM): the hands-on jobs. `jobs-squad.js`: cheer squad and pep band.
-  `sets.js`: the rooms they happen in.
+  `jobs-table.js` (clock, statistician, jumbotron, replay desk), `jobs-media.js`
+  (photographer; `photo.js` reads the viewfinder back as a still), `jobs-team.js`
+  (team assistant, hype crew, delivery runs) and `jobs-sing.js` (anthem and halftime show).
+  `phone.js`: the fan's smartphone. `sets.js`: the rooms they happen in.
 - `crew.js`: coworkers. A shift calls `this.mate(look, { find })`; `find` returns the
   steps of the next useful thing to do. `cast.js`: the figure shown for each role in the selector.
 - `tv.js`: keeps the match running and on screen while a job is away from the court.

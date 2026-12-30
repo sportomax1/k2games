@@ -83,7 +83,7 @@ export class Recovery extends Station {
     this.bone(n.b, n.y, o.position);
     this.v.group.add(o);
     this.after(2.2, () => o.removeFromParent());
-    this.hit({ bottle: 'Hydrated', ice: 'Iced', towel: 'Cooled down', tape: 'Taped up', banana: 'Refuelled' }[n.k], 9 + Math.round(n.t * 7));
+    this.hit({ bottle: 'Hydrated', ice: 'Iced', towel: 'Cooled down', tape: 'Taped up', banana: 'Refueled' }[n.k], 9 + Math.round(n.t * 7));
     this.star.play(n.k === 'bottle' ? 'drink' : 'sit', {});
     this.after(1.6, () => this.star.play('sit'));
     if (this.good % 4 === 0 && !this.br) this.breathe();
@@ -566,7 +566,7 @@ export class Board extends Station {
       return n && { a: at(n[0]), b: at(n[1]), how: 'trace', path: () => this.pen.guide.filter(q => !q.on).map(at) };
     };
   }
-  // Clip tonight's defence to the board.
+  // Clip tonight's defense to the board.
   scheme() {
     const opp = this.sim.S.lineup[1].map(r => this.m.rosters[1][r]),
       n = opp.filter(p => p.r.threePointer > 82).length,
@@ -581,7 +581,7 @@ export class Board extends Station {
       ]);
     };
     this.pen.reset();
-    this.task('Clip a defence to the board', n > 2 ? 'Lots of shooting: stay out on the arc' : 'Little shooting: pack the paint');
+    this.task('Clip a defense to the board', n > 2 ? 'Lots of shooting: stay out on the arc' : 'Little shooting: pack the paint');
     const slot = this.v.at(0.5, 0.63, 0.02);
     const drop = this.hands.drop({
       at: slot,
@@ -686,8 +686,8 @@ export class Board extends Station {
       grade: n ? clamp(Math.round((100 * this.good) / Math.max(n, this.key === 'half' ? 5 : 8)) + 2, 0, 100) : 0,
       lines: [
         ['Good calls', `${this.good}/${n}`],
-        ['Defence', { man: 'Man-to-man', '2-3': '2-3 zone', '3-2': '3-2 zone', '1-3-1': '1-3-1' }[this.sim.o.defense]],
-        ['Offence', { normal: 'Balanced', spread: 'Spread', cut: 'Cutting' }[this.sim.o.play]],
+        ['Defense', { man: 'Man-to-man', '2-3': '2-3 zone', '3-2': '3-2 zone', '1-3-1': '1-3-1' }[this.sim.o.defense]],
+        ['Offense', { normal: 'Balanced', spread: 'Spread', cut: 'Cutting' }[this.sim.o.play]],
       ],
     };
   }

@@ -167,7 +167,7 @@ export class Walk extends Station {
     this.work = null;
     this.app.meter(null);
     h.stop?.();
-    if (h.green) h.done(p, Math.abs(p - 0.8) < (h.w || 0.11), s);
+    if (h.green) h.done(p, Math.abs(p - (h.at || 0.8)) < (h.w || 0.11), s);
   }
   update(dt) {
     this.steer(dt);
@@ -181,8 +181,10 @@ export class Walk extends Station {
     const I = this.app.input,
       o = this.o,
       stop = this.work || this.frozen;
-    let x = I.move.x,
-      z = I.move.y;
+    // Seen from the far side of the court, left and right swap over.
+    const fl = o.flip ? -1 : 1;
+    let x = I.move.x * fl,
+      z = I.move.y * fl;
     if (Math.hypot(x, z) > 0.15) this.goal2 = null;
     else if (this.goal2 && !stop) {
       const g = this.goal2;
@@ -273,7 +275,7 @@ export class Walk extends Station {
       w.p += dt / w.h.t;
       w.h.tick?.(dt, w.p);
       if (w.h.green) {
-        this.app.meter(V.set(this.x, 1.3 + (o.y || 0), this.z), w.p, 0.8, w.h.w || 0.11);
+        this.app.meter(V.set(this.x, 1.3 + (o.y || 0), this.z), w.p, w.h.at || 0.8, w.h.w || 0.11);
         if (w.p > 1.12) this.stopWork();
       } else {
         this.app.meter(V.set(this.x, 1.3 + (o.y || 0), this.z), w.p * 1.12, 2, 0.01);
@@ -312,7 +314,12 @@ export class Walk extends Station {
     if (!this.v) {
       return this.m.camera(cam, dt, this.sim, {
         mode: 'Custom',
-        pose: [[tx * (c.sx ?? 1), c.h * zoom + (o.y || 0), tz + c.d * zoom], [tx, 0.9 + (o.y || 0), tz - (c.ahead ?? 0.6)], c.f, 5],
+        pose: [
+          [tx * (c.sx ?? 1), c.h * zoom + (o.y || 0), o.flip ? Math.max(-13.5, tz - c.d * zoom) : tz + c.d * zoom],
+          [tx, (c.ly ?? 0.9) + (o.y || 0), tz - (c.ahead ?? 0.6) * (o.flip ? -1 : 1)],
+          c.f,
+          5,
+        ],
       });
     }
     const s = (this.cs ??= { x: tx, z: tz }),
