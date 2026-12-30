@@ -22,7 +22,9 @@ const SHIFTS = [
 // Who else is on shift with you.
 const CREW = {
   concessions: 'A coworker takes orders alongside you.',
-  store: 'A clerk fetches, sells and restocks with you.',
+  store: 'A clerk restocks, and covers the register when you step away.',
+  marketing: 'An assistant takes the jobs you are not heading for.',
+  couch: 'Your friends are on the couch. They want snacks.',
   parking: 'A second marshal covers the lanes you are not in.',
   tickets: 'Another usher takes the next group round.',
   security: 'Your partner takes whatever you are not heading for.',
@@ -45,6 +47,39 @@ const GROUPS = { game: 'Game rules', picture: 'Picture', screen: 'On screen', so
 const mins = v => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
 
 export const menusMixin = {
+  // Run the whole team, switching as you go, or live one player's game.
+  controlRow(o, after) {
+    const box = h('div.ctl');
+    const draw = () =>
+      box.replaceChildren(
+        row(
+          'You control',
+          seg(
+            [
+              ['team', 'Whole team'],
+              ['one', 'One player'],
+            ],
+            o.control,
+            v => (this.set('control', v), draw(), after?.()),
+          ),
+          o.control === 'one' ? 'Locked to one player. Call for the ball when you are open' : 'Switches to whoever has the ball or the best matchup',
+        ),
+        ...(o.control === 'one'
+          ? [
+              row(
+                'Your player',
+                seg(
+                  this.rosters[this.sel.mine].slice(0, 5).map((p, i) => [i, p.name.split(' ').pop()]),
+                  o.slot,
+                  v => (this.set('slot', v), draw(), after?.()),
+                ),
+              ),
+            ]
+          : []),
+      );
+    draw();
+    return box;
+  },
   panel(title, sub, body, foot, { cls = '', back, x = true } = {}) {
     let p;
     const close = () => (back ? back(p) : this.ui.close(p));
@@ -327,6 +362,7 @@ export const menusMixin = {
       options: () => [
         row('Period length', range(30, 1200, 30, o.period, set('period'), mins)),
         row('Difficulty', seg(LEVELS, o.level, set('level'))),
+        !day || k === 'player' ? this.controlRow(o, summary) : null,
         day ? row('Job shift length', seg(SHIFTS, o.shift, set('shift')), 'For jobs that run on their own clock') : null,
         row(
           'Player intros',
@@ -644,6 +680,8 @@ export const menusMixin = {
           ),
           'For court roles',
         ),
+        this.controlRow(o),
+        tg('arrive', 'Arrival and prep', 'Start each job by getting to work and getting ready'),
         tg('shotClock', 'Shot clock'),
         tg('backcourt', 'Backcourt rule'),
         tg('fouls', 'Fouls'),

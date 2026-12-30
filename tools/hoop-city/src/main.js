@@ -6,7 +6,7 @@ import { Match } from './match.js';
 import { Sim } from './sim.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
-import { UI, css } from './ui.js';
+import { UI, css, h } from './ui.js';
 import { teams, rosters, custom } from './data.js';
 import { clamp, lerp } from './anim.js';
 import { load, save } from './store.js';
@@ -35,6 +35,9 @@ const DEF = {
   autoSubs: true,
   manualFT: true,
   quick: false,
+  control: 'team',
+  arrive: true,
+  slot: 0,
   cam: 'Broadcast',
   zoom: 1,
   lift: 1,
@@ -130,6 +133,10 @@ class App {
     document.documentElement.style.setProperty('--ts', o.text);
     this.ui.root.classList.toggle('calm', o.calm);
     if (this.sim) for (const k of ['level', 'shotClock', 'backcourt', 'fouls', 'autoSubs', 'manualFT', 'quick']) this.sim.o[k] = o[k];
+    if (this.sim) {
+      this.sim.o.lock = o.control === 'one' ? o.slot : null;
+      if (this.sim.user.on && this.sim.lock != null) this.sim.S.active = this.sim.lock;
+    }
     if (m) {
       // Two players share one wide view, whatever the saved camera is.
       m.camMode = this.day.two && !['Broadcast', 'High', 'Tactical'].includes(o.cam) ? 'Broadcast' : o.cam;
@@ -252,6 +259,7 @@ class App {
         autoSubs: o.autoSubs,
         manualFT: o.manualFT,
         quick: o.quick,
+        lock: o.control === 'one' ? o.slot : null,
         oppDefense: o.oppDef === 'vary' ? ['man', 'man', '2-3', '3-2', '1-3-1'][Math.floor(Math.random() * 5)] : o.oppDef,
       },
     );
@@ -282,6 +290,25 @@ class App {
         }, 60);
       }, 290),
     );
+  }
+
+  // Straight from one place to the next: the last picture melts into the new one, no blackout.
+  async cut(fn) {
+    await null;
+    const c = (this.cutC ??= h('canvas.cut')),
+      d = this.stage.r.domElement;
+    if (!c.isConnected) this.fader.after(c);
+    c.width = Math.round(d.width / 2);
+    c.height = Math.round(d.height / 2);
+    this.stage.render(this.venue ? null : this.match.arena, 0);
+    c.getContext('2d').drawImage(d, 0, 0, c.width, c.height);
+    c.style.transition = 'none';
+    c.style.opacity = 1;
+    await fn?.();
+    setTimeout(() => {
+      c.style.transition = '';
+      c.style.opacity = 0;
+    }, 50);
   }
 
   // ---- input ----------------------------------------------------------------------

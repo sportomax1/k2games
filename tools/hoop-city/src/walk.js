@@ -13,6 +13,49 @@ const P = new T.Vector2();
 const FLOOR = new T.Plane(new T.Vector3(0, 1, 0), 0);
 const OUT = new T.Vector3();
 
+// Next point on the way round furniture: the best corner of whatever blocks the straight line.
+export function detour(blocks, fx, fz, x, z, box) {
+  const R = 0.42,
+    hit = ([bx, bz, w, d], x0, z0, x1, z1, r) => {
+      let a = 0,
+        b = 1;
+      for (const [p, q, lo, hi] of [
+        [x0, x1 - x0, bx - w / 2 - r, bx + w / 2 + r],
+        [z0, z1 - z0, bz - d / 2 - r, bz + d / 2 + r],
+      ]) {
+        if (Math.abs(q) < 1e-6) {
+          if (p < lo || p > hi) return null;
+          continue;
+        }
+        const u = (lo - p) / q,
+          v = (hi - p) / q;
+        a = Math.max(a, Math.min(u, v));
+        b = Math.min(b, Math.max(u, v));
+      }
+      return a < b - 1e-6 ? a : null;
+    },
+    any = (x0, z0, x1, z1) => blocks.some(k => hit(k, x0, z0, x1, z1, 0.24) != null),
+    first = blocks.map(k => [hit(k, fx, fz, x, z, 0.24), k]).filter(q => q[0] != null);
+  if (!first.length) return [x, z];
+  let best = null,
+    m = 1e9;
+  for (const [, [bx, bz, w, d]] of first)
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const cx = bx + sx * (w / 2 + R),
+          cz = bz + sz * (d / 2 + R),
+          near = Math.hypot(cx - fx, cz - fz);
+        if (box && (cx < box[0] || cx > box[2] || cz < box[1] || cz > box[3])) continue;
+        if (near < 0.15 || any(fx, fz, cx, cz)) continue;
+        const L = near + Math.hypot(cx - x, cz - z) * (any(cx, cz, x, z) ? 1.6 : 1);
+        if (L < m) {
+          m = L;
+          best = [cx, cz];
+        }
+      }
+  return best || [x, z];
+}
+
 export class Walk extends Station {
   // actor: who you are. o: { x, z, yaw, box: [x0, z0, x1, z1], blocks: [[x, z, w, d]], speed }
   roam(actor, o) {
@@ -211,6 +254,15 @@ export class Walk extends Station {
       }
     }
     this.bound?.();
+    // Out of the door of an indoor job.
+    if (o.exit != null) {
+      const go = this.z >= o.box[3] - 0.05 && Math.abs(this.x - o.exit) < 1.1 && this.app.input.move.y > 0.5 && !this.work;
+      this.outT = go ? (this.outT || 0) + dt : 0;
+      if (this.outT > 0.3) {
+        this.outT = 0;
+        this.app.rove?.();
+      }
+    }
   }
   steer(dt) {
     const I = this.app.input,

@@ -8,13 +8,15 @@ import { Gym, Press, M, rbox } from './venues.js';
 import { Actor, npc, npcSpec, mascot, coachSpec, refSpec } from './people.js';
 import { Human } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
-import './arena.js';
 import { C } from './sim.js';
 import { BallFX, HEAT, heat, nextRun } from './ballfx.js';
 import { PRESS } from './content.js';
 import { Cheer, BandLive, shows, CHEER_PADS, BAND_PADS } from './jobs-squad.js';
 import { ParkingIn, ParkingOut, GateShift, Patrol, Usher, BoxOffice, ControlRoom, FloorCrew } from './jobs-crew.js';
-import { Concessions, Store } from './jobs-stand.js';
+import { Concessions } from './jobs-stand.js';
+import { Store } from './jobs-store.js';
+import { Marketing } from './jobs-promo.js';
+import { Couch } from './jobs-home.js';
 import { FanPre, halfCourt, DJLive, MascotLive, Trampoline, CamOp, Studio, Stars, Rounds } from './jobs-show.js';
 import { Recovery, Autographs, Board, Handshakes, RefCheck, ReplayRoom } from './jobs-court.js';
 import { keyName } from './input.js';
@@ -459,31 +461,40 @@ export class Drill {
 }
 export class PlayerLive extends Shift {
   setup() {
-    this.title = this.app.day.two === 'versus' ? 'Head to head' : this.app.day.two ? 'Same team' : 'Play';
+    this.title =
+      this.app.day.two === 'versus' ? 'Head to head' : this.app.day.two ? 'Same team' : this.sim.lock != null ? 'Play as one' : 'Play the team';
     this.sim.user.on = true;
     this.ring = true;
     this.s0 = this.sim.box(0);
     this.quality = [];
     this.perfect = 0;
     this.sim.seat();
+    this.me0 = this.sim.lock != null ? this.S.lineup[0][this.sim.lock] : null;
     if (!this.app.opt.tips && !this.app.day.two && !this.app.day.event) this.tips = new Tips(this);
   }
   controls() {
     const S = this.S,
       o = S.poss === 0,
-      ft = S.phase === 'ft' && S.pl[S.ft.p].t === 0;
+      lock = this.sim.lock,
+      mine = S.ball.owner === S.active,
+      ft = S.phase === 'ft' && S.pl[S.ft.p].t === 0 && (lock == null || lock === S.ft.p);
     return {
       stick: true,
       slots: ft
         ? { shoot: 'Shoot' }
         : S.phase === 'tip'
           ? { shoot: 'Jump' }
-          : o
-            ? { shoot: 'Shoot', pass: 'Pass', steal: 'Fake', skill: 'Skill', timeout: 'Tactics' }
-            : { shoot: 'Block', pass: 'Switch', steal: 'Steal', skill: 'Contest', timeout: 'Tactics' },
-      choices: this.app.opt.chips
-        ? S.pl.slice(0, 5).map((p, i) => ({ icon: '#' + this.sim.info(p).number, label: this.sim.info(p).name.split(' ').pop(), on: S.active === i }))
-        : [],
+          : o && lock != null && !mine && S.phase === 'live'
+            ? { pass: 'Call for ball', timeout: 'Tactics' }
+            : o
+              ? { shoot: 'Shoot', pass: 'Pass', steal: 'Fake', skill: 'Skill', timeout: 'Tactics' }
+              : { shoot: 'Block', ...(lock == null ? { pass: 'Switch' } : {}), steal: 'Steal', skill: 'Contest', timeout: 'Tactics' },
+      choices:
+        this.app.opt.chips && (lock == null || (mine && o))
+          ? S.pl
+              .slice(0, 5)
+              .map((p, i) => ({ icon: '#' + this.sim.info(p).number, label: this.sim.info(p).name.split(' ').pop(), on: S.active === i }))
+          : [],
     };
   }
   down(s, n = 0) {
@@ -527,6 +538,7 @@ export class PlayerLive extends Shift {
     });
   }
   event(e) {
+    if (e.k === 'covered') this.ui.toast('You were covered: get open and call again');
     if (e.k === 'timing') {
       const n = e.u || 0,
         two = !!this.sim.p2,
@@ -568,6 +580,13 @@ export class PlayerLive extends Shift {
     return {
       grade: clamp(Math.round(52 + d * 1.6 + fg * 30 + q * 14 + sum('stl') * 2 + sum('blk') * 2 - sum('to') * 1.5), 5, 100),
       lines: [
+        ...(this.sim.lock != null && this.me0 != null
+          ? (() => {
+              const a = b.find(x => x.i === this.me0),
+                z = this.s0.find(x => x.i === this.me0);
+              return [[a.p.name, `${a.pts - z.pts} pts, ${a.reb - z.reb} reb, ${a.ast - z.ast} ast`]];
+            })()
+          : []),
         ['Points', sum('pts')],
         ['Field goals', `${sum('fgm')}/${sum('fga')}`],
         ['Assists', sum('ast')],
@@ -596,7 +615,10 @@ class Tips {
             : [I.keys.up, I.keys.left, I.keys.down, I.keys.right].map(q => keyName(q[0])).join(' ');
     return [
       ['move', `Move with ${mv}`],
-      ['pass', `Tap ${k('pass')} to pass. On defense it switches player`],
+      [
+        'pass',
+        this.s.sim.lock != null ? `Tap ${k('pass')} to pass, or to call for the ball` : `Tap ${k('pass')} to pass. On defense it switches player`,
+      ],
       ['shoot', `Hold ${k('shoot')}, let go when the bar is in the green`],
       ['steal', `On defense, get close and tap ${k('steal')} to steal`],
     ];
@@ -2111,6 +2133,10 @@ export function makeShift(app, role, key) {
       return new CFO(app, key);
     case 'intern':
       return new Intern(app, key);
+    case 'marketing':
+      return new Marketing(app, key);
+    case 'couch':
+      return new Couch(app, key);
     case 'store':
       return new Store(app, key);
     case 'tickets':

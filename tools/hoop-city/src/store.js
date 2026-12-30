@@ -20,6 +20,7 @@ export const TIED = [
   'coach',
   'referee',
   'fan',
+  'couch',
   'dj',
   'mascot',
   'cheer',

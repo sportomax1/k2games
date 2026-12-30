@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { mergeBoxes } from './arena.js';
 import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS } from './ring.js';
-import { rbox, sign, tiles, cyl, glow } from './venues.js';
+import { sign, tiles, cyl, glow } from './venues.js';
 import { shade } from './human.js';
 
 const PI = Math.PI;
@@ -136,15 +136,19 @@ export function concourse(ar, band, low) {
     sg.position.set(0, 2.79, 1.4);
     f.add(sg);
     f.add(new T.Mesh(box(7.2, 0.05, 0.12, 0, 2.42, 1.2), glow(0xfff0d0, 2)));
-    const door = x => {
-      f.add(new T.Mesh(box(1.5, 2.2, 0.06, x, 1.1, 0.2), new T.MeshBasicMaterial({ color: s.staff ? 0x2a3240 : 0xffe3ae })));
+    const door = (x, w = 1.5, out = 1) => {
+      // A bright room behind, and a leaf that slides aside as you walk up.
+      f.add(new T.Mesh(box(w, 2.2, 0.04, x, 1.1, 0.17), new T.MeshBasicMaterial({ color: 0xffe3ae })));
+      const leaf = new T.Mesh(box(w, 2.2, 0.05, 0, 1.1, 0.23), lam(s.staff ? 0x3b4656 : 0xa9c3d2));
+      leaf.position.x = x;
+      f.add(leaf);
+      (ar.leaves ??= []).push({ n, leaf, x, d: out * w * 0.92, k: 0 });
       f.add(
         new T.Mesh(
           mergeBoxes([
-            box(0.08, 2.3, 0.1, x - 0.79, 1.15, 0.22),
-            box(0.08, 2.3, 0.1, x + 0.79, 1.15, 0.22),
-            box(1.66, 0.08, 0.1, x, 2.26, 0.22),
-            box(0.05, 0.5, 0.08, x + 0.55, 1.1, 0.27),
+            box(0.08, 2.3, 0.1, x - w / 2 - 0.04, 1.15, 0.22),
+            box(0.08, 2.3, 0.1, x + w / 2 + 0.04, 1.15, 0.22),
+            box(w + 0.16, 0.08, 0.1, x, 2.26, 0.22),
           ]),
           lam(0xc4cad3),
         ),
@@ -169,7 +173,8 @@ export function concourse(ar, band, low) {
       f.add(...L, new T.Mesh(box(4.9, 0.6, 0.6, -1.1, 0.3, 0.6), lam(0x8d6844)));
       door(2.55);
     } else {
-      [-1.1, 1.1].forEach(door);
+      door(-0.62, 1.2, -1);
+      door(0.62, 1.2, 1);
       if (s.staff) {
         const q = sign(['STAFF ONLY'], 1.3, 0.24, '#8d2a22');
         q.position.set(-2.9, 1.7, 0.2);
@@ -255,6 +260,15 @@ export function concourse(ar, band, low) {
         }
         q.m.instanceMatrix.needsUpdate = true;
       }
+    }
+  };
+  // Doors slide open for whoever is in front of them.
+  ar.doorTick = (n, dt) => {
+    for (const q of ar.leaves) {
+      const w = q.n === n ? 1 : 0;
+      if (q.k === w) continue;
+      q.k = Math.abs(w - q.k) < 0.01 ? w : q.k + (w - q.k) * Math.min(1, dt * 7);
+      q.leaf.position.x = q.x + q.d * q.k;
     }
   };
   ar.escTick(0.01);

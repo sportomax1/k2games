@@ -177,9 +177,21 @@ export const hudMixin = {
           this.day.live &&
           tg !== 'off' &&
           !this.roving &&
-          !['gm', 'operations', 'security', 'tickets', 'usher', 'intern', 'maintenance', 'clock', 'assistant', 'hype', 'photographer'].includes(
-            s?.role,
-          ) &&
+          ![
+            'gm',
+            'operations',
+            'security',
+            'tickets',
+            'usher',
+            'intern',
+            'maintenance',
+            'marketing',
+            'couch',
+            'clock',
+            'assistant',
+            'hype',
+            'photographer',
+          ].includes(s?.role) &&
           (tg === 'all' || i === S.ball.owner || (s?.role === 'player' && i === S.active) || (two && i === S.active2));
       if (!show) {
         if (e.style.display !== 'none') e.style.display = 'none';

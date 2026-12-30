@@ -6,7 +6,8 @@ import { makeShift, Watch, press } from './roles.js';
 import { letter } from './shift.js';
 import { SLOT_NAMES, keyName } from './input.js';
 import { objectives, CONTROLS, BRIEF } from './content.js';
-import { conduct } from './world.js';
+import { Arrive, hasArrival } from './arrive.js';
+import { conduct, exitOf } from './world.js';
 import { clamp } from './anim.js';
 import { save, TIED } from './store.js';
 
@@ -167,6 +168,7 @@ export const dayMixin = {
           ),
           h('div', {}, h('h3', {}, 'Controls'), this.controlHints(role, k)),
         ),
+        role === 'player' && live && !this.day.two ? this.controlRow(this.opt) : null,
       ];
     } else {
       const others = Object.entries(roles).filter(([r, q]) => r !== role && q.phases[k] && (r !== 'practice' || k === 'pre'));
@@ -205,12 +207,35 @@ export const dayMixin = {
       this.beginShift(press(this, key), 'press');
     });
   },
+  // First shift of the day: you still have to get to work.
+  arrives(role) {
+    const d = this.day;
+    return (
+      this.opt.arrive &&
+      this.mode === 'day' &&
+      !d.quick &&
+      !d.two &&
+      !d.event &&
+      !d.arrived &&
+      hasArrival(role) &&
+      role === d.role &&
+      this.phase === PHASES.find(p => roles[role].phases[p])
+    );
+  },
   async work(role) {
     this.ui.clear();
     this.audio.start();
     const k = this.phase,
       live = k.startsWith('live');
-    await this.fade(() => {
+    if (this.arrives(role)) {
+      return this.fade(() => {
+        this.poseClear();
+        if (k !== 'half') this.poseWarmup();
+        this.beginShift(new Arrive(this, role), role);
+      });
+    }
+    await this[this.day.arrived === 1 ? 'cut' : 'fade'](() => {
+      if (this.day.arrived) this.day.arrived = 2;
       this.poseClear();
       if (live) this.kickoff(k, role);
       this.beginShift(role === 'watch' ? new Watch(this, k) : makeShift(this, role, k), role);
@@ -240,6 +265,7 @@ export const dayMixin = {
     this.shift = s;
     s.role = role;
     s.setup();
+    exitOf(s);
     this.shift.t = 0;
     if (s.goal && !s.v) this.ui.toast(s.goal);
     else if (s.goal) this.ui.toast(s.goal);
@@ -293,6 +319,11 @@ export const dayMixin = {
     if (!s || s.closing) return;
     s.closing = 1;
     if (s.internOf) return s.internOf.back(s);
+    if (s instanceof Arrive) {
+      this.day.arrived = 1;
+      this.day.ready = s.ready;
+      return this.work(s.role);
+    }
     const r = s.result();
     if (r) conduct(r, s.trouble);
     if (r?.lines && s.team) r.lines.push(['Done by coworkers', s.team]);
@@ -312,6 +343,12 @@ export const dayMixin = {
       return k === 'post' ? this.finalReport() : this.briefing(k);
     }
     if (!r || this.day.two) return live && !over ? null : this.next();
+    // Coming in prepared helps the first shift.
+    if (this.day.ready) {
+      r.grade += this.day.ready;
+      (r.lines ??= []).push(['Prepared for work', '+' + this.day.ready]);
+      this.day.ready = 0;
+    }
     r.grade = Math.round(clamp(r.grade, 0, 100));
     const practice = this.mode === 'practice';
     const rec = { role, key: k, title: s.title, grade: r.grade };

@@ -98,6 +98,14 @@ export const PRESS = {
     ['What is the secret to a smooth night?', 'How were the aisles?'],
     ['“Know the sections and wait for a whistle.”', '“Point in a general direction.”', '“Let them sit anywhere.”'],
   ],
+  couch: [
+    ['Who are you watching with tonight?', 'Did you miss anything?'],
+    ['“Friends, snacks and a good couch.”', '“Just me and the remote.”', '“I’ll catch the highlights.”'],
+  ],
+  marketing: [
+    ['How do you fill this place?', 'What got people talking?'],
+    ['“Give fans a moment they want to share.”', '“More logos.”', '“I sent one email.”'],
+  ],
   cfo: [
     ['How do you set a fair price?', 'Did the numbers add up?'],
     ['“Follow demand, and never run out.”', '“Whatever they will pay.”', '“I rounded everything up.”'],
@@ -177,6 +185,16 @@ export function objectives(role, key) {
       return [grade(76, 'B'), grade(90, 'A')];
     case 'maintenance':
       return [handled(3, 'Finish %n repairs'), handled(5, 'Finish %n repairs'), clean(0)];
+    case 'marketing':
+      return [handled(3, 'Finish %n promos'), handled(6, 'Finish %n promos'), clean(1)];
+    case 'couch':
+      return live
+        ? [
+            line('Big plays seen', 75, 'See 75% of the big plays'),
+            line('Right calls', 3, 'Call 3 possessions right'),
+            line('Party mood', 60, 'Keep the party at 60%'),
+          ]
+        : [handled(4, 'Finish %n chores'), handled(7, 'Finish %n chores'), clean(1)];
     case 'cfo':
       return [
         line('Share of the best possible', 70, 'Make 70% of the best possible profit'),
@@ -359,6 +377,16 @@ export const CONTROLS = {
     all: DRAG('Draw on the screen, move clips'),
   },
   maintenance: { all: [...WALK('Hold and let go in the green, or tap to test'), ['num', 'Pick a tool'], ['skill', 'Radio your partner']] },
+  marketing: { all: [...WALK('Hang, film, throw, hand out'), ['skill', 'Send your assistant']] },
+  couch: {
+    live: [
+      ['move', 'Get up and walk around'],
+      ['shoot', 'Sit down. On the couch: call a score'],
+      ['pass', 'On the couch: call a stop'],
+      ['skill', 'Cheer'],
+    ],
+    all: WALK('Do the chore in front of you'),
+  },
   cfo: {
     all: [
       ['move', 'Walk between desks'],
@@ -370,7 +398,7 @@ export const CONTROLS = {
   intern: { all: [...WALK('Help out at the area you are standing in'), ['roam', 'Leave that job early']] },
   concessions: { all: [...WALK('Grill, flip, build, pour, pump, serve'), ['camera', 'Game picture size']] },
   parking: { all: [...WALK('Lead, park, wave cars out'), ['camera', 'Game picture size']] },
-  store: { all: [...WALK('Take, hand over, ring it up'), ['camera', 'Game picture size']] },
+  store: { all: [...WALK('Scan, take payment, bag, restock'), ['camera', 'Game picture size']] },
   assistant: { half: DRAG('Move ice, water and tape to where it hurts'), all: WALK('Take supplies, hand them over') },
   clock: {
     live: [
@@ -487,6 +515,15 @@ export const BRIEF = {
   maintenance: {
     all: 'Calls come in from every level. Follow the arrow, ride the escalators, bring the right tool and fix it by hand. A stopped escalator still works as stairs.',
   },
+  marketing: {
+    all: 'Work the whole building. Hang sponsor banners, film fans, hand out samples, throw rally towels and walk sponsors to their seats. During a timeout everything counts double.',
+  },
+  couch: {
+    pre: 'Friends are on the way. Fill the bowls, chill the drinks, tune the TV and answer the door.',
+    live: 'Sit down and call each possession: score or stop. When popcorn beeps, the stream freezes or the cat blocks the TV, get up and fix it, but pick your moment. Big plays only count if you see them.',
+    half: 'Fifteen minutes to refill everything. The mini hoop is open too.',
+    post: 'Say goodbye, clean up, and post the best clip to the group chat.',
+  },
   cfo: {
     all: 'Four desks: tickets, food, parking and merch. Demand moves all night. Raise a price when the line is long, cut it when buyers leave, and order before you run out. Your prices show up at the counter and in the store.',
   },
@@ -498,8 +535,8 @@ export const BRIEF = {
     post: 'Everyone leaves at once. Run between the lanes, wave them out, let people cross and push any breakdown.',
   },
   store: {
-    all: 'Fetch what each customer wants, hand it over and ring them up. Carry stock boxes to empty shelves when it is quiet.',
-    post: 'Everyone wants a souvenir. Fetch, ring up, and print game-day tees on the heat press.',
+    all: 'You run the register: scan each item, take the payment, bag it. Between customers, refill empty racks from the stock boxes and walk lost shoppers to what they are looking for.',
+    post: 'Everyone wants a souvenir. Run the register, and print game-day tees on the heat press when somebody asks.',
   },
   tickets: {
     all: 'Drag each party to seats that fit what they asked for and what they can spend.',

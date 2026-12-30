@@ -24,7 +24,10 @@ the files in `src/`, then rebuild:
 - `world.js`: walking anywhere. `Rove` stands in for any job while its owner wanders off,
   with whistles, technical fouls, security and what it costs (`conduct`).
 - `jobs-build.js`: maintenance, the intern (short stints of other jobs) and the CFO.
-- `jobs-court.js` (player, coach, referee), `jobs-stand.js` (food, store),
+- `jobs-store.js`: the team store (`aisles.js` is its floor plan). `jobs-promo.js`: marketing.
+  `jobs-home.js`: the fan at home. `office.js`: the business office set.
+- `arrive.js`: getting to work, the short walk-in and prep before the first shift of the day.
+- `jobs-court.js` (player, coach, referee), `jobs-stand.js` (food),
   `jobs-crew.js` (parking, gate, seats, building) and `jobs-show.js` (DJ, mascot,
   camera, studio, GM): the hands-on jobs. `jobs-squad.js`: cheer squad and pep band.
   `jobs-table.js` (scorekeeper, statistician, jumbotron, replay desk), `jobs-media.js`

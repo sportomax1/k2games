@@ -3,7 +3,9 @@
 import * as T from 'three';
 import { Actor, npcSpec, coachSpec } from './people.js';
 import { Kitchen, Shop, Gate, Lot, Press, FOOD, M, rbox, add } from './venues.js';
-import { Locker, BoardRoom } from './sets.js';
+import { Locker } from './sets.js';
+import { Office } from './office.js';
+import { AISLES } from './aisles.js';
 import { Control } from './jobs-crew.js';
 import { userLook } from './shift.js';
 
@@ -23,17 +25,20 @@ export const ROOMS = {
       worker(v, 4, c, 1.4, 0.9, Math.PI, 'desk');
       return v;
     },
-    box: [-6, -6.2, 6, 3],
+    box: [-6, -6.2, 6, 3.6],
     blocks: [
-      [0, -0.45, 5.6, 1],
+      [-0.6, -0.45, 7.4, 1],
+      [-4.45, 1.8, 0.9, 3.7],
+      [4.45, 1.8, 0.9, 3.7],
+      [0, 2.1, 2.7, 0.8],
       [-4.2, -4.5, 0.6, 0.6],
       [4.2, -4.5, 0.6, 0.6],
     ],
-    start: [0, -4.6, 0],
-    exit: [0, -5.9],
+    start: [3, 3, Math.PI],
+    exit: [3, 3.6],
     cam: { ...cam, cz: -1.8 },
     acts: [
-      { x: 0.6, z: 0.5, r: 1.3, label: 'Help yourself', bad: 'That was somebody’s order', do: w => w.eat('hotdog') },
+      { x: 2.2, z: 0.6, r: 1.2, label: 'Help yourself', bad: 'That was somebody’s order', do: w => w.eat('hotdog') },
       { x: 0, z: -1.4, r: 1.6, label: 'Buy a snack', do: w => w.buy() },
     ],
     off: (x, z) => z > -0.1,
@@ -43,22 +48,21 @@ export const ROOMS = {
     job: 'store',
     make(app, c) {
       const v = new Shop(app.sel.home, c, 0xffc72c);
-      worker(v, 5, c, 1.4, 0.4, Math.PI, 'talk');
+      worker(v, 5, c, 5.2, 2.1, Math.PI, 'serve');
+      for (let i = 0; i < 4; i++)
+        worker(v, 40 + i, 0x3f7a55 + i * 0x152030, -5 + i * 3.6, i % 2 ? -8.4 : -4.2, Math.PI + i * 0.3, i % 2 ? 'fold' : 'talk');
       return v;
     },
-    box: [-5.6, -5.6, 5.6, 1.4],
-    blocks: [
-      [-3.6, -4.4, 2.1, 0.5],
-      [-1.2, -5.3, 1.95, 0.6],
-      [1.2, -5.3, 1.95, 0.6],
-      [3.6, -4.6, 1.8, 0.5],
-    ],
-    start: [-3, -1, Math.PI],
-    exit: [-4.8, 0.6],
-    cam: { ...cam, cz: -2.4 },
+    box: AISLES.box,
+    blocks: AISLES.blocks,
+    start: [-3, 2.8, Math.PI],
+    exit: [-3, 3.4],
+    cam: AISLES.cam,
     acts: [
-      { x: -3.6, z: -3.5, r: 1.2, label: 'Try on a jersey', do: w => w.happy('It fits') },
-      { x: 1, z: -0.6, r: 1.2, label: 'Chat to the clerk', do: w => w.happy('Best seller tonight: the home jersey') },
+      { x: -6, z: -4.4, r: 1.4, label: 'Try on a tee', do: w => w.happy('It fits') },
+      { x: 5, z: 0.4, r: 1.5, label: 'Chat to the cashier', do: w => w.happy('Best seller tonight: the home jersey') },
+      { x: 6, z: -4.4, r: 1.4, label: 'Wave a foam finger', do: w => w.happy('Number one!') },
+      { x: 7, z: -9, r: 1.4, label: 'Spin a ball', do: w => w.happy('Still got it') },
     ],
   },
   gate: {
@@ -76,8 +80,8 @@ export const ROOMS = {
       [x - 0.55, -1.6, 0.16, 0.55],
       [x + 0.55, -1.6, 0.16, 0.55],
     ]),
-    start: [0, 1.2, Math.PI],
-    exit: [0, 2.7],
+    start: [0, 2.4, Math.PI],
+    exit: [0, 3],
     cam: { ...cam, k: 0.8, cz: -2 },
     acts: [
       { x: -3.4, z: -0.9, r: 1.1, label: 'Walk through the scanner', do: w => (w.v.light(0, 0), w.happy('All clear')) },
@@ -103,8 +107,8 @@ export const ROOMS = {
       [5.2, 0.4, 1.2, 0.9],
       [0, 2.6, 1.5, 0.6],
     ],
-    start: [0, 0.6, Math.PI],
-    exit: [2.6, 2],
+    start: [2.6, 1.8, Math.PI],
+    exit: [2.6, 2.4],
     cam,
     acts: [
       { x: -4.1, z: 0.4, r: 1, label: 'Flick the court lights', bad: 'You turned the lights off mid-game', do: w => w.lights() },
@@ -114,22 +118,15 @@ export const ROOMS = {
   office: {
     name: 'the front office',
     job: 'cfo',
-    staff: ['gm', 'cfo', 'coach', 'operations'],
-    make(app, c) {
-      const v = new BoardRoom(app.sel.home, c, new Actor(coachSpec(1, 0x2a3346))),
-        t = app.tvSet(1.5);
-      t.position.set(-3.7, 2.1, -3.4);
-      t.rotation.y = 0.5;
-      v.group.add(t);
-      return v;
-    },
-    box: [-5, -0.5, 5, 2.9],
-    start: [0, 1.6, Math.PI],
-    exit: [4.4, 2.4],
-    cam: { ...cam, h: 3.6, d: 4.6, cz: 0.4 },
+    staff: ['gm', 'cfo', 'coach', 'operations', 'marketing'],
+    make: (app, c) => new Office(app.sel.home, c, w => app.tvSet(w)),
+    box: [-6, -2.85, 6, 1.6],
+    start: [4.4, 1, Math.PI],
+    exit: [4.4, 1.6],
+    cam: { h: 3.5, d: 5.4, f: 50, k: 0.5, cz: -1.4, ahead: 2.6, ly: 1.6, lim: [-3.2, 3.2], port: 1.5 },
     acts: [
-      { x: 0, z: -0.3, r: 1.3, label: 'Draw on the board', bad: 'That was the game plan', do: w => w.happy('A masterpiece') },
-      { x: -2.6, z: -0.2, r: 1, label: 'Ask for a raise', do: w => w.happy('“Ask me after the game”') },
+      { x: -1.5, z: -2.6, r: 1.2, label: 'Change a price', bad: 'Hands off the prices', do: w => w.happy('Hot dogs for a dollar!') },
+      { x: 1.5, z: -2.6, r: 1.2, label: 'Ask for a raise', do: w => w.happy('“Ask me after the game”') },
     ],
   },
   press: {
@@ -142,8 +139,8 @@ export const ROOMS = {
       [0, -1.55, 3.3, 0.9],
       [0, 1.4, 5, 1.4],
     ],
-    start: [-3.6, 2.8, Math.PI],
-    exit: [-4.8, 3.6],
+    start: [-4.6, 3.4, Math.PI],
+    exit: [-4.6, 4],
     cam: { ...cam, cz: 0 },
     acts: [
       { x: 2.2, z: -1.8, r: 1.1, label: 'Grab the microphone', bad: 'The press conference stops', do: w => w.happy('“No further questions!”') },
@@ -164,8 +161,8 @@ export const ROOMS = {
       [0, -1.1, 2.5, 0.9],
       [0, 0.72, 2.4, 0.6],
     ],
-    start: [3.6, 1.8, Math.PI],
-    exit: [4.4, 2.5],
+    start: [4.2, 2.3, Math.PI],
+    exit: [4.2, 2.9],
     cam: { ...cam, h: 3.7, d: 4.6, cz: 0 },
     acts: [
       {
@@ -191,8 +188,8 @@ export const ROOMS = {
       return v;
     },
     box: [-14, -10, 14, 12],
-    start: [0, 9, Math.PI],
-    exit: [0, 11.4],
+    start: [0, 11.4, Math.PI],
+    exit: [0, 12],
     cam: { h: 8, d: 9, f: 46, k: 0.9, cz: 1, ahead: 1.4, lim: [-9, 9], port: 1.35 },
     acts: [{ x: 5, z: -0.8, r: 1.5, label: 'Direct a car', do: w => w.happy('Right this way') }],
   },

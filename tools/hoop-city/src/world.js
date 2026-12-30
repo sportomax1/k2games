@@ -4,10 +4,11 @@
 import * as T from 'three';
 import { Actor, npc, npcSpec } from './people.js';
 import { castOf } from './cast.js';
+import { sign } from './venues.js';
 import { V, wrap } from './shift.js';
 import { clamp, lerp } from './anim.js';
-import { Walk, Floor } from './walk.js';
-import { ringAt, ringOf, ringLen, step, grade, guide, off, near, TIERS, BANKS, RAMP, SECTIONS, FRONTS } from './ring.js';
+import { Walk, Floor, detour } from './walk.js';
+import { ringAt, ringOf, ringLen, step, grade, guide, off, near, TIERS, BANKS, SECTIONS, FRONTS } from './ring.js';
 import { SHOPS, spotAt } from './concourse.js';
 import { ROOMS, snack } from './rooms.js';
 import { nick } from './data.js';
@@ -59,11 +60,28 @@ export class Body {
   }
 }
 
+// A lit mat in front of a way out.
+export const mat = (v, x, z) => {
+  const s = sign(['EXIT  ▼'], 1.5, 0.42, '#0f3a26', '#c8ffe0');
+  s.rotation.x = -Math.PI / 2;
+  s.position.set(x, 0.015, z - 0.05);
+  v.group.add(s);
+  return v;
+};
+// Jobs in a room of their own: walk out of the door and you are on the concourse.
+const JOB_DOOR = { concessions: 3, store: -3, cfo: 4.4, operations: 2.6, parking: 0, security: 2.6 };
+export const exitOf = s => {
+  if (!s.v || !s.o?.box || s instanceof World || JOB_DOOR[s.role] == null) return;
+  s.o.exit = JOB_DOOR[s.role];
+  mat(s.v, s.o.exit, s.o.box[3]);
+};
 export class World extends Floor {
   // p: { lv, x, z }. The actor may already be standing there.
   out(actor, p, yaw) {
     this.p = grade({ row: null, ...p });
     Walk.prototype.roam.call(this, actor, { x: p.x, z: p.z, y: this.p.y, yaw, speed: 5.2, box: [-60, -60, 60, 60] });
+    this.thru = 1;
+    this.rc = {};
     this.hh = this.lh = 0;
     this.face0 = this.kind;
     this.walkers = [];
@@ -77,7 +95,7 @@ export class World extends Floor {
     return this.v ? s.rm !== this.room : !!s.rm || (s.lv || 'bowl') !== this.p.lv;
   }
   route(x, z, s) {
-    if (this.v) return [x, z];
+    if (this.v) return detour(this.o.blocks, this.x, this.z, x, z, this.o.box);
     if (!s) return [x, z];
     return guide(this.p, { lv: s.lv || 'bowl', x, z });
   }
@@ -103,6 +121,7 @@ export class World extends Floor {
       this.put('bowl', -1, 12 + k * 0.145 * SECTIONS, 0, {
         r: 1.6,
         y: 2.2,
+        to: i ? 'press' : 'locker',
         label: () => (this.busy ? null : `Enter ${ROOMS[i ? 'press' : 'locker'].name}`),
         tap: () => this.enter(i ? 'press' : 'locker', 8 + i),
       }),
@@ -140,7 +159,9 @@ export class World extends Floor {
   // ---- rooms
   staffOf(k) {
     const R = ROOMS[k];
-    return R.job === this.role || !!R.staff?.includes(this.role) || ['security', 'maintenance', 'intern', 'operations'].includes(this.role);
+    return (
+      R.job === this.role || !!R.staff?.includes(this.role) || ['security', 'maintenance', 'intern', 'operations', 'marketing'].includes(this.role)
+    );
   }
   regroup() {
     const g = this.v ? this.v.group : this.m.group;
@@ -154,37 +175,90 @@ export class World extends Floor {
     this.busy = 1;
     this.frozen = 1;
     this.au.click();
-    await this.app.fade(() => {
-      if (this.gone) return;
-      const R = ROOMS[k],
-        v = R.make(this.app, this.m.arena.color);
-      this.app.swapVenue(v);
-      this.v = v;
-      this.room = k;
-      this.from = n;
-      this.away1 = 0;
-      Object.assign(this.o, { box: R.box, blocks: R.blocks || [], cam: R.cam, y: 0 });
-      this.cs = null;
-      this.x = R.start[0];
-      this.z = R.start[1];
-      this.vx = this.vz = 0;
-      this.me.at(this.x, this.z, R.start[2]);
-      this.regroup();
-      this.entered?.(k);
-      this.frozen = 0;
-      this.busy = 0;
+    await this.app.cut(() => {
+      if (!this.gone) this.goRoom(k, n);
     });
+  }
+  // Rooms stay built once you have been in, so going back is instant.
+  goRoom(k, n) {
+    const R = ROOMS[k],
+      v = (this.rc[k] ??= mat(R.make(this.app, this.m.arena.color), R.exit[0], R.box[3]));
+    this.app.swapVenue(v, 1);
+    this.v = v;
+    this.room = k;
+    this.from = n;
+    this.away1 = 0;
+    Object.assign(this.o, { box: R.box, blocks: R.blocks || [], cam: R.cam, y: 0 });
+    this.cs = null;
+    this.x = R.start[0];
+    this.z = R.start[1];
+    // Keep your stride through the doorway.
+    this.vz = -Math.min(5, Math.hypot(this.vx, this.vz));
+    this.vx = 0;
+    this.thru = 1;
+    this.me.at(this.x, this.z, R.start[2]);
+    this.regroup();
+    this.entered?.(k);
+    this.frozen = 0;
+    this.busy = 0;
+  }
+  // Doors work by walking at them. `thru` stops you bouncing straight back out.
+  doorway() {
+    const I = this.app.input.move,
+      push = Math.hypot(I.x, I.y) > 0.35 || this.goal2;
+    if (!push) this.thru = 0;
+    if (this.busy || this.frozen || this.caught) return;
+    if (this.v) {
+      const R = ROOMS[this.room],
+        dx = Math.abs(this.x - R.exit[0]),
+        dz = R.box[3] - this.z;
+      if (dx > 1.8 || dz > 1.8 || I.y < -0.3) this.thru = 0;
+      if (!this.thru && push && this.vz > 1 && dz < 0.08 && dx < 1.15) this.leave();
+      return;
+    }
+    const p = this.p,
+      c = ringOf(p.x, p.z),
+      [ax, az] = ringAt(c.o + 0.1, c.u),
+      out = ((ax - p.x) * this.vx + (az - p.z) * this.vz) * 10;
+    this.door1 = -1;
+    if (p.lv === 'hall') {
+      const n = FRONTS.reduce((m, f, i) => (Math.abs(off(c.o, c.u, f)) < Math.abs(off(c.o, c.u, FRONTS[m])) ? i : m), 0),
+        to = SHOPS[n].to,
+        d = Math.abs(off(c.o, c.u, FRONTS[n]) - (to === 'kitchen' || to === 'store' ? 2.55 : 0));
+      if (c.o < 17.4 && d < 2) this.door1 = n;
+      if (c.o > 16.4 || d > 2) this.thru = 0;
+      if (!this.thru && push && c.o < 14.72 && d < 0.95 && out < -1) {
+        this.thru = 1;
+        this.mine?.(to) ? this.home(to) : this.enter(to, n);
+      }
+    } else if (p.lv === 'bowl' && c.o < -0.3) {
+      if (c.o < -1.8) this.thru = 0;
+      if (c.o < -0.75 || out < 1 || !push || this.thru) return;
+      const i = [-1, 1].findIndex(k => Math.abs(off(c.o, c.u, 12 + k * 0.145 * SECTIONS)) < 1.3);
+      if (i >= 0) {
+        this.thru = 1;
+        this.enter(i ? 'press' : 'locker', 8 + i);
+      }
+    }
   }
   async leave(note) {
     if (this.busy) return;
     this.busy = 1;
-    await this.app.fade(() => {
+    const sp = Math.min(5, Math.hypot(this.vx, this.vz));
+    await this.app.cut(() => {
       if (this.gone) return;
       this.step0(
         this.from > 7
           ? place('bowl', -1.2, 12 + (this.from === 8 ? -1 : 1) * 0.145 * SECTIONS)
-          : place('hall', 15.6, FRONTS[this.from], ['kitchen', 'store'].includes(this.room) ? 2.55 : 0),
+          : place('hall', 14.9, FRONTS[this.from], ['kitchen', 'store'].includes(this.room) ? 2.55 : 0),
       );
+      // Out the door at the same pace, heading away from it.
+      const [ax, az] = ringAt(ringOf(this.x, this.z).o + (this.from > 7 ? -1 : 1), ringOf(this.x, this.z).u),
+        L = Math.hypot(ax - this.x, az - this.z) || 1;
+      this.vx = ((ax - this.x) / L) * sp;
+      this.vz = ((az - this.z) / L) * sp;
+      this.me.yaw = this.me.root.rotation.y = Math.atan2(ax - this.x, az - this.z);
+      this.thru = 1;
       if (note) this.ui.toast(note, 'bad');
       this.busy = 0;
     });
@@ -194,7 +268,7 @@ export class World extends Floor {
     if (this.v) {
       this.v = null;
       this.regroup();
-      this.app.swapVenue(null);
+      this.app.swapVenue(null, 1);
     }
     this.room = null;
     this.p = grade({ row: null, ...p });
@@ -536,7 +610,11 @@ export class World extends Floor {
     }
     // Standing in front of people while the ball is live.
     const block = this.live && !this.v && !this.sat && p.lv !== 'hall' && p.lv !== 'ramp' && p.o > 0 && p.o < 23 && !(p.lv === 'bowl' && p.o > 11.2);
-    if (block && S.phase === 'live' && !['usher', 'security', 'hype', 'mascot', 'concessions', 'maintenance', 'photographer'].includes(this.role)) {
+    if (
+      block &&
+      S.phase === 'live' &&
+      !['usher', 'security', 'hype', 'mascot', 'concessions', 'maintenance', 'marketing', 'photographer'].includes(this.role)
+    ) {
       this.viewT = (this.viewT || 0) + dt;
       if (this.viewT > 9) {
         this.viewT = 2;
@@ -647,6 +725,8 @@ export class World extends Floor {
     }
   }
   run(dt) {
+    this.doorway();
+    this.m.arena.doorTick(this.v ? -1 : this.door1, dt);
     this.pep = (this.pep || 0) - dt;
     this.crowd?.forEach(a => a.update(dt));
     if (this.sat) {
@@ -669,6 +749,11 @@ export class World extends Floor {
     this.walkers = [];
     this.m.arena.inner.visible = true;
     super.end();
+    for (const k in this.rc) {
+      if (this.app.venue === this.rc[k]) this.app.swapVenue(null, 1);
+      this.rc[k].dispose();
+    }
+    this.rc = {};
   }
 }
 
@@ -904,11 +989,12 @@ export const roveMixin = {
       !(s instanceof World) &&
       !s.internOf &&
       !s.closing &&
-      !['practice', 'press', 'watch'].includes(s.role)
+      !['practice', 'press', 'watch', 'couch'].includes(s.role)
     );
   },
   // Off you go. Jobs on foot flow straight into it; seated and indoor ones fade.
   rove() {
+    if (this.shift?.internOf) return this.finishShift();
     if (this.roving || !this.canRove() || this.moving) return;
     const s = this.shift,
       go = () => {
@@ -920,7 +1006,7 @@ export const roveMixin = {
       };
     if (s instanceof Floor && !s.v) return go();
     this.moving = 1;
-    this.fade(go);
+    this.cut(go);
   },
   roveEnd() {
     const r = this.roving;
@@ -931,7 +1017,7 @@ export const roveMixin = {
   roveHome() {
     if (this.moving || !this.roving || this.roving.busy || this.roving.guards) return;
     this.moving = 1;
-    this.fade(() => {
+    this.cut(() => {
       this.moving = 0;
       this.roveEnd();
     });

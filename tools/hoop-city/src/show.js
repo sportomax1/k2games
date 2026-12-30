@@ -199,7 +199,7 @@ export const showMixin = {
       near = !this.venue,
       H = this.match.homeT,
       P = e.p != null && S.pl[e.p] ? this.sim.info(S.pl[e.p]) : null,
-      msg = this.opt.messages && near && !['gm', 'operations', 'security', 'tickets', 'cfo', 'maintenance'].includes(this.shift?.role);
+      msg = this.opt.messages && near && !['gm', 'operations', 'security', 'tickets', 'cfo', 'maintenance', 'marketing'].includes(this.shift?.role);
     if (near) {
       if (e.k === 'bounce') A.bounce(0.5);
       if (e.k === 'swish') A.swish();

@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { Actor, npc } from './people.js';
 import { Hoop, courtCanvas, makeBall, cv, ctex, css, FONT, mergeBoxes, rng } from './arena.js';
+import { RACKS } from './aisles.js';
 import { shade, clothNormal } from './human.js';
 import { logo, nick, teams, abbr } from './data.js';
 import { clamp } from './anim.js';
@@ -773,21 +774,44 @@ export class Shop extends Venue {
     super(club);
     const g = this.group,
       C = css(color);
-    room(g, 13, 10, 4, new T.MeshStandardMaterial({ map: tiles('#7a5a3c', '#6d5035', 10), roughness: 0.45 }), M(0xdfe2e6, 0.9), -1.5);
-    g.children[0].material.map.repeat.set(3, 3);
-    const s = sign([logo(teams[club][0]) + ' ' + nick(club) + ' STORE'], 6, 0.9, C);
-    s.position.set(0, 3.3, -6.42);
+    room(g, 20, 15.2, 4.4, new T.MeshStandardMaterial({ map: tiles('#7a5a3c', '#6d5035', 10), roughness: 0.45 }), M(0xdfe2e6, 0.9), -3.4);
+    g.children[0].material.map.repeat.set(5, 4);
+    const s = sign([logo(teams[club][0]) + ' ' + nick(club) + ' STORE'], 6.4, 0.9, C);
+    s.position.set(-3.6, 3.6, -10.92);
     g.add(s);
-    for (let i = -2; i <= 2; i++) add(g, rbox(0.24, 0.12, 0.24, 0.05), glow(0xfff2dd, 4), i * 2.2, 3.95, -2.6);
-    add(g, rbox(13, 0.5, 0.06, 0.02), M(color, 0.5), 0, 2.72, -6.42);
+    add(g, rbox(20, 0.4, 0.06, 0.02), M(color, 0.5), 0, 2.72, -10.92);
+    add(g, new T.PlaneGeometry(20, 7), M(0x5d452f, 0.7), 0, -0.004, 7.6, -PI / 2);
+    // carpet down the main aisle, from the door to the back
+    const rug = add(g, new T.PlaneGeometry(2.2, 11.6), M(shade(color, 0.6), 0.95), -4, 0.006, -3.4, -PI / 2);
+    rug.castShadow = false;
     this.shelf = {};
     const wood = M(0x8d6844, 0.55),
       wh = M(0xf3f4f6, 0.5),
-      put = (k, x, z) => {
+      put = k => {
+        const [x, z] = RACKS[k],
+          b = sign(
+            [
+              {
+                jersey: 'JERSEYS',
+                cap: 'CAPS',
+                scarf: 'SCARVES',
+                ball: 'BASKETBALLS',
+                tee: 'TEES',
+                hoodie: 'HOODIES',
+                mug: 'MUGS',
+                foam: 'FOAM FINGERS',
+              }[k],
+            ],
+            1.5,
+            0.28,
+            C,
+          );
+        b.position.set(x, 2.25, z);
+        g.add(b);
         const q = new T.Group();
         q.position.set(x, 0, z);
         g.add(q);
-        this.shelf[k] = { g: q, items: [], pos: new T.Vector3(x, 2.25, z) };
+        this.shelf[k] = { g: q, items: [], pos: new T.Vector3(x, 2.7, z) };
         return q;
       };
     // jerseys: hanging rail with a mannequin
@@ -821,7 +845,7 @@ export class Shop extends Venue {
         p = jg.attributes.position;
       for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) / 0.5 + 0.5, (p.getY(i) + 0.34) / 0.7);
     }
-    let q = put('jersey', -3.6, -4.4);
+    let q = put('jersey');
     add(q, cyl(0.02, 0.02, 2, 12), M(0xc9ced6, 0.2, 0.9), 0, 1.85, 0, 0, 0, PI / 2);
     for (const x of [-1, 1]) add(q, cyl(0.022, 0.022, 1.85, 12), M(0xc9ced6, 0.2, 0.9), x, 0.92, 0);
     for (let i = 0; i < 6; i++) this.shelf.jersey.items.push(add(q, jg, jm, -0.8 + i * 0.32, 1.44, -0.02, 0, 0.55, 0));
@@ -829,7 +853,7 @@ export class Shop extends Venue {
       for (const y of [0.5, 1.05, 1.6]) add(o, rbox(w, 0.05, 0.5, 0.015), wood, 0, y, 0);
       for (const x of [-w / 2, w / 2]) add(o, rbox(0.05, 1.9, 0.5, 0.015), wood, x, 0.95, 0);
     };
-    q = put('cap', -1.2, -5.3);
+    q = put('cap');
     shelves(q, 1.9);
     for (let i = 0; i < 6; i++) {
       const cap = new T.Group();
@@ -839,7 +863,7 @@ export class Shop extends Venue {
       q.add(cap);
       this.shelf.cap.items.push(cap);
     }
-    q = put('scarf', 1.2, -5.3);
+    q = put('scarf');
     shelves(q, 1.9);
     for (let i = 0; i < 6; i++) {
       const sc = new T.Group();
@@ -848,7 +872,7 @@ export class Shop extends Venue {
       q.add(sc);
       this.shelf.scarf.items.push(sc);
     }
-    q = put('ball', 3.6, -4.6);
+    q = put('ball');
     for (const y of [0.35, 0.85, 1.35]) {
       for (const z of [-0.1, 0.1]) add(q, cyl(0.014, 0.014, 1.7, 10), M(0xc9ced6, 0.2, 0.9), 0, y, z, 0, 0, PI / 2);
     }
@@ -859,16 +883,67 @@ export class Shop extends Venue {
       q.add(b);
       this.shelf.ball.items.push(b);
     }
-    add(g, rbox(3.6, 1, 0.8, 0.04), M(color, 0.5), 0, 0.5, 0.9);
-    add(g, rbox(3.8, 0.06, 0.95, 0.025), wh, 0, 1.03, 0.9);
+    // folded tees and hoodies
+    const fold = (k, w, d, y, tint) => {
+      q = put(k);
+      shelves(q, 2.1);
+      for (let i = 0; i < 6; i++) {
+        const o = new T.Group();
+        for (let n = 0; n < 3; n++) add(o, rbox(w, y, d, y * 0.45), M(tint[n % tint.length], 0.95), 0, y * (n + 0.5), 0);
+        add(o, rbox(w * 0.4, 0.008, d * 0.34, 0.003), M(accent, 0.7), 0, y * 3 + 0.003, 0.02);
+        o.position.set(-0.66 + (i % 3) * 0.66, i < 3 ? 1.63 : 1.08, 0.03);
+        q.add(o);
+        this.shelf[k].items.push(o);
+      }
+    };
+    fold('tee', 0.36, 0.3, 0.045, [0xf4f4f0, color, 0xf4f4f0]);
+    fold('hoodie', 0.42, 0.36, 0.08, [color, 0x2b3038]);
+    q = put('mug');
+    shelves(q, 2.1);
+    for (let i = 0; i < 6; i++) {
+      const o = new T.Group();
+      add(o, cyl(0.075, 0.07, 0.17, 30), M(i % 2 ? 0xf4f4f0 : color, 0.3), 0, 0.085, 0);
+      add(o, cyl(0.064, 0.064, 0.01, 26), M(0x2a1a12, 0.4), 0, 0.166, 0);
+      add(o, new T.TorusGeometry(0.045, 0.012, 10, 22), M(i % 2 ? 0xf4f4f0 : color, 0.3), 0.085, 0.085, 0);
+      o.position.set(-0.66 + (i % 3) * 0.66, i < 3 ? 1.63 : 1.08, 0.05);
+      q.add(o);
+      this.shelf.mug.items.push(o);
+    }
+    q = put('foam');
+    shelves(q, 2.1);
+    for (let i = 0; i < 6; i++) {
+      const o = new T.Group(),
+        m = M(i % 2 ? accent : color, 0.95);
+      add(o, rbox(0.2, 0.2, 0.09, 0.04), m, 0, 0.12, 0);
+      add(o, new T.CapsuleGeometry(0.036, 0.17, 8, 18), m, 0.05, 0.31, 0);
+      add(o, new T.CapsuleGeometry(0.034, 0.06, 8, 18), m, -0.12, 0.15, 0, 0, 0, 0.7);
+      o.position.set(-0.66 + (i % 3) * 0.66, i < 3 ? 1.63 : 1.08, 0.05);
+      q.add(o);
+      this.shelf.foam.items.push(o);
+    }
+    // the counter: belt, scanner, register facing whoever works it
+    add(g, rbox(5, 1, 0.8, 0.04), M(color, 0.5), 5, 0.5, 1.1);
+    add(g, rbox(5.2, 0.06, 0.95, 0.025), wh, 5, 1.03, 1.1);
+    add(g, rbox(1.7, 0.02, 0.5, 0.01), M(0x23272e, 0.8), 3.7, 1.065, 1.05);
+    add(g, rbox(0.34, 0.025, 0.34, 0.01), M(0x15181d, 0.2, 0.4), 4.75, 1.066, 1.1);
+    this.beam = add(g, rbox(0.26, 0.006, 0.02, 0.002), glow(0xff3a2a, 3), 4.75, 1.082, 1.1);
     const reg = new T.Group();
     add(reg, rbox(0.42, 0.3, 0.05, 0.02), M(0x16191e, 0.3), 0, 0.3, 0, -0.3);
     add(reg, rbox(0.36, 0.24, 0.01, 0.004), glow(0x2f6f9f, 1), 0, 0.305, 0.032, -0.3);
     add(reg, rbox(0.24, 0.05, 0.24, 0.02), M(0x16191e, 0.4), 0, 0.03, 0);
-    reg.rotation.y = PI;
-    reg.position.set(1.2, 1.06, 0.95);
+    add(reg, rbox(0.46, 0.09, 0.4, 0.015), M(0x23272e, 0.4), 0, 0.02, 0.02);
+    reg.position.set(5.5, 1.08, 1.05);
     g.add(reg);
-    this.counter = new T.Vector3(-0.1, 1.06, 0.85);
+    const pay = sign(['PAY HERE'], 1.6, 0.34, C);
+    pay.position.set(6.9, 2.05, 1.1);
+    g.add(pay);
+    add(g, cyl(0.02, 0.02, 0.85, 12), M(0x20252d, 0.5), 6.9, 1.48, 1.08);
+    // rope line for the queue
+    for (const x of [-0.8, 1, 2.8]) {
+      add(g, cyl(0.03, 0.03, 0.95, 16), M(0xc9ced6, 0.2, 0.9), x, 0.48, -1.05);
+      add(g, cyl(0.15, 0.16, 0.03, 26), M(0xc9ced6, 0.2, 0.9), x, 0.015, -1.05);
+    }
+    for (const x of [0.1, 1.9]) add(g, new T.TorusGeometry(1.2, 0.018, 8, 26, 1.7), M(color, 0.8), x, 1.98, -1.05, 0, 0, -PI / 2 - 0.85);
     this.cam = { p: [0, 2.35, 4.1], l: [0, 1.35, -1.6], f: 52 };
     const man = this.actor(
       new Actor({
@@ -883,11 +958,15 @@ export class Shop extends Venue {
     );
     man.h.meshes.body.material = M(0xe9e9ec, 0.35);
     for (const k of ['eyes', 'brow']) man.h.meshes[k].visible = false;
-    man.at(-5.3, -3.6, 0.7);
+    man.at(-8.6, 0.4, 0.7);
     man.play('hips');
     man.update(0.016);
     this.actors.pop();
     this.man = man;
+  }
+  dispose() {
+    this.man.dispose();
+    super.dispose();
   }
   stock(k, n) {
     this.shelf[k].items.forEach((o, i) => (o.visible = i < n));

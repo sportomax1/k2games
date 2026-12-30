@@ -2,17 +2,17 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { Actor, npc, npcSpec, coachSpec } from './people.js';
-import { Venue, M, rbox, add, cyl, sign, room, glow } from './venues.js';
-import { panel, label } from './station.js';
-import { Walk } from './walk.js';
-import { World, Body, place, conduct } from './world.js';
-import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, near } from './ring.js';
+import { M, rbox, add, cyl, sign, glow } from './venues.js';
+import { label } from './station.js';
+import { DEPT, Office } from './office.js';
+import { Walk, Floor } from './walk.js';
+import { World, Body, place, conduct, exitOf } from './world.js';
+import { ringOf, SECTIONS, BANKS, PORTS, FRONTS } from './ring.js';
 import { mop } from './jobs-crew.js';
-import { V, pickOne, letter, shuffle } from './shift.js';
+import { pickOne, letter, shuffle } from './shift.js';
 import { clamp } from './anim.js';
-import { roles, nick } from './data.js';
+import { roles } from './data.js';
 import { makeShift } from './roles.js';
-import { ROOMS } from './rooms.js';
 
 const steel = () => M(0xc9ced6, 0.25, 0.9);
 // ================= MAINTENANCE ======================================================
@@ -313,7 +313,7 @@ const DOOR = {
   store: ['store'],
   gate: ['tickets', 'security'],
   control: ['operations', 'maintenance'],
-  office: ['cfo', 'gm'],
+  office: ['cfo', 'marketing', 'gm'],
   press: ['replay', 'broadcaster'],
   lot: ['parking'],
 };
@@ -391,7 +391,7 @@ export class Intern extends World {
     this.busy = 1;
     this.frozen = 1;
     this.au.ok();
-    await this.app.fade(() => {
+    await this.app.cut(() => {
       this.busy = 0;
       if (this.gone || this.app.shift !== this) return;
       this.away2 = { p: { ...this.p }, yaw: this.me.yaw };
@@ -407,6 +407,7 @@ export class Intern extends World {
       s.role = r;
       this.app.shift = s;
       s.setup();
+      exitOf(s);
       s.t = 0;
       this.now = r;
       this.ui.toast(s.goal || 'Pitch in');
@@ -422,7 +423,10 @@ export class Intern extends World {
     const r = s.result() || { grade: 60 };
     conduct(r, s.trouble);
     const g = Math.round(clamp(r.grade, 0, 100));
-    await this.app.fade(() => {
+    // Finished on foot: carry on from right where you are standing.
+    if (s instanceof Floor && !s.v && Math.abs(s.x) < 16)
+      this.away2 = { p: { lv: 'bowl', x: s.x, z: Math.max(-8.4, s.z), row: null }, yaw: s.me.yaw };
+    await this.app.cut(() => {
       if (this.app.shift !== s) return;
       s.end();
       s.hands?.dispose();
@@ -513,56 +517,6 @@ const SHOP = [
 
 // ================= CFO ==============================================================
 // Four desks, four markets. Price too high and nobody buys; too low and you give it away.
-const DEPT = [
-  {
-    k: 'tickets',
-    n: 'Tickets',
-    i: '🎟️',
-    fair: 48,
-    cost: 6,
-    step: 4,
-    cap: 400,
-    unit: 'seats',
-    c: 0x2b4f86,
-    w: { pre: 1.3, live1: 0.8, half: 0.5, live2: 0.6, post: 0.7 },
-  },
-  {
-    k: 'food',
-    n: 'Food',
-    i: '🍔',
-    fair: 10,
-    cost: 3,
-    step: 1,
-    cap: 260,
-    unit: 'meals',
-    c: 0xb9382c,
-    w: { pre: 0.9, live1: 1, half: 1.6, live2: 0.9, post: 0.7 },
-  },
-  {
-    k: 'parking',
-    n: 'Parking',
-    i: '🅿️',
-    fair: 24,
-    cost: 2,
-    step: 2,
-    cap: 300,
-    unit: 'bays',
-    c: 0x4a5563,
-    w: { pre: 1.3, live1: 0.7, half: 0.5, live2: 0.6, post: 1.2 },
-  },
-  {
-    k: 'merch',
-    n: 'Merch',
-    i: '👕',
-    fair: 40,
-    cost: 14,
-    step: 3,
-    cap: 160,
-    unit: 'items',
-    c: 0x8a2f86,
-    w: { pre: 0.9, live1: 0.8, half: 1.3, live2: 0.9, post: 1.5 },
-  },
-];
 const NEWS = [
   ['tickets', 1.4, '🔥 The team is on a run: everyone wants a seat'],
   ['tickets', 0.7, '📺 Tonight is free on TV: fewer walk-ups'],
@@ -573,46 +527,6 @@ const NEWS = [
   ['merch', 1.45, '🌟 Your star just made the All-Star team'],
   ['merch', 0.7, '🏷️ Knock-off shirts are on sale down the street'],
 ];
-class Office extends Venue {
-  constructor(club, color, tv) {
-    super(club);
-    const g = this.group;
-    room(g, 14, 10, 3.8, M(0x3b4049, 0.8), M(0x29303a, 0.9), -1.4);
-    add(g, rbox(14, 0.5, 0.05, 0.02), M(color, 0.6), 0, 3.3, -6.35);
-    const s = sign([nick(club) + ' BUSINESS OFFICE'], 4.6, 0.5, '#' + color.toString(16).padStart(6, '0'));
-    s.position.set(0, 3.3, -6.3);
-    g.add(s);
-    for (const x of [-3.6, 0, 3.6]) add(g, rbox(1.6, 0.05, 0.4, 0.02), glow(0xfff1d6, 2), x, 3.75, -2);
-    this.desks = DEPT.map((d, i) => {
-      const x = -4.5 + i * 3,
-        q = new T.Group();
-      q.position.set(x, 0, -3.6);
-      add(q, rbox(2.2, 0.08, 0.8, 0.02), M(0x8a6238, 0.5), 0, 0.78, 0);
-      for (const lx of [-0.95, 0.95]) add(q, rbox(0.08, 0.76, 0.7, 0.02), M(0x23282f, 0.5), lx, 0.38, 0);
-      const p = panel(2, 1.35, 260);
-      add(q, rbox(2.1, 1.45, 0.08, 0.02), M(0x14181f, 0.4, 0.4), 0, 1.75, -0.36);
-      p.m.position.set(0, 1.75, -0.31);
-      q.add(p.m);
-      add(q, rbox(2.2, 0.03, 0.82, 0.01), M(d.c, 0.5), 0, 0.735, 0);
-      // stock, as crates on the floor beside the desk
-      const st = [];
-      for (let c = 0; c < 6; c++)
-        st.push(
-          add(q, rbox(0.34, 0.26, 0.34, 0.02), M(0xb98a55, 0.8), 1.32 + (c % 2) * 0.02, 0.13 + (c % 3) * 0.27, -0.2 + Math.floor(c / 3) * 0.38),
-        );
-      g.add(q);
-      return { x, p, st };
-    });
-    const t = tv(1.9);
-    t.position.set(0, 1.9, -6.2);
-    t.visible = false;
-    g.add(t);
-    this.tvM = tv(1.5);
-    this.tvM.position.set(-6.8, 2.2, -0.6);
-    this.tvM.rotation.y = Math.PI / 2;
-    g.add(this.tvM);
-  }
-}
 export class CFO extends Walk {
   setup() {
     this.title = 'Business office';

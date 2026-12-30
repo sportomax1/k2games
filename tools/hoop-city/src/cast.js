@@ -84,6 +84,8 @@ export function castOf(app, role) {
     broadcaster: () => [staff(7, { top: 0x3c6a9c, headset: true, ...dark }), 'carry', camera()],
     concessions: () => [staff(6, { top: K.court, bottom: 0x1c2027, cap: K.court }), 'carry', tray()],
     maintenance: () => [staff(2, { top: 0xe58a2b, cap: 0xe58a2b, bottom: 0x2b3950 }), 'carry', mop()],
+    marketing: () => [staff(5, { top: 0xd6336c, bottom: 0x20242c }), 'phone'],
+    couch: () => [staff(3, { top: K.court, bottom: 0x6b7280 }), 'carry', tray()],
     cfo: () => [new Actor(coachSpec(1, 0x26324a)), 'phone'],
     intern: () => [staff(8, { top: 0xffc72c, cap: K.court, bottom: 0x2b3950 }), 'carry', tray()],
     parking: () => [staff(3, { top: 0xd8ff2f, cap: 0xff7a1f, ...dark }), 'traffic'],

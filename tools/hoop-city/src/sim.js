@@ -135,7 +135,7 @@ export class Sim {
       o: {},
       stun: 0,
       cd: 0,
-      think: Math.random() * 0.3,
+      think: this.rnd() * 0.3,
       tx: 0,
       tz: 0,
       sp: 0,
@@ -196,7 +196,12 @@ export class Sim {
     const i = this.idx(p);
     return this.humans.find(c => c.t === p.t && this.S[c.k] === i);
   }
+  // Locked to one spot in the lineup: control never moves to a teammate.
+  get lock() {
+    return this.o.lock != null && !this.p2 ? this.o.lock : null;
+  }
   take(c, i) {
+    if (this.lock != null) i = this.lock;
     const S = this.S,
       o = this.humans.find(q => q !== c && q.t === c.t);
     if (o && S[o.k] === i) S[o.k] = S[c.k];
@@ -213,7 +218,7 @@ export class Sim {
   }
   seat() {
     this.humans.forEach(c => {
-      this.S[c.k] = c.t * 5;
+      this.S[c.k] = this.lock ?? c.t * 5;
     });
     const h = this.humans;
     if (h[1]?.t === 0) this.S.active2 = 1;
@@ -309,12 +314,15 @@ export class Sim {
     S.spot = spot;
     const L = S.pl.filter(p => p.t === t);
     let b = L[3];
-    if (!spot.any) b = L.slice(1).sort((a, c) => hyp(a.x - spot.x, a.z - spot.z) - hyp(c.x - spot.x, c.z - spot.z))[0];
+    if (!spot.any)
+      b = L.slice(1)
+        .filter(p => !this.user.on || t || this.idx(p) !== this.lock)
+        .sort((a, c) => hyp(a.x - spot.x, a.z - spot.z) - hyp(c.x - spot.x, c.z - spot.z))[0];
     S.inb = this.idx(b);
     S.ball.mode = 'held';
     S.ball.owner = S.inb;
     L.forEach(p => (p.act = null));
-    for (const c of this.humans) S[c.k] = c.t * 5 + (c.t === t ? 0 : b.s ? 0 : 1);
+    for (const c of this.humans) S[c.k] = this.lock ?? c.t * 5 + (c.t === t ? 0 : b.s ? 0 : 1);
     const h = this.humans;
     if (h[1] && h[1].t === h[0].t) S.active2 = S.active ? 0 : b.s === 1 && t === 0 ? 2 : 1;
   }
@@ -380,7 +388,8 @@ export class Sim {
       for (let s = 0; s < 5; s++) {
         const p = this.S.pl[t * 5 + s],
           b = this.rec(p);
-        const auto = t === 1 || this.o.autoSubs || (!this.user.on && !this.coach);
+        // Locked to one player: they sit only when they foul out.
+        const auto = (t === 1 || this.o.autoSubs || (!this.user.on && !this.coach)) && !(t === 0 && s === this.lock && this.user.on);
         if (b.out || (auto && b.energy < (late ? 0.25 : 0.5))) {
           const c = this.bench[t]
             .filter(x => !x.out && !this.S.lineup[t].includes(x.i) && (x.energy > b.energy + 0.15 || b.out))
@@ -943,7 +952,7 @@ export class Sim {
     }
     if (S.phase === 'ft') {
       const f = S.ft;
-      if (S.pl[f.p].t === T && f.st === 'set') {
+      if (S.pl[f.p].t === T && f.st === 'set' && (this.lock == null || this.lock === f.p)) {
         if (k === 'shoot' && !f.held) {
           f.held = true;
           f.c = 0;
@@ -965,7 +974,8 @@ export class Sim {
     } else if (k === 'pass') {
       if (own) this.pass(p, a != null ? S.pl[T * 5 + a] : this.bestPass(p, dv));
       else if (mine && this.owner?.t === T) {
-        if (this.human(this.owner)) this.act(p, 'call4ball');
+        if (this.lock != null) this.callFor(p);
+        else if (this.human(this.owner)) this.act(p, 'call4ball');
         else this.take(c, S.ball.owner);
       } else this.switchDef(c);
     } else if (k === 'switch') {
@@ -988,9 +998,36 @@ export class Sim {
       else if (!mine) this.take(c, T * 5 + a);
     }
   }
+  // Ask for the ball. The handler looks up a moment later, unless you are smothered.
+  callFor(p) {
+    const S = this.S;
+    if (S.call && S.t - S.call.t < 1.4) return;
+    if (!p.act) this.act(p, 'call4ball');
+    S.call = { i: this.idx(p), t: S.t };
+    this.ev('callball', { p: S.call.i });
+  }
+  callTick() {
+    const S = this.S,
+      c = S.call;
+    if (!c || c.done || S.t - c.t < 0.35) return;
+    const o = this.owner,
+      p = S.pl[c.i];
+    if (S.phase !== 'live' || !o || o.t !== p.t || o === p) return void (c.done = 1);
+    if (S.t - c.t > 2.6) {
+      c.done = 1;
+      return this.ev('covered', { p: c.i });
+    }
+    if (o.shot || (o.act && o.act !== 'pumpfake')) return;
+    // They will not force it: you have to be open, with nobody in the lane.
+    const d = Math.min(...S.pl.filter(q => q.t !== p.t).map(q => hyp(q.x - p.x, q.z - p.z)));
+    if (d < 0.9 || this.lane(o, p) > 0.25 || o.x * this.dir(o.t) < 0) return;
+    c.done = 1;
+    this.pass(o, p);
+  }
   switchDef(c, a) {
     const S = this.S,
       b = S.ball;
+    if (this.lock != null) return;
     if (a != null) {
       this.take(c, c.t * 5 + a);
       return;
@@ -1124,6 +1161,7 @@ export class Sim {
       }
     }
     if (b.low && !(this.owner?.mv > 0)) b.low = 0;
+    if (S.call) this.callTick();
     switch (S.phase) {
       case 'tip':
         this.tipStep();
@@ -1376,7 +1414,7 @@ export class Sim {
         this.act(p, 'triple');
       }
     } else if (f.st === 'set') {
-      const man = this.humans.some(x => x.t === p.t) && this.o.manualFT && !this.autoFT;
+      const man = this.humans.some(x => x.t === p.t) && (this.lock == null || this.lock === this.idx(p)) && this.o.manualFT && !this.autoFT;
       if (man && !f.held) {
         if (f.tm > 9) {
           f.held = true;
