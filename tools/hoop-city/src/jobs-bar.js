@@ -339,7 +339,7 @@ export class Bartender extends Walk {
     if ((this.spawnT -= dt) < 0) {
       this.arrive();
       // A rush arrives together: two straight away, then a steady line.
-      this.spawnT = this.key === 'half' && !this.many++ ? 0.6 : every / this.rush;
+      this.spawnT = this.key === 'half' && !this.many++ ? 0.6 : every / this.rush / this.app.vibe.here;
     }
     for (const c of [...this.C]) {
       if (!c.sat || c.st === 'drink' || c.by || (this.qm && c === this.next)) continue;

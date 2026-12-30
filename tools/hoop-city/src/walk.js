@@ -8,6 +8,7 @@ import { clamp, lerp } from './anim.js';
 import { npc, mine } from './people.js';
 import { Mate, rest } from './crew.js';
 import { Mini } from './mini.js';
+import { Quiet } from './quiet.js';
 
 const R = new T.Raycaster();
 const P = new T.Vector2();
@@ -225,7 +226,7 @@ export class Walk extends Station {
     this.frozen = 1;
     this.qm = new Mini(this, g, (ok, i) => {
       this.qm = null;
-      this.frozen = 0;
+      this.frozen = this.sat ? 1 : 0;
       done(ok, i);
     });
   }
@@ -241,14 +242,14 @@ export class Walk extends Station {
         ...(l ? { shoot: l } : this.idleAct && !this.at ? { shoot: this.idleAct() } : {}),
         ...(q ? { pass: q } : {}),
         ...(this.mates && !(this.callT > 0) ? { skill: `Ask ${this.mates[0].name}` } : {}),
-        ...(this.quiet?.label ? { steal: this.quiet.label } : {}),
+        ...(this.help1?.label ? { timeout: this.help1.label } : {}),
         ...this.extra?.(),
       },
     };
   }
   down(s) {
     if (this.qm) return this.qm.down(s);
-    if (s === 'steal' && this.quiet?.label) return this.quiet.take();
+    if (s === 'timeout' && this.help1?.label) return this.help1.take();
     if (s === 'pass') return this.second2?.();
     if (s === 'skill' && this.mates) return this.callMates();
     if (s !== 'shoot') return this.other?.(s);
@@ -279,7 +280,14 @@ export class Walk extends Station {
     this.callT = (this.callT || 0) - dt;
     this.mates?.forEach(m => m.update(dt));
     this.qm?.tick(dt);
+    this.helpTick(dt);
     this.mark(dt);
+  }
+  // Something small to do while the arrow has nowhere to send you.
+  helpTick(dt) {
+    if (!this.live || this.app.shift !== this || this.fin) return;
+    if (!this.help1) this.help1 = new Quiet(this);
+    if (!this.help1.own) this.help1.tick(dt, !this.aim && !this.work && !this.sub && !this.held);
   }
   route(x, z) {
     return this.way(x, z);

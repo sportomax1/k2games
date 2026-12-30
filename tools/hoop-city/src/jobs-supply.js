@@ -99,8 +99,10 @@ export class Logistics extends World {
     this.stack();
     this.au.tone(200, 0.08, { v: 0.14 });
     if (this.on.length < 2 || this.sub) return;
-    this.ask({ k: 'steer', title: 'Tip it back and find the balance', hold: 1.6 }, ok => {
+    // Each slip teaches you something: the next try needs less.
+    this.ask({ k: 'steer', title: 'Tip it back and find the balance', hold: Math.max(0.7, 1.6 - (this.slip || 0) * 0.35) }, ok => {
       if (ok) return this.ui.toast('Loaded and level', 'good');
+      this.slip = (this.slip || 0) + 1;
       this.on.pop();
       this.stack();
       this.au.boom();

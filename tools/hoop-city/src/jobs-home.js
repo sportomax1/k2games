@@ -283,16 +283,22 @@ export class Couch extends Walk {
     if (this.ph.open) return { stick: true, slots: { shoot: 'Select', pass: 'Put away' }, choices: this.ph.choices };
     const mob = [{ icon: '📱', label: 'Phone', sub: this.ph.new ? `${this.ph.new} new` : 'Fantasy, picks' }];
     if (!this.sat) return { ...super.controls(), ...(this.load || this.work ? {} : { choices: mob }) };
+    if (this.qm) return this.qm.controls();
     const c = this.canCall;
     return {
       choices: mob,
       stick: true,
-      slots: { ...(c ? { shoot: 'They score', pass: 'They get stopped' } : {}), skill: 'Cheer', steal: 'Get up' },
+      slots: {
+        ...(c ? { shoot: 'They score', pass: 'They get stopped' } : {}),
+        skill: 'Cheer',
+        steal: 'Get up',
+        ...(this.help1?.label ? { timeout: this.help1.label } : {}),
+      },
     };
   }
   choice(i) {
     if (this.ph.open) return this.ph.go(i);
-    if (i || this.load || this.work) return;
+    if (i || this.load || this.work || this.qm) return;
     this.frozen = 1;
     this.vx = this.vz = 0;
     this.act('phone', 0.8);
@@ -307,7 +313,7 @@ export class Couch extends Walk {
       }
       return;
     }
-    if (!this.sat) return super.down(s);
+    if (!this.sat || this.qm || s === 'timeout') return super.down(s);
     if (s === 'steal') return this.stand();
     if (s === 'skill') return this.cheer();
     if (!this.canCall || !['shoot', 'pass'].includes(s)) return;

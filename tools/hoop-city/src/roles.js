@@ -82,9 +82,12 @@ export class PlayerLive extends Shift {
               : { shoot: 'Block', ...(lock == null ? { pass: 'Switch' } : {}), steal: 'Steal', skill: 'Contest', timeout: 'Tactics' },
       choices:
         this.app.opt.chips && (lock == null || (mine && o))
-          ? S.pl
-              .slice(0, 5)
-              .map((p, i) => ({ icon: '#' + this.sim.info(p).number, label: this.sim.info(p).name.split(' ').pop(), on: S.active === i }))
+          ? S.pl.slice(0, 5).map((p, i) => ({
+              icon: '#' + this.sim.info(p).number,
+              label: this.sim.info(p).name.split(' ').pop(),
+              sub: `Legs ${Math.round((this.sim.rec(p).energy * 100) / 5) * 5}%`,
+              on: S.active === i,
+            }))
           : [],
     };
   }
@@ -398,6 +401,14 @@ class CoachLive extends Shift {
       ],
     };
   }
+  // Somebody is on a run. Stopping it is what timeouts are for.
+  onRun(t, n) {
+    this.runs = t === 1 ? n : 0;
+    if (t === 1) {
+      this.ui.toast(`They have ${n} straight. Think about a timeout`, 'bad');
+      this.app.input.feel('nope');
+    }
+  }
   choice(i) {
     const o = this.sim.o,
       cyc = (k, L) => {
@@ -418,6 +429,12 @@ class CoachLive extends Shift {
     if (s === 'timeout') {
       if (this.sim.timeout(0)) {
         this.ui.big('TIMEOUT', nick(this.app.sel.mine));
+        if (this.runs) {
+          this.sim.shift(0, 0.12);
+          this.hit('Smart timeout: you broke up their run', 14);
+          this.app.vibe.run = [0, 0];
+          this.runs = 0;
+        }
         this.au.whistle(2);
         this.app.tactics('huddle');
       } else this.ui.toast('Timeout only at a stoppage or with the ball', '');
@@ -684,9 +701,12 @@ class RefLive extends Shift {
     this.rx = [];
   }
   controls() {
-    return { stick: true, slots: { shoot: 'Foul', pass: 'Travel', skill: '3 seconds' } };
+    if (this.mini) return this.mini.controls();
+    return { stick: true, slots: { shoot: 'Foul', pass: 'Travel', skill: '3 seconds', ...(this.beef ? { timeout: 'Talk to the coach' } : {}) } };
   }
   down(s) {
+    if (this.mini) return this.mini.down(s);
+    if (s === 'timeout' && this.beef) return this.talk();
     const type = { shoot: 'foul', pass: 'travel', skill: '3sec' }[s];
     if (!type || this.cd > 0) return;
     const r = this.sim.refCall(type);
@@ -705,9 +725,32 @@ class RefLive extends Shift {
     if (e.k === 'missedcall')
       this.miss(`Missed: ${{ foul: 'foul', travel: 'travel', '3sec': 'three seconds' }[e.type]} on #${this.sim.info(this.S.pl[e.by]).number}`);
     if (e.k === 'infraction') this.hintT = 0;
+    if (e.k === 'foul' && this.t > (this.beefT ?? 12)) {
+      this.beef = 9;
+      this.beefT = this.t + 30;
+    }
+  }
+  act(a) {
+    this.r.play(a === 'phone' ? 'wave' : a);
+  }
+  // Every whistle upsets one bench. How you handle it is half the job.
+  talk() {
+    this.beef = 0;
+    const [title, line, opts, ans, yes] = pickOne([
+      ['“How is that a foul?!”', 'The coach stayed in the box', ['Explain it', 'Warn', 'Technical'], 0, 'Heard and settled'],
+      ['“Call it at both ends!”', 'The coach is a step onto the floor', ['Ignore', 'Warn', 'Technical'], 1, 'Back in the box'],
+      ['“You are a joke, ref!”', 'Already warned, and still shouting', ['Laugh', 'Explain it', 'Technical'], 2, 'Point made. The benches settle'],
+      ['“What did you see?”', 'A fair question, asked calmly', ['Explain it', 'Walk away', 'Warn'], 0, 'The coach nods'],
+    ]);
+    this.mini = new Mini(this, { k: 'pick', t: 8, title, card: [['Coach', line]], opts, ans }, ok => {
+      this.mini = null;
+      ok ? this.hit(yes, 9) : this.ui.toast(`Better: ${opts[ans].toLowerCase()}`);
+    });
   }
   update(dt) {
     this.cd = (this.cd || 0) - dt;
+    this.beef = Math.max(0, (this.beef || 0) - dt);
+    this.mini?.tick(dt);
     const I = this.app.input,
       c = this.app.stage.camera,
       r = this.r,
@@ -751,6 +794,7 @@ class RefLive extends Shift {
   }
   end() {
     this.sim.ref = false;
+    this.mini?.close();
     this.m.userRef = null;
     this.r.a.stop();
     this.app.day.calls = (this.app.day.calls || []).concat([[this.good, this.bad]]);
@@ -1112,7 +1156,10 @@ class Practice extends Shift {
   }
   result() {
     const r = this.res;
-    return { grade: r.length ? Math.round(r.reduce((a, x) => a + x[1], 0) / r.length) : 0, lines: r.map(([a, b]) => [a, b + '%']) };
+    return {
+      grade: r.length ? Math.round(r.reduce((a, x) => a + x[1], 0) / r.length) : 0,
+      lines: [...r.map(([a, b]) => [a, b + '%']), ...(r.length > 1 ? [['Work on next', [...r].sort((a, b) => a[1] - b[1])[0][0]]] : [])],
+    };
   }
 }
 
@@ -1171,7 +1218,15 @@ class FanLive extends Shift {
     if (p.open && !this.shirt) return { stick: true, slots: { shoot: 'Select', pass: 'Put away' }, choices: p.choices };
     return {
       stick: true,
-      slots: this.shirt ? { shoot: 'Jump and catch!' } : { shoot: 'Cheer', pass: 'De-fense', skill: 'Start wave', steal: 'Boo' },
+      slots: this.shirt
+        ? { shoot: 'Jump and catch!' }
+        : {
+            shoot: 'Cheer',
+            pass: 'De-fense',
+            skill: 'Start wave',
+            steal: 'Boo',
+            ...(this.app.vibe.leaving && !this.stayed ? { timeout: 'Stay or go?' } : {}),
+          },
       choices: [
         { icon: '📱', label: 'Phone', sub: p.ord?.here ? 'Food is here' : p.new ? `${p.new} new` : this.app.credits() + ' cr' },
         ...(this.fun1.item ? [this.fun1.item] : []),
@@ -1202,6 +1257,7 @@ class FanLive extends Shift {
       if (s === 'shoot') this.ph.press();
       return;
     }
+    if (s === 'timeout') return this.app.vibe.leaving && !this.stayed ? this.stay() : null;
     if (this.cd > 0) return;
     this.cd = 0.45;
     const c = this.cue(),
@@ -1241,6 +1297,34 @@ class FanLive extends Shift {
         : this.miss('That’s our team!');
     }
     this.noise = Math.min(1, this.noise + 0.22);
+  }
+  // Your row is picking up its coats.
+  stay() {
+    this.stayed = 1;
+    this.mini = new Mini(
+      this,
+      {
+        k: 'pick',
+        t: 9,
+        title: 'Your friends want to beat the traffic',
+        card: [
+          ['The game', 'Looks over'],
+          ['The parking lot', 'Filling up'],
+        ],
+        opts: ['Stay to the end', 'Beat the traffic'],
+      },
+      (ok, i) => {
+        this.mini = null;
+        if (i === 1) {
+          this.ui.big('Off you go', 'Home before the highlights');
+          this.fin = true;
+          return;
+        }
+        this.lines.push(['Stayed to the end', 'True fan']);
+        this.app.vibe.boost(0.08);
+        this.hit('True fan. Your row sits back down', 16);
+      },
+    );
   }
   react(a) {
     this.pals.forEach((p, i) =>

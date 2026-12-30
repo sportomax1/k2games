@@ -1,5 +1,6 @@
 // Hoop City: application shell. Owns the frame loop, the game-day timeline,
 // the HUD and every menu. Jobs live in roles.js, the match in sim.js/match.js.
+import { Vibe } from './vibe.js';
 import { wrap } from './shift.js';
 import { loadAssets } from './assets.js';
 import { Stage } from './render.js';
@@ -124,6 +125,7 @@ class App {
     this.ui = new UI(this);
     this.buildHud();
     this.chat = new Chat(this);
+    this.vibe = new Vibe(this);
     this.lookInit();
     addEventListener('resize', () => {
       this.stage.resize();
@@ -332,7 +334,7 @@ class App {
     });
     this.posed = null;
     this.acc = 0;
-    m.arena.setFill(this.day.fill);
+    m.arena.setFill(this.day.fill * (this.day.here ?? 1));
   }
   fade(fn) {
     this.fader.classList.add('on');
@@ -455,10 +457,14 @@ class App {
         this.act?.event(e);
         this.pickEvent(e);
         this.chat.event(e);
+        this.vibe.event(e);
         this.call(e);
       }
     }
     this.chat.tick(dt);
+    if (!home) this.vibe.tick(paused ? 0 : dt);
+    m.arena.calm = this.opt.calm;
+    m.arena.phones = !home && s && s.role === 'singer' ? 1 : 0;
     if (!paused && !home) this.pulseTick(dt);
     this.poseTick(dt);
     this.preview?.update(dt);
@@ -510,7 +516,11 @@ class App {
       this.venue
         ? 0.06
         : this.opt.sound
-          ? clamp((m.arena.U?.uEx?.value ?? 0.2) * (home ? 0.35 : 0.9) * (this.phase === 'pre' && !home ? 0.5 : 1), 0, 1.2)
+          ? clamp(
+              (m.arena.U?.uEx?.value ?? 0.2) * (home ? 0.35 : 0.9) * (0.45 + 0.6 * (m.arena.fill ?? 0.9)) * (this.phase === 'pre' && !home ? 0.5 : 1),
+              0,
+              1.2,
+            )
           : 0,
       dt,
     );

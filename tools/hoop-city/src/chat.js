@@ -1,5 +1,6 @@
 // What people around you are saying. Fans, staff, players and whole sections: short
 // bubbles over heads, picked from who is near the camera and what the game is doing.
+import { leaveLine } from './vibe.js';
 import * as T from 'three';
 import { h } from './ui.js';
 import { everyone } from './people.js';
@@ -108,6 +109,7 @@ export class Chat {
         ? pickOne(FLOOR)
         : pickOne(['Loose. Feeling good', 'Let’s get this one', 'Water, please', 'Good look, keep shooting']);
     if (o && (o.stripe || CREW.test(o.cache || ''))) return o.stripe ? pickOne(['Play on', 'Watch the hands', 'Clean']) : pickOne(STAFF);
+    if (app.vibe.leaving && Math.random() < 0.6) return leaveLine(app, app.vibe.margin > 0);
     if (Math.random() < 0.35) return pickOne(FAN.any);
     if (FAN[ph]) return pickOne(FAN[ph]);
     const H = app.match.homeT,
@@ -129,6 +131,15 @@ export class Chat {
     this.box.append(n);
     this.L.push({ a, p, n, t: big ? 1.7 : 2.1 + text.length * 0.045 });
     if (a) a.hush = this.app.time + 12;
+  }
+  // The same words from several places in the stands.
+  shout(text, n = 3) {
+    if (!this.rate || this.busy()) return;
+    for (let i = 0; i < n; i++) {
+      const p = this.seat();
+      if (p) setTimeout(() => !this.busy() && this.say(null, p, text, 1), i * 240);
+    }
+    this.t = 2;
   }
   // Something you typed yourself: always shown, whatever the setting for everyone else.
   mine(a, text, second) {
@@ -181,7 +192,9 @@ export class Chat {
     }
     // Chants build on defense and when it is close, louder in a full house.
     if (this.rate && (this.ct -= dt * (0.6 + (this.app.match.arena.fill || 0.8) * 0.5)) < 0 && this.app.day.live && S.phase === 'live') {
-      this.ct = 15 + Math.random() * 12;
+      this.ct = (15 + Math.random() * 12) * (1.7 - this.app.vibe.e);
+      // Nobody chants in a flat building.
+      if (this.app.vibe.e < 0.26) return;
       const d = S.poss !== this.app.match.homeT;
       this.chant(d ? 'd' : 'go', 4);
       this.app.match.arena.cheer(0.55, 1.6);

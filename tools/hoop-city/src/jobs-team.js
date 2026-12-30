@@ -477,7 +477,7 @@ export class Assist extends Floor {
     }
     if ((this.gT -= dt) < 0 && this.needs.length < (brk ? 3 : 2)) {
       this.ask();
-      this.gT = (brk ? 2 : 5.5) / this.rush;
+      this.gT = (brk ? 2 : 4.2) / this.rush;
     }
     const sit = this.sitters();
     for (const n of [...this.needs]) {

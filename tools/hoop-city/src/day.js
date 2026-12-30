@@ -68,7 +68,8 @@ export const dayMixin = {
     this.clearShift();
     this.phase = k;
     this.day.live = false;
-    this.match.arena.setFill(k === 'pre' ? this.day.fill * 0.7 : k === 'post' ? this.day.fill * 0.8 : this.day.fill);
+    this.vibe.enter(k);
+    this.match.arena.setFill(this.day.fill * (k === 'pre' ? 0.7 : k === 'post' ? 0.8 * this.day.here : this.day.here));
     this.match.buzz = clamp((this.day.crowd || 0) * 0.3, -0.1, 0.2);
     this.lookReset();
     this.zoom = this.opt.zoom;
@@ -442,6 +443,7 @@ export const dayMixin = {
               goals.map(g => h('li' + (g.ok ? '.ok' : '.no'), {}, g.t)),
             )
           : null,
+        live && !practice && !this.day.event ? h('p', {}, this.vibe.line()) : null,
         fresh.length && !practice ? h('p', {}, `Objectives paid ${paidOut} credits.`) : null,
         rank ? h('p.boss', {}, advice(r, s, goals)) : null,
         rank ? this.rankBar(rank) : null,

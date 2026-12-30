@@ -28,6 +28,9 @@ export const TIPS = {
   custodian: 0.1,
 };
 
+// Jobs that move the mood of the whole building.
+export const LIFTERS = ['dj', 'mascot', 'cheer', 'band', 'hype', 'jumbotron', 'fan', 'singer', 'marketing'];
+
 export class Shift {
   constructor(app, key) {
     this.app = app;
@@ -117,11 +120,12 @@ export class Shift {
     this.au.cash?.();
   }
   hit(txt, n = 10) {
-    if (Math.random() < (TIPS[this.role] || 0)) {
+    if (Math.random() < (TIPS[this.role] || 0) * (0.65 + (this.app.vibe?.e ?? 0.5) * 0.7)) {
       const $ = 1 + Math.floor(Math.random() * 5);
       this.tip($);
       txt += `  ·  $${$} tip`;
     }
+    if (LIFTERS.includes(this.role)) this.app.vibe?.boost(0.018);
     this.good++;
     this.streak++;
     this.best = Math.max(this.best, this.streak);

@@ -529,7 +529,7 @@ export class Store extends Walk {
     const busy = this.key === 'pre' ? 0 : 1;
     if ((this.spawnT -= dt) < 0 && this.L.length < (this.app.q === 'low' ? 5 : 7)) {
       this.arrive();
-      this.spawnT = (busy ? 5 : 6.5) / this.rush;
+      this.spawnT = (busy ? 5 : 6.5) / this.rush / (this.key === 'post' ? this.app.vibe.here : 1);
     }
     for (const c of [...this.L]) {
       if (c.bag) {

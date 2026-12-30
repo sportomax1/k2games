@@ -128,6 +128,7 @@ export const hudMixin = {
         this.day.event?.type,
         this.day.live,
         S.mom > 0.4,
+        Math.round(this.vibe.e * 25),
         S.mom < -0.4,
       ].join();
     if (key !== this.hk) {
@@ -152,6 +153,7 @@ export const hudMixin = {
           'div.c',
           {},
           h('b', {}, S.phase === 'final' ? 'FINAL' : S.phase === 'idle' ? 'TONIGHT' : m.clk),
+          this.day.live ? h('u.mood', { title: this.vibe.mood }, h('i', { style: `width:${Math.round(this.vibe.e * 100)}%` })) : null,
           h('span', {}, S.phase === 'idle' ? 'Tip-off soon' : S.phase === 'break' && S.half ? 'Halftime' : m.per(this.sim)),
         ),
         ...(sh !== '' ? [h('div.s' + (sh <= 5 ? '.low' : ''), {}, String(sh))] : []),

@@ -1234,7 +1234,7 @@ export const menusMixin = {
         : 'Practice gym';
     this.pm = this.panel(
       'Paused',
-      sub,
+      live && day && !this.day.event ? `${sub}. ${this.vibe.line()}` : sub,
       h(
         'div.menu',
         {},

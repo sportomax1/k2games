@@ -227,6 +227,13 @@ export class Audio {
   roar(v = 1) {
     this.burst(1000, 0.5, 2.2, 0.5 * v, { a: 0.16, rate: 1, rev: 1 });
   }
+  // A low, long complaint from the stands.
+  boo(v = 0.5) {
+    const t = this.c?.currentTime;
+    if (t == null || t < (this.booT || 0)) return;
+    this.booT = t + 5;
+    this.burst(260, 2.2, 1.6, 0.5 * v, { a: 0.25, to: 190, rate: 0.7 });
+  }
   aww() {
     this.burst(480, 1.4, 1.1, 0.4, { a: 0.1, to: 260, rate: 0.8 });
   }

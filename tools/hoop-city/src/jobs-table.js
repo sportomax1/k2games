@@ -164,7 +164,7 @@ export class ClockLive extends Table {
     this.prop(pads, -3, -9.2, 0.86);
     // The board shows what you have posted, not what has happened.
     this.m.posted = [...this.S.score];
-    this.quiet = new Quiet(this);
+    this.help1 = new Quiet(this, true);
     this.owe = [];
     this.hung = 0;
     this.going = false;
@@ -347,7 +347,7 @@ export class ClockLive extends Table {
     const dead = !live && !this.need && live === this.going;
     this.aim = this.side && dead ? (this.side.k === 'horn' ? this.sHorn : this.sFoul) : this.on ? null : this.sMain;
     const o = this.on && live === this.going && this.owe[0];
-    this.quiet.tick(dt, this.on && live && this.going && !this.need && !this.owe.length && !this.side && S.clock > 4);
+    this.help1.tick(dt, this.on && live && this.going && !this.need && !this.owe.length && !this.side && S.clock > 4);
     this.task(
       this.need
         ? `Reset the shot clock to ${this.need.n}`
@@ -401,7 +401,7 @@ export class StatsLive extends Table {
     this.o.blocks = [[0, -9.15, 7.4, 0.8]];
     this.o.cam.lim = [-7, 7];
     this.q = [];
-    this.quiet = new Quiet(this);
+    this.help1 = new Quiet(this, true);
     this.pads = [0, 1].map(t => {
       const x = t ? 2.6 : -2.6,
         u = this.unit(x, 1.2, 0.56),
@@ -529,7 +529,7 @@ export class StatsLive extends Table {
       brk = ['timeout', 'break'].includes(this.S.phase);
     this.aim = this.sheet && (brk || !e) ? this.sCo : e ? this.pads[e.t].s : null;
     const here = this.at?.t != null && this.first(this.at.t);
-    this.quiet.tick(dt, !e && !(this.sheet && brk));
+    this.help1.tick(dt, !e && !(this.sheet && brk));
     this.task(
       here
         ? `Log the ${here.what}: ${this.app.opt.level === 0 ? here.num : 'who was it?'}`

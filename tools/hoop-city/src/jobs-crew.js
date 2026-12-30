@@ -266,8 +266,10 @@ export class ParkingOut extends Walk {
     this.walk = [];
     this.fT = 9;
     v.lanes.forEach(l => {
-      for (let k = 0; k < 4; k++) this.addCar(l, k);
+      // Whoever left early is already on the highway.
+      for (let k = 0; k < Math.max(2, Math.round(4 * this.app.vibe.here)); k++) this.addCar(l, k);
     });
+    if (this.app.vibe.here < 0.85) this.ui.toast('Many left early: shorter lines tonight');
     this.tags = ['North lot', 'Main lot', 'South lot', 'Crossing'].map(l => this.tag(h('span', {}, l)));
     this.ui.pinSet(this.tags.map((t, i) => ({ pos: i < 3 ? new T.Vector3(-7 + i * 7, 2.6, 4.6) : new T.Vector3(16.6, 2.4, -1.5), node: t.node })));
     for (let i = 0; i < 4; i++) this.ped();
@@ -1251,7 +1253,8 @@ export class BoxOffice extends Station {
   pins() {
     this.ui.pinSet([
       ...this.Z.map((z, i) => ({ pos: z.p.clone().add(new T.Vector3(0, 1.6, 0)), label: `${z.n}  $${z.c}`, cls: this.left[i] ? 'area' : '' })),
-      { pos: () => V.copy(this.g.position).add(new T.Vector3(0, 3.6, 0)), node: this.tg.node },
+      // Under the people, clear of the price tags behind them.
+      { pos: () => V.copy(this.g.position).add(new T.Vector3(0, -0.9, 0)), node: this.tg.node },
     ]);
   }
   sell(i) {

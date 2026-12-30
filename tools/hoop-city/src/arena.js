@@ -1,4 +1,5 @@
 // The arena: hardwood, hoops, seating bowl with an instanced crowd, jumbotron, LEDs.
+import { Leavers, twinkles } from './vibe.js';
 import { mirror, mirrorU } from './post.js';
 import * as T from 'three';
 import { pack } from './assets.js';
@@ -419,6 +420,8 @@ function crowdGeo() {
   g.setAttribute('aPart', new T.BufferAttribute(part, 1));
   g.setIndex(new T.BufferAttribute(I, 1));
   g.computeVertexNormals();
+  // The same body on its feet, for people walking out.
+  g.userData.stand = new T.BufferAttribute(pose(null, 0, true), 3);
   return g;
 }
 function farGeo() {
@@ -471,6 +474,8 @@ function crowdMat(U) {
         '#include <begin_vertex>',
         `float sd=iFx.x;float fan=iFx.y>.5?uHome:-uHome;float ex=clamp(uEx+fan*.5,0.,1.3);
         float th=.35+.6*fract(sd*7.13);float up=smoothstep(th-.06,th+.12,ex+.05*sin(uT*.7+sd*40.));float w=abs(fract(iFx.z-uWave+.5)-.5);up=max(up,uWave>=0.?1.-smoothstep(.02,.055,w):0.);
+        // Whoever sits right in front of the lens keeps their arms down.
+        up*=smoothstep(2.2,4.2,distance(cameraPosition,(modelMatrix*instanceMatrix*vec4(0.,1.,0.,1.)).xyz));
         float cl=smoothstep(th*.55,th*.55+.12,ex)*(1.-up)*(.5+.5*sin(uT*(13.+sd*5.)+sd*60.));
         vec3 transformed=mix(position,aClap,cl);vec3 pu=aUp;pu.x+=sin(uT*(5.+sd*3.)+sd*30.)*.07*smoothstep(1.3,2.,pu.y);pu.y+=abs(sin(uT*(6.+sd*3.)+sd*50.))*.09*step(1.,ex);transformed=mix(transformed,pu,up);
         transformed.x+=sin(uT*.6+sd*70.)*.018*step(.8,position.y);
@@ -739,14 +744,31 @@ export class Arena {
       for (const k in at) base.setAttribute(k, new T.InstancedBufferAttribute(arr[k], at[k]));
       mesh.frustumCulled = false;
       mesh.userData.max = n;
+      mesh.userData.L = L;
       this.group.add(mesh);
       this.crowds.push(mesh);
     });
+    this.leavers = new Leavers(this, this.crowds, this.crowds[0].geometry, this.U, { high: 48, med: 34, low: 16 }[q]);
+    this.twink = twinkles(order[0].slice(0, 900).concat(order[1].slice(0, 1500)), { high: 700, med: 420, low: 200 }[q]);
+    this.group.add(this.twink);
   }
   setFill(f) {
     this.fill = f;
+    this.leavers.clear();
+    this.crowds.forEach((m, i) => (m.count = this.head(m, i, f)));
+    this.twink.material.uniforms.fill.value = f;
+  }
+  head(m, i, f) {
+    return Math.floor(m.userData.max * clamp(i ? (f - 0.15) / 0.85 : f * 1.12));
+  }
+  // Fewer people than before: each one stands up and walks out, as many at a time as there is room for.
+  empty(f, seen) {
+    this.fill = f;
+    this.twink.material.uniforms.fill.value = f;
     this.crowds.forEach((m, i) => {
-      m.count = Math.floor(m.userData.max * clamp(i ? (f - 0.15) / 0.85 : f * 1.12));
+      const n = Math.min(m.count, this.head(m, i, f));
+      if (seen) for (let k = m.count - 1; k >= n; k--) this.leavers.add(i, k, m.userData.L[k]);
+      m.count = n;
     });
   }
   highlight(sec) {
@@ -995,6 +1017,8 @@ export class Arena {
     }
   }
   cheer(level, hold = 2.2, home = 0) {
+    level *= this.loud ?? 1;
+    if (level > 0.95) this.snapT = 1.6;
     this.exT = Math.max(this.exT, level);
     this.hold = Math.max(this.hold || 0, hold);
     this.U.uHome.value = home;
@@ -1013,6 +1037,16 @@ export class Arena {
     if ((this.hold = (this.hold || 0) - dt) < 0) this.exT = lerp(this.exT, this.base ?? 0.22, Math.min(1, dt * 0.8));
     this.ex += (this.exT - this.ex) * Math.min(1, dt * 3.5);
     this.U.uEx.value = this.ex;
+    this.snapT = Math.max(0, (this.snapT || 0) - dt);
+    this.phk = lerp(this.phk || 0, this.phones || 0, Math.min(1, dt * 1.2));
+    {
+      const u = this.twink.material.uniforms;
+      u.t.value = this.t;
+      u.fl.value = this.calm ? 0 : clamp(this.snapT);
+      u.ph.value = this.phk;
+      u.h.value = innerHeight;
+      this.twink.visible = u.fl.value > 0 || this.phk > 0.02;
+    }
     if (this.wv != null) {
       this.wv += dt * 0.13;
       this.U.uWave.value = this.wv;

@@ -170,11 +170,26 @@ export class UI {
     if (p?.back) p.back();
   }
   toast(t, kind = '') {
+    const old = this.toasts.lastChild;
+    if (old && old.said === t && !old.classList.contains('out')) {
+      // The same thing again: count it instead of stacking it.
+      old.n++;
+      old.textContent = `${t}  ×${old.n}`;
+      this.fade(old);
+      return;
+    }
     const e = h('div.toast' + (kind ? '.' + kind : ''), {}, t);
+    e.said = t;
+    e.n = 1;
     this.toasts.append(e);
-    while (this.toasts.children.length > 3) this.toasts.firstChild.remove();
-    setTimeout(() => e.classList.add('out'), 1700);
-    setTimeout(() => e.remove(), 2100);
+    while (this.toasts.children.length > 2) this.toasts.firstChild.remove();
+    this.fade(e);
+  }
+  fade(e) {
+    clearTimeout(e.t1);
+    clearTimeout(e.t2);
+    e.t1 = setTimeout(() => e.classList.add('out'), 1700);
+    e.t2 = setTimeout(() => e.remove(), 2100);
   }
   big(t, sub, ms = 1500) {
     this._big?.remove();
@@ -349,11 +364,23 @@ export class UI {
     if (!this.pinL) return;
     const w = innerWidth,
       hh = innerHeight;
+    // The small game picture sits on top: labels behind it move to just below.
+    if (!(this.pr1 > performance.now())) {
+      this.pr1 = performance.now() + 500;
+      const e = document.querySelector('.pip'),
+        r = e?.getBoundingClientRect();
+      this.pr = r?.width > 60 ? r : null;
+    }
+    const R = this.pr;
     for (const p of this.pinL) {
       V.copy(typeof p.pos === 'function' ? p.pos() : p.pos).project(cam);
       const vis = V.z < 1 && Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1 && p.hide !== true;
       p.e.style.display = vis ? '' : 'none';
-      if (vis) p.e.style.transform = `translate(-50%,-50%) translate(${(V.x * 0.5 + 0.5) * w}px,${(0.5 - V.y * 0.5) * hh}px)`;
+      if (!vis) continue;
+      const x = (V.x * 0.5 + 0.5) * w;
+      let y = (0.5 - V.y * 0.5) * hh;
+      if (R && x > R.left - 40 && x < R.right + 40 && y > R.top - 10 && y < R.bottom + 24) y = R.bottom + 24;
+      p.e.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`;
     }
   }
 }

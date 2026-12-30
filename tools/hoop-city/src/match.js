@@ -523,7 +523,11 @@ export class Match {
         line: this.boardLine || '',
       });
     this.arena.base =
-      0.2 + (this.buzz || 0) + Math.abs(S.mom) * 0.16 + (S.clock < 30 && S.q >= sim.periods && Math.abs(S.score[0] - S.score[1]) < 6 ? 0.28 : 0);
+      0.2 +
+      (this.buzz || 0) +
+      (this.mood || 0) +
+      Math.abs(S.mom) * 0.16 +
+      (S.clock < 30 && S.q >= sim.periods && Math.abs(S.score[0] - S.score[1]) < 6 ? 0.28 : 0);
     this.arena.update(dt);
   }
   clock(sim) {
