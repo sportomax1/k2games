@@ -330,4 +330,5 @@ window.K2_GAMES = [
   { f: 'slam-dunk-8bit.html', t: '8-BIT SLAM DUNK', i: '🏀', c: '2026-03-11T09:39:54-06:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: '4runner-drive.html', t: '4Runner Trail Drive', i: '🚙', c: '2026-10-13T14:56:07-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: '2048.html', t: '2048', i: '🔢', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
+  { f: 'holiday-hideout.html', t: 'Holiday Hideout', i: '🎮', c: '2026-12-30T06:03:50-07:00', u: '1970-01-01T00:00:00Z', cl: false },
 ];
