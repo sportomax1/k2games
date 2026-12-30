@@ -1,0 +1,242 @@
+// On-screen display during play: score bug, shift card, player plates, name
+// tags, shot meters, lower thirds, and the camera and replay buttons.
+import * as T from 'three';
+import { h, css } from './ui.js';
+import { roles, abbr } from './data.js';
+import { CAMS } from './match.js';
+import { clamp } from './anim.js';
+import { TIED } from './store.js';
+import { HEAT } from './ballfx.js';
+
+const V = new T.Vector3();
+const ICON = {
+  pause: 'M8 5v14M16 5v14',
+  cam: 'M3 7h11v10H3zM14 11l7-4v10l-7-4',
+  replay: 'M4 12a8 8 0 1 0 3-6.2M4 4v5h5',
+  skip: 'M5 5l8 7-8 7zM17 5v14',
+  tactics: 'M5 5l5 5M10 5l-5 5M17 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M9 18c4 0 2-8 8-8',
+};
+const svg = d => h('i', { html: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>` });
+
+export const hudMixin = {
+  buildHud() {
+    const u = this.ui,
+      B = (d, l, f, c = '') => h('button' + c, { type: 'button', title: l, 'aria-label': l, tabindex: '-1', onclick: f }, svg(d));
+    this.fader = h('div.fade');
+    this.bug = h('div.bug');
+    this.chip = h('div.chip');
+    this.plate = h('div.plate');
+    this.names = h('div.names');
+    this.meters = [0, 1].map(n => {
+      const zone = h('u');
+      const fill = h('i');
+      return { node: h('div.meter' + (n ? '.p2' : ''), { style: 'display:none' }, zone, fill), zone, fill, pos: new T.Vector3(), on: false };
+    });
+    this.plate2 = h('div.plate.p2');
+    this.tools = h(
+      'div.tools',
+      {},
+      (this.bTac = B(ICON.tactics, 'Tactics and substitutions', () => this.tactics())),
+      (this.bRep = B(ICON.replay, 'Instant replay', () => this.replay(), '.opt')),
+      (this.bCam = B(ICON.cam, 'Change camera', () => this.cycleCam())),
+      (this.bSkip = B(ICON.skip, 'Skip ahead', () => this.skipAhead())),
+      B(ICON.pause, 'Pause', () => this.pauseMenu()),
+    );
+    u.root.prepend(this.fader, this.names);
+    u.root.insertBefore(this.bug, u.touch);
+    u.root.insertBefore(this.chip, u.touch);
+    u.root.insertBefore(this.plate, u.touch);
+    u.root.insertBefore(this.plate2, u.touch);
+    u.root.append(...this.meters.map(e => e.node));
+    u.root.insertBefore(this.tools, u.toasts);
+    u.root.append(u.toasts, u.layer);
+    this.tagE = [...Array(10)].map(() => {
+      const e = h('span', { style: 'display:none' });
+      this.names.append(e);
+      return e;
+    });
+  },
+  // Shot meter for controller n. It follows the shooter, or stays put if asked to.
+  meter(p, c, ideal = 0.78, w = 0.08, n = 0) {
+    const e = this.meters[n];
+    if (!p) {
+      if (e.on) e.node.style.display = 'none';
+      e.on = false;
+      return;
+    }
+    e.on = true;
+    e.pos.copy(p);
+    const top = 1.12;
+    e.node.style.display = '';
+    e.fill.style.height = clamp(c / top) * 100 + '%';
+    e.fill.className = Math.abs(c - ideal) < w ? 'ok' : '';
+    e.zone.style.bottom = ((ideal - w) / top) * 100 + '%';
+    e.zone.style.height = ((2 * w) / top) * 100 + '%';
+  },
+  third(num, name, sub, color, ms = 2300) {
+    this.th?.remove();
+    const e = (this.th = h(
+      'div.third',
+      { style: `--c:${css(color)}` },
+      h('b', {}, String(num)),
+      h('div', {}, h('strong', {}, name), h('span', {}, sub)),
+    ));
+    this.ui.root.insertBefore(e, this.ui.touch);
+    setTimeout(() => e.remove(), ms);
+  },
+  hud() {
+    const S = this.sim.S,
+      m = this.match,
+      s = this.shift,
+      H = m.homeT,
+      home = this.mode === 'home',
+      key = [
+        S.score,
+        m.clk,
+        Math.ceil(S.shot),
+        S.poss,
+        S.tf,
+        S.to,
+        S.q,
+        S.phase === 'idle',
+        this.mode,
+        this.day.event?.type,
+        this.day.live,
+        S.mom > 0.4,
+        S.mom < -0.4,
+      ].join();
+    if (key !== this.hk) {
+      this.hk = key;
+      const T1 = t => {
+          const b = S.tf[1 - t] >= 5;
+          return h(
+            'div.t' + (S.poss === t && S.phase !== 'idle' ? '.poss' : ''),
+            { style: `--c:${css(m.kits[t].court)}` },
+            h('span', {}, abbr(m.clubs[t])),
+            h('small', { title: 'Timeouts left, team fouls' }, h('i', {}, '●'.repeat(S.to[t])), h('span', {}, b ? 'BONUS' : `Fouls ${S.tf[t]}`)),
+            h('b', {}, String(S.score[t])),
+          );
+        },
+        sh = this.sim.o.shotClock && ['live', 'inbound'].includes(S.phase) ? Math.ceil(Math.max(0, S.shot)) : '';
+      const A = T1(H),
+        Z = T1(1 - H);
+      Z.append(Z.children[1]);
+      this.bug.replaceChildren(
+        A,
+        h(
+          'div.c',
+          {},
+          h('b', {}, S.phase === 'final' ? 'FINAL' : S.phase === 'idle' ? 'TONIGHT' : m.clk),
+          h('span', {}, S.phase === 'idle' ? 'Tip-off soon' : S.phase === 'break' && S.half ? 'Halftime' : m.per(this.sim)),
+        ),
+        ...(sh !== '' ? [h('div.s' + (sh <= 5 ? '.low' : ''), {}, String(sh))] : []),
+        Z,
+      );
+      this.bug.style.display = this.mode === 'practice' || (this.day.event && !this.day.live) ? 'none' : '';
+    }
+    this.chip.style.display = s && !this.intro ? '' : 'none';
+    if (s) {
+      const st = s.status?.() || '',
+        left = this.left(),
+        k = s.title + st + (left == null ? '' : Math.ceil(left));
+      if (k !== this.ck) {
+        this.ck = k;
+        this.chip.replaceChildren(
+          h('b', {}, s.title),
+          h('span', {}, [st, left != null ? `${Math.ceil(left)}s left` : ''].filter(Boolean).join('  ·  ') || roles[s.role]?.name || ''),
+          ...(left != null ? [h('u', {}, h('i', { style: `width:${clamp(left / s.dur) * 100}%` }))] : []),
+        );
+      }
+    }
+    const live = !this.venue && this.day.live;
+    this.bSkip.style.display = s && !this.day.live && (this.mode === 'practice' || (this.mode === 'day' && s.role !== 'press')) ? '' : 'none';
+    this.bCam.style.display = live && ['player', 'watch'].includes(s?.role) ? '' : 'none';
+    this.bRep.style.display = live && ['player', 'watch', 'fan'].includes(s?.role) ? '' : 'none';
+    this.bTac.style.display = live && ['player', 'coach'].includes(s?.role) ? '' : 'none';
+    const playing = s?.role === 'player' && live && !this.intro;
+    const two = playing && this.sim.p2;
+    this.playerPlate(this.plate, playing ? S.active : -1);
+    this.playerPlate(this.plate2, two ? S.active2 : -1);
+    const tg = this.opt.tags,
+      W = innerWidth,
+      HH = innerHeight,
+      cam = this.stage.camera;
+    for (let i = 0; i < 10; i++) {
+      const e = this.tagE[i],
+        p = S.pl[i],
+        show =
+          !home &&
+          live &&
+          !m.rep &&
+          !this.intro &&
+          this.day.live &&
+          tg !== 'off' &&
+          !['gm', 'operations', 'security', 'tickets'].includes(s?.role) &&
+          (tg === 'all' || i === S.ball.owner || (s?.role === 'player' && i === S.active) || (two && i === S.active2));
+      if (!show) {
+        if (e.style.display !== 'none') e.style.display = 'none';
+        continue;
+      }
+      V.set(p.x, p.y + (m.on[i]?.h.height || 2) + 0.16, p.z).project(cam);
+      if (V.z > 1 || Math.abs(V.x) > 1) {
+        e.style.display = 'none';
+        continue;
+      }
+      const n = (HEAT[this.sim.heat(p)]?.icon || '') + this.sim.info(p).name.split(' ').pop();
+      if (e.textContent !== n) e.textContent = n;
+      e.className = s?.role === 'player' && i === S.active ? 'me' : two && i === S.active2 ? 'me two' : '';
+      e.style.display = '';
+      e.style.transform = `translate(-50%,-100%) translate(${(V.x * 0.5 + 0.5) * W}px,${(0.5 - V.y * 0.5) * HH}px)`;
+    }
+    for (const [n, e] of this.meters.entries()) {
+      if (!e.on) continue;
+      let x = n ? W - 70 : W / 2 + 90;
+      let y = HH * 0.62;
+      if (this.opt.meterPos === 'player') {
+        V.copy(e.pos).project(cam);
+        x = clamp((V.x * 0.5 + 0.5) * W + 40, 20, W - 30);
+        y = clamp((0.5 - V.y * 0.5) * HH - 48, 80, HH - 120);
+      }
+      e.node.style.transform = `translate(${x}px,${y}px)`;
+    }
+  },
+  // Name, line and stamina of a controlled player; hidden when i is negative.
+  playerPlate(e, i) {
+    e.style.display = i < 0 ? 'none' : '';
+    if (i < 0) return;
+    const p = this.sim.S.pl[i];
+    const r = this.sim.rec(p);
+    const who = this.sim.info(p);
+    e.style.setProperty('--team', css(this.match.kits[p.t].court));
+    const key = [i, r.i, r.st.pts, r.st.reb, r.st.ast, Math.round(r.energy * 40), r.fouls, r.run].join();
+    if (e.key === key) return;
+    e.key = key;
+    const H = HEAT[this.sim.heat(p)];
+    e.replaceChildren(
+      h('b', {}, String(who.number)),
+      h(
+        'div',
+        {},
+        h('strong', {}, who.name, H ? h('em.' + H.cls, {}, `${H.icon} ${H.name}`) : null),
+        h('span', {}, `${who.pos}  ·  ${r.st.pts} pts  ${r.st.reb} reb  ${r.st.ast} ast${r.fouls ? `  ${r.fouls} pf` : ''}`),
+        h('u', {}, h('i' + (r.energy < 0.45 ? '.low' : ''), { style: `width:${r.energy * 100}%` })),
+      ),
+    );
+  },
+  left() {
+    const s = this.shift;
+    if (!s || !s.dur || (s.live && TIED.includes(s.role)) || s.role === 'watch') return null;
+    return Math.max(0, s.dur - s.t);
+  },
+  cycleCam() {
+    if (!['player', 'watch'].includes(this.shift?.role)) return;
+    if (this.day.two) return this.ui.toast('Two players share the broadcast camera');
+    const m = this.match;
+    this.orbit.x = this.orbit.y = 0;
+    this.set('cam', CAMS[(CAMS.indexOf(m.camMode) + 1) % CAMS.length]);
+    this.ui.toast(`${m.camMode} camera`);
+  },
+  replay() {
+    if (!this.match.replay(5.5)) this.ui.toast('Nothing to replay yet');
+  },
+};

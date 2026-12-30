@@ -3,49 +3,244 @@
 import * as T from 'three';
 
 const VS = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const pass = (fs, u) => new T.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 v;' + fs, uniforms: u, depthTest: false, depthWrite: false });
+const pass = (fs, u) =>
+  new T.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 v;' + fs, uniforms: u, depthTest: false, depthWrite: false });
 export class Stage {
   constructor(canvas) {
-    this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); const r = this.r; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1; r.info.autoReset = false;
-    this.scene = new T.Scene(); this.scene.background = new T.Color(0x05070a); this.camera = new T.PerspectiveCamera(40, 1, .08, 160); this.camera.layers.enable(0); this.fade = 0;
-    const s = this.sun = new T.DirectionalLight(0xfff4e2, 2.35); s.position.set(5, 20, 9); s.castShadow = true; Object.assign(s.shadow.camera, { left: -17, right: 17, top: 12, bottom: -12, near: 4, far: 42 }); s.shadow.bias = -.0006; s.shadow.normalBias = .025; s.shadow.radius = 3;
-    this.fill = new T.DirectionalLight(0xcfe0ff, .9); this.fill.position.set(-9, 12, -8); this.rim = new T.DirectionalLight(0xffffff, .55); this.rim.position.set(0, 7, -16); this.hemi = new T.HemisphereLight(0xeaf1ff, 0x7a5636, .75); this.scene.add(s, s.target, this.fill, this.rim, this.hemi);
-    this.scene.environment = this._env(); this.scene.environmentIntensity = .55;
-    this.q = 'high'; this.tri = new T.Mesh(new T.PlaneGeometry(2, 2)); this.tri.frustumCulled = false; this.qs = new T.Scene(); this.qs.add(this.tri); this.qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this.mBright = pass('uniform sampler2D t;void main(){vec3 c=texture2D(t,v).rgb;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(1.,1.9,l),1.);}', { t: { value: null } });
-    this.mBlur = pass('uniform sampler2D t;uniform vec2 d;void main(){vec3 c=texture2D(t,v).rgb*.227;c+=(texture2D(t,v+d*1.385).rgb+texture2D(t,v-d*1.385).rgb)*.316;c+=(texture2D(t,v+d*3.23).rgb+texture2D(t,v-d*3.23).rgb)*.0703;gl_FragColor=vec4(c,1.);}', { t: { value: null }, d: { value: new T.Vector2() } });
-    this.mOut = pass(`uniform sampler2D t,b1,b2;uniform float fade,ex,time;void main(){vec3 c=texture2D(t,v).rgb;c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
+    this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const r = this.r;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = T.PCFSoftShadowMap;
+    r.toneMapping = T.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1;
+    r.info.autoReset = false;
+    this.scene = new T.Scene();
+    this.scene.background = new T.Color(0x05070a);
+    this.camera = new T.PerspectiveCamera(40, 1, 0.08, 160);
+    this.camera.layers.enable(0);
+    this.fade = 0;
+    const s = (this.sun = new T.DirectionalLight(0xfff4e2, 2.35));
+    s.position.set(5, 20, 9);
+    s.castShadow = true;
+    Object.assign(s.shadow.camera, { left: -17, right: 17, top: 12, bottom: -12, near: 4, far: 42 });
+    s.shadow.bias = -0.0006;
+    s.shadow.normalBias = 0.025;
+    s.shadow.radius = 3;
+    this.fill = new T.DirectionalLight(0xcfe0ff, 0.9);
+    this.fill.position.set(-9, 12, -8);
+    this.rim = new T.DirectionalLight(0xffffff, 0.55);
+    this.rim.position.set(0, 7, -16);
+    this.hemi = new T.HemisphereLight(0xeaf1ff, 0x7a5636, 0.75);
+    this.scene.add(s, s.target, this.fill, this.rim, this.hemi);
+    this.scene.environment = this._env();
+    this.scene.environmentIntensity = 0.55;
+    this.q = 'high';
+    this.tri = new T.Mesh(new T.PlaneGeometry(2, 2));
+    this.tri.frustumCulled = false;
+    this.qs = new T.Scene();
+    this.qs.add(this.tri);
+    this.qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.mBright = pass(
+      'uniform sampler2D t;void main(){vec3 c=texture2D(t,v).rgb;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(1.,1.9,l),1.);}',
+      { t: { value: null } },
+    );
+    this.mBlur = pass(
+      'uniform sampler2D t;uniform vec2 d;void main(){vec3 c=texture2D(t,v).rgb*.227;c+=(texture2D(t,v+d*1.385).rgb+texture2D(t,v-d*1.385).rgb)*.316;c+=(texture2D(t,v+d*3.23).rgb+texture2D(t,v-d*3.23).rgb)*.0703;gl_FragColor=vec4(c,1.);}',
+      { t: { value: null }, d: { value: new T.Vector2() } },
+    );
+    this.mOut = pass(
+      `uniform sampler2D t,b1,b2;uniform float fade,ex,time;void main(){vec3 c=texture2D(t,v).rgb;c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
       gl_FragColor=vec4(c*ex,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-      vec3 g=gl_FragColor.rgb;float l=dot(g,vec3(.3,.59,.11));g=mix(vec3(l),g,1.12);g=mix(g,g*g*(3.-2.*g),.18);g+=(fract(sin(dot(v*vec2(1271.,911.)+time,vec2(12.98,78.2)))*43758.5)-.5)*.012;gl_FragColor=vec4(g*(1.-fade),1.);}`, { t: { value: null }, b1: { value: null }, b2: { value: null }, fade: { value: 0 }, ex: { value: 1 }, time: { value: 0 } }); this.mOut.toneMapped = true;
-    this.rc = new T.PerspectiveCamera(); this.rc.layers.set(1); this.clip = [new T.Plane(new T.Vector3(0, 1, 0), 0)]; this.feeds = []; this.frame = 0;
+      vec3 g=gl_FragColor.rgb;float l=dot(g,vec3(.3,.59,.11));g=mix(vec3(l),g,1.12);g=mix(g,g*g*(3.-2.*g),.18);g+=(fract(sin(dot(v*vec2(1271.,911.)+time,vec2(12.98,78.2)))*43758.5)-.5)*.012;gl_FragColor=vec4(g*(1.-fade),1.);}`,
+      { t: { value: null }, b1: { value: null }, b2: { value: null }, fade: { value: 0 }, ex: { value: 1 }, time: { value: 0 } },
+    );
+    this.mOut.toneMapped = true;
+    this.rc = new T.PerspectiveCamera();
+    this.rc.layers.set(1);
+    this.clip = [new T.Plane(new T.Vector3(0, 1, 0), 0)];
+    this.feeds = [];
+    this.frame = 0;
   }
   _env() {
-    const s = new T.Scene(), b = (x, y, z, w, h, d, c, k = 1) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide })); m.position.set(x, y, z); s.add(m); }; b(0, 0, 0, 40, 24, 40, 0x1a1f28); b(0, -6, 0, 40, .2, 40, 0x8a5c34); for (let i = -2; i <= 2; i++) for (const z of [-7, 7]) b(i * 6, 11, z, 3.4, .2, 1.6, 0xfff6e6, 11); b(-19, 2, 0, .2, 2, 26, 0x9fc4ff, 1.6); b(19, 2, 0, .2, 2, 26, 0xffd9a0, 1.6);
-    const p = new T.PMREMGenerator(this.r), e = p.fromScene(s, .03).texture; p.dispose(); return e;
+    const s = new T.Scene(),
+      b = (x, y, z, w, h, d, c, k = 1) => {
+        const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide }));
+        m.position.set(x, y, z);
+        s.add(m);
+      };
+    b(0, 0, 0, 40, 24, 40, 0x1a1f28);
+    b(0, -6, 0, 40, 0.2, 40, 0x8a5c34);
+    for (let i = -2; i <= 2; i++) for (const z of [-7, 7]) b(i * 6, 11, z, 3.4, 0.2, 1.6, 0xfff6e6, 11);
+    b(-19, 2, 0, 0.2, 2, 26, 0x9fc4ff, 1.6);
+    b(19, 2, 0, 0.2, 2, 26, 0xffd9a0, 1.6);
+    const p = new T.PMREMGenerator(this.r),
+      e = p.fromScene(s, 0.03).texture;
+    p.dispose();
+    return e;
   }
   // The court has broadcast lighting; indoor sets use a softer front key.
-  venue(on) { this.rim.intensity = on ? 0 : .55; this.fill.position.set(on ? 6 : -9, on ? 9 : 12, on ? 12 : -8); this.fill.intensity = on ? .55 : .9; this.hemi.intensity = on ? 1.35 : .75; this.sun.intensity = on ? 1.9 : 2.35; this.sun.position.set(on ? -4 : 5, 20, on ? 12 : 9); this.scene.background.setHex(on ? 0x0b1220 : 0x05070a); }
-  setQuality(q) { this.q = q; const r = this.r, hi = q === 'high'; this.sun.castShadow = true; const sz = hi ? 2048 : q === 'med' ? 1536 : 1024; if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } r.shadowMap.type = q === 'low' ? T.PCFShadowMap : T.PCFSoftShadowMap; this.resize(); }
-  resize() {
-    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, { high: 2, med: 1.6, low: 1.15 }[this.q]) * (this.scale || 1); this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); for (const k of ['hdr', 'b0', 'b1', 'b2', 'b3', 'ref']) { this[k]?.dispose(); this[k] = null; }
-    const W = Math.max(2, Math.floor(w * dpr)), H = Math.max(2, Math.floor(h * dpr)), rt = (a, b, o = {}) => new T.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: T.HalfFloatType, depthBuffer: false, ...o }); if (this.q !== 'low') { this.hdr = rt(W, H, { depthBuffer: true, samples: this.q === 'high' ? 4 : 2 }); this.b0 = rt(W / 4, H / 4); this.b1 = rt(W / 4, H / 4); this.b2 = rt(W / 10, H / 10); this.b3 = rt(W / 10, H / 10); } if (this.q === 'high') this.ref = rt(W / 2, H / 2, { depthBuffer: true, samples: 2 });
+  venue(on) {
+    this.rim.intensity = on ? 0 : 0.55;
+    this.fill.position.set(on ? 6 : -9, on ? 9 : 12, on ? 12 : -8);
+    this.fill.intensity = on ? 0.55 : 0.9;
+    this.hemi.intensity = on ? 1.35 : 0.75;
+    this.sun.intensity = on ? 1.9 : 2.35;
+    this.sun.position.set(on ? -4 : 5, 20, on ? 12 : 9);
+    this.scene.background.setHex(on ? 0x0b1220 : 0x05070a);
   }
-  _quad(m, rt) { this.tri.material = m; this.r.setRenderTarget(rt); this.r.render(this.qs, this.qc); }
+  setQuality(q) {
+    this.q = q;
+    const r = this.r,
+      hi = q === 'high';
+    this.sun.castShadow = true;
+    const sz = hi ? 2048 : q === 'med' ? 1536 : 1024;
+    if (this.sun.shadow.mapSize.x !== sz) {
+      this.sun.shadow.mapSize.set(sz, sz);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    r.shadowMap.type = q === 'low' ? T.PCFShadowMap : T.PCFSoftShadowMap;
+    this.resize();
+  }
+  resize() {
+    const w = innerWidth,
+      h = innerHeight,
+      dpr = Math.min(devicePixelRatio || 1, { high: 2, med: 1.6, low: 1.15 }[this.q]) * (this.scale || 1);
+    this.r.setPixelRatio(dpr);
+    this.r.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    for (const k of ['hdr', 'b0', 'b1', 'b2', 'b3', 'ref']) {
+      this[k]?.dispose();
+      this[k] = null;
+    }
+    const W = Math.max(2, Math.floor(w * dpr)),
+      H = Math.max(2, Math.floor(h * dpr)),
+      rt = (a, b, o = {}) => new T.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: T.HalfFloatType, depthBuffer: false, ...o });
+    if (this.q !== 'low') {
+      this.hdr = rt(W, H, { depthBuffer: true, samples: this.q === 'high' ? 4 : 2 });
+      this.b0 = rt(W / 4, H / 4);
+      this.b1 = rt(W / 4, H / 4);
+      this.b2 = rt(W / 10, H / 10);
+      this.b3 = rt(W / 10, H / 10);
+    }
+    if (this.q === 'high') this.ref = rt(W / 2, H / 2, { depthBuffer: true, samples: 2 });
+  }
+  _quad(m, rt) {
+    this.tri.material = m;
+    this.r.setRenderTarget(rt);
+    this.r.render(this.qs, this.qc);
+  }
   reflect(arena) {
-    const c = this.camera, v = this.rc; if (c.position.y < .1) return; // mirror the camera in the floor plane: S * world * S
-    c.updateMatrixWorld(); v.matrixAutoUpdate = v.matrixWorldAutoUpdate = false; const F = this.flip ??= new T.Matrix4().makeScale(1, -1, 1); v.matrixWorld.copy(F).multiply(c.matrixWorld).multiply(F); v.matrixWorldInverse.copy(v.matrixWorld).invert(); v.projectionMatrix.copy(c.projectionMatrix); v.projectionMatrixInverse.copy(c.projectionMatrixInverse);
-    const m = arena.RU.uRM.value; m.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse); const bg = this.scene.background; this.scene.background = null; const sh = this.r.shadowMap.autoUpdate; this.r.shadowMap.autoUpdate = false; this.r.clippingPlanes = this.clip; this.r.setRenderTarget(this.ref); this.r.setClearColor(0, 1); this.r.clear(); const tm = this.r.toneMapping; this.r.render(this.scene, v); this.r.clippingPlanes = []; this.r.shadowMap.autoUpdate = sh; this.scene.background = bg; arena.RU.uRef.value = this.ref.texture; arena.RU.uRk.value = 1;
+    const c = this.camera,
+      v = this.rc;
+    if (c.position.y < 0.1) return; // mirror the camera in the floor plane: S * world * S
+    c.updateMatrixWorld();
+    v.matrixAutoUpdate = v.matrixWorldAutoUpdate = false;
+    const F = (this.flip ??= new T.Matrix4().makeScale(1, -1, 1));
+    v.matrixWorld.copy(F).multiply(c.matrixWorld).multiply(F);
+    v.matrixWorldInverse.copy(v.matrixWorld).invert();
+    v.projectionMatrix.copy(c.projectionMatrix);
+    v.projectionMatrixInverse.copy(c.projectionMatrixInverse);
+    const m = arena.RU.uRM.value;
+    m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
+    const bg = this.scene.background;
+    this.scene.background = null;
+    const sh = this.r.shadowMap.autoUpdate;
+    this.r.shadowMap.autoUpdate = false;
+    this.r.clippingPlanes = this.clip;
+    this.r.setRenderTarget(this.ref);
+    this.r.setClearColor(0, 1);
+    this.r.clear();
+    const tm = this.r.toneMapping;
+    this.r.render(this.scene, v);
+    this.r.clippingPlanes = [];
+    this.r.shadowMap.autoUpdate = sh;
+    this.scene.background = bg;
+    arena.RU.uRef.value = this.ref.texture;
+    arena.RU.uRk.value = 1;
   }
   // Monitor tiles drawn over the final image. tiles: [{tex, x, y, w, h}] in CSS pixels.
-  drawTiles(tiles) { const r = this.r; if (!this.ts) { this.ts = new T.Scene(); this.tc = new T.OrthographicCamera(0, 1, 1, 0, -1, 1); this.tm = []; } const W = innerWidth, H = innerHeight; this.tc.right = W; this.tc.top = H; this.tc.updateProjectionMatrix(); tiles.forEach((t, i) => { const m = this.tm[i] ??= (() => { const q = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ depthTest: false, toneMapped: true })); this.ts.add(q); return q; })(); m.material.map = t.tex; m.scale.set(t.w, t.h, 1); m.position.set(t.x + t.w / 2, H - t.y - t.h / 2, 0); m.visible = true; }); this.tm.forEach((m, i) => { if (i >= tiles.length) m.visible = false; }); r.setRenderTarget(null); const ac = r.autoClear; r.autoClear = false; r.render(this.ts, this.tc); r.autoClear = ac; }
+  drawTiles(tiles) {
+    const r = this.r;
+    if (!this.ts) {
+      this.ts = new T.Scene();
+      this.tc = new T.OrthographicCamera(0, 1, 1, 0, -1, 1);
+      this.tm = [];
+    }
+    const W = innerWidth,
+      H = innerHeight;
+    this.tc.right = W;
+    this.tc.top = H;
+    this.tc.updateProjectionMatrix();
+    tiles.forEach((t, i) => {
+      const m = (this.tm[i] ??= (() => {
+        const q = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ depthTest: false, toneMapped: true }));
+        this.ts.add(q);
+        return q;
+      })());
+      m.material.map = t.tex;
+      m.scale.set(t.w, t.h, 1);
+      m.position.set(t.x + t.w / 2, H - t.y - t.h / 2, 0);
+      m.visible = true;
+    });
+    this.tm.forEach((m, i) => {
+      if (i >= tiles.length) m.visible = false;
+    });
+    r.setRenderTarget(null);
+    const ac = r.autoClear;
+    r.autoClear = false;
+    r.render(this.ts, this.tc);
+    r.autoClear = ac;
+  }
   // feeds: [{camera, target, every}] extra live camera monitors
   render(arena, dt) {
-    const r = this.r; this.frame++; r.info.reset(); for (const f of this.feeds) if (f.on !== false && this.frame % (f.every || 1) === (f.phase || 0)) { f.before?.(); r.shadowMap.autoUpdate = false; r.setRenderTarget(f.target); r.render(this.scene, f.camera); r.shadowMap.autoUpdate = true; f.after?.(); }
-    if (arena?.RU) { arena.RU.uRk.value = 0; if (this.ref && this.useReflect !== false) this.reflect(arena); }
-    if (!this.hdr) { r.setRenderTarget(null); r.render(this.scene, this.camera); if (this.tiles?.length) this.drawTiles(this.tiles); return; }
-    r.setRenderTarget(this.hdr); r.render(this.scene, this.camera); this.mBright.uniforms.t.value = this.hdr.texture; this._quad(this.mBright, this.b0); const bl = (a, b, x, y) => { this.mBlur.uniforms.t.value = a.texture; this.mBlur.uniforms.d.value.set(x / a.width, y / a.height); this._quad(this.mBlur, b); }; bl(this.b0, this.b1, 1, 0); bl(this.b1, this.b0, 0, 1); bl(this.b0, this.b2, 1.5, 0); bl(this.b2, this.b3, 0, 1.5); bl(this.b3, this.b2, 2, 0); bl(this.b2, this.b3, 0, 2);
-    const u = this.mOut.uniforms; u.t.value = this.hdr.texture; u.b1.value = this.b0.texture; u.b2.value = this.b3.texture; u.fade.value = this.fade; u.time.value = this.frame % 97; this._quad(this.mOut, null); if (this.tiles?.length) this.drawTiles(this.tiles);
+    const r = this.r;
+    this.frame++;
+    r.info.reset();
+    for (const f of this.feeds)
+      if (f.on !== false && this.frame % (f.every || 1) === (f.phase || 0)) {
+        f.before?.();
+        r.shadowMap.autoUpdate = false;
+        r.setRenderTarget(f.target);
+        r.render(this.scene, f.camera);
+        r.shadowMap.autoUpdate = true;
+        f.after?.();
+      }
+    if (arena?.RU) {
+      arena.RU.uRk.value = 0;
+      if (this.ref && this.useReflect !== false) this.reflect(arena);
+    }
+    if (!this.hdr) {
+      r.setRenderTarget(null);
+      r.render(this.scene, this.camera);
+      if (this.tiles?.length) this.drawTiles(this.tiles);
+      return;
+    }
+    r.setRenderTarget(this.hdr);
+    r.render(this.scene, this.camera);
+    this.mBright.uniforms.t.value = this.hdr.texture;
+    this._quad(this.mBright, this.b0);
+    const bl = (a, b, x, y) => {
+      this.mBlur.uniforms.t.value = a.texture;
+      this.mBlur.uniforms.d.value.set(x / a.width, y / a.height);
+      this._quad(this.mBlur, b);
+    };
+    bl(this.b0, this.b1, 1, 0);
+    bl(this.b1, this.b0, 0, 1);
+    bl(this.b0, this.b2, 1.5, 0);
+    bl(this.b2, this.b3, 0, 1.5);
+    bl(this.b3, this.b2, 2, 0);
+    bl(this.b2, this.b3, 0, 2);
+    const u = this.mOut.uniforms;
+    u.t.value = this.hdr.texture;
+    u.b1.value = this.b0.texture;
+    u.b2.value = this.b3.texture;
+    u.fade.value = this.fade;
+    u.time.value = this.frame % 97;
+    this._quad(this.mOut, null);
+    if (this.tiles?.length) this.drawTiles(this.tiles);
   }
 }

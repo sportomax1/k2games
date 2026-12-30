@@ -1,0 +1,342 @@
+// The show around the game: posing the real players for huddles and warm-ups,
+// line-up introductions, commentary and sound for match events, celebrations.
+import * as T from 'three';
+import { teams, abbr } from './data.js';
+import { clamp, lerp } from './anim.js';
+import { HEAT, heat } from './ballfx.js';
+
+const V = new T.Vector3();
+
+export const showMixin = {
+  pose(mode, fn) {
+    const S = this.sim.S;
+    if (this.running()) return;
+    this.poseClear();
+    this.posed = { mode, s: S.pl.map(p => [p.x, p.z, p.ang, p.y]), b: { ...S.ball } };
+    S.pl.forEach(p => {
+      p.act = null;
+      p.vx = p.vz = p.y = 0;
+    });
+    fn(S);
+  },
+  running() {
+    return this.day.live && !['break', 'idle', 'final'].includes(this.sim.S.phase);
+  },
+  poseIdle() {
+    this.pose('idle', S => {
+      S.pl.forEach((p, i) => {
+        p.x = 60 + i;
+        p.z = 60;
+      });
+      this.match.showRefs = false;
+      this.match.hideBall = true;
+      this.match.staff.forEach(s => (s.root.visible = false));
+    });
+  },
+  poseHuddle() {
+    this.pose('huddle', S => {
+      S.pl.forEach((p, i) => {
+        const k = i % 5,
+          a = (k - 2) * 0.42;
+        if (i < 5) {
+          p.x = -7.4 + Math.sin(a) * 1.75;
+          p.z = -6.75 - Math.cos(a) * 1.35;
+          p.ang = Math.atan2(-7.4 - p.x, -6.5 - p.z);
+          this.match.over[i] = { a: ['hips', 'clap', 'fold', 'hips', 'drink'][k] };
+          this.match.showRefs = false;
+        } else {
+          p.x = 6.5 + Math.sin(a) * 1.7;
+          p.z = -7 - Math.cos(a) * 1.2;
+          p.ang = Math.atan2(6.5 - p.x, -6.5 - p.z);
+        }
+      });
+      this.match.hideBall = true;
+    });
+  },
+  poseWarmup(user) {
+    this.pose('warm', S => {
+      if (user) {
+        S.pl[0].x = 60;
+        S.pl[0].z = 60;
+      }
+      this.posed.user = user;
+      if (user) this.match.showRefs = false;
+      this.match.hideBall = !user;
+    });
+  },
+  poseClear() {
+    const P = this.posed;
+    if (!P) return;
+    this.sim.S.pl.forEach((p, i) => {
+      [p.x, p.z, p.ang, p.y] = P.s[i];
+      p.vx = p.vz = 0;
+    });
+    this.posed = null;
+    const m = this.match;
+    m.showRefs = this.opt.refs;
+    m.hideBall = false;
+    m.over = {};
+    m.staff.forEach(s => (s.root.visible = true));
+    m.cutTo = 1;
+  },
+  poseTick(dt) {
+    // lay-up lines: a moving loop past each rim
+    if (this.posed?.mode !== 'warm') return;
+    this.sim.S.pl.forEach((p, i) => {
+      if (!i && this.posed.user) return;
+      const d = i < 5 ? (this.posed.user ? -1 : 1) : this.posed.user ? -1 : -1,
+        u = (this.time * 0.085 + i * 0.2 + (i > 4 ? 0.1 : 0)) % 1,
+        Q = [
+          [3, 5.4],
+          [7, 4.4],
+          [11.4, 1],
+          [12, -2],
+          [8, -5],
+          [3.4, -5.6],
+          [1.6, 0],
+          [3, 5.4],
+        ],
+        k = u * 7,
+        j = Math.floor(k),
+        f = k - j,
+        x = lerp(Q[j][0], Q[j + 1][0], f) * d,
+        z = lerp(Q[j][1], Q[j + 1][1], f);
+      p.vx = clamp((x - p.x) / Math.max(dt, 0.001), -5, 5);
+      p.vz = clamp((z - p.z) / Math.max(dt, 0.001), -5, 5);
+      p.x = x;
+      p.z = z;
+      const a = Math.atan2(p.vx, p.vz);
+      p.ang += Math.atan2(Math.sin(a - p.ang), Math.cos(a - p.ang)) * Math.min(1, dt * 7);
+    });
+  },
+  introTick(dt) {
+    const I = this.intro;
+    const m = this.match;
+    const S = this.sim.S;
+    const A = m.arena;
+    if (I.i === -1) {
+      I.i = 0;
+      I.k = -1;
+      const styles = ['spotlight', 'broadcast', 'quick'];
+      I.style = this.opt.introStyle === 'variety' ? styles[Math.floor(Math.random() * 3)] : this.opt.introStyle;
+      I.gap = I.style === 'quick' ? 0.42 : this.opt.intro === 'full' ? 2.5 : 1.55;
+      if (I.style === 'spotlight') A.spots(1);
+      A.boardLock = m.boardLock = 1;
+      A.board({ big: 'STARTING FIVE', line: teams[m.clubs[0]][1] });
+      this.audio.loop('hype', 112);
+      this.audio.say(`Your starting five for ${teams[m.clubs[0]][1]}`);
+      S.pl.forEach((p, i) => {
+        if (i > 4) {
+          p.x = 5.5 + (i - 5) * 1.1;
+          p.z = -6.6;
+          p.ang = 0;
+        } else {
+          p.x = -9;
+          p.z = 60;
+        }
+      });
+      m.hideBall = true;
+    }
+    I.t += dt;
+    const D = I.gap;
+    const k = Math.min(5, Math.floor(I.t / D));
+    const fresh = k !== I.k && k < 5;
+    if (fresh) {
+      I.k = k;
+      const p = this.rosters[this.sel.mine][k];
+      if (I.style === 'quick') {
+        if (!k) this.ui.big('Starting five', teams[m.clubs[0]][1], 2600);
+      } else this.third(p.number, p.name, `${p.pos}${p.style ? '  ·  ' + p.style.toLowerCase() : ''}`, m.kits[0].court, D * 960);
+      A.cheer(0.9, 1.4);
+      if (this.opt.intro === 'full' && I.style !== 'quick') this.audio.say(`Number ${p.number}, ${p.name}`);
+      this.audio.boom();
+    }
+    S.pl.forEach((p, i) => {
+      if (i > k || i > 4 || I.t > 90) return;
+      const u = clamp((I.t - i * D) / 1.05);
+      const nx = lerp(-13.5, -2.6 + i * 1.3, 1 - Math.pow(1 - u, 1.6));
+      p.vx = (nx - p.x) / Math.max(dt, 0.001);
+      p.vz = 0;
+      if (Math.abs(p.vx) > 9) p.vx = 0;
+      p.x = nx;
+      p.z = lerp(0, 1.6, u);
+      p.ang = u < 1 ? Math.PI / 2 - 0.1 : 0;
+      if (u >= 1) {
+        p.vx = 0;
+        m.over[i] ??= { a: ['flex', 'fistpump', 'armsout', 'chest', 'clap'][i] };
+      }
+    });
+    const a = clamp(k, 0, 4);
+    const fx = -2.6 + a * 1.3;
+    const first = I.t < dt * 2;
+    let pose = [[fx + 1.7 + Math.sin(I.t) * 0.3, 1.45, 6.1], [fx, 1.25, 1.6], 40, 3.4];
+    let cut = first;
+    if (I.style === 'broadcast') {
+      // Courtside portrait, tracking the player in, with a hard cut between players.
+      const p = S.pl[a];
+      const x = Math.min(p.x, fx);
+      pose = [[x + 1.05 + (I.t % D) * 0.12, 1.62, p.z + 2.7], [x, 1.5, p.z], 34, 9];
+      cut = first || fresh;
+    } else if (I.style === 'quick') pose = [[Math.sin(I.t * 0.5) * 2, 2.1, 9.4], [0, 1.2, 1], innerHeight > innerWidth ? 62 : 40, 3];
+    m.camera(this.stage.camera, dt, this.sim, { mode: 'Custom', cut, pose });
+    if (I.t > 5 * D + (I.style === 'quick' ? 1.2 : 0.5)) {
+      this.intro = null;
+      A.spots(0);
+      A.boardLock = m.boardLock = 0;
+      m.over = {};
+      m.hideBall = false;
+      m.cutTo = 1;
+      this.th?.remove();
+      this.audio.stopLoop();
+      S.pl.forEach(p => (p.vx = p.vz = 0));
+      this.tip();
+    }
+  },
+  call(e) {
+    // sound, captions and replays for match events
+    const S = this.sim.S,
+      A = this.audio,
+      near = !this.venue,
+      H = this.match.homeT,
+      P = e.p != null && S.pl[e.p] ? this.sim.info(S.pl[e.p]) : null,
+      msg = this.opt.messages && near && !['gm', 'operations', 'security', 'tickets'].includes(this.shift?.role);
+    if (near) {
+      if (e.k === 'bounce') A.bounce(0.5);
+      if (e.k === 'swish') A.swish();
+      if (e.k === 'rim') A.rim();
+      if (e.k === 'move') A.squeak();
+      if (['foul', 'violation', 'timeout'].includes(e.k)) A.whistle();
+      if (e.k === 'block') A.boom();
+      if (e.k === 'score') {
+        const hm = e.team === H,
+          big = e.kind === 'dunk' || e.pts === 3;
+        hm ? A.roar(big ? 1 : 0.55) : A.aww();
+      }
+    }
+    if (e.k === 'score' && msg) {
+      const st = this.sim.st(S.pl[e.p]),
+        a = e.ast != null && e.ast >= 0 && S.pl[e.ast] ? `, assist ${this.sim.info(S.pl[e.ast]).name.split(' ').pop()}` : '';
+      if (e.kind !== 'ft')
+        this.third(
+          P.number,
+          P.name,
+          `${e.kind === 'dunk' ? 'Dunk' : e.pts === 3 ? 'Three-pointer' : e.kind === 'layup' ? 'Layup' : 'Jumper'}  ·  ${st.pts} pts${a}`,
+          this.match.kits[e.team].court,
+        );
+      if (e.kind === 'dunk' && e.team === 0) {
+        this.match.shake = 0.35;
+        this.input.rumble(0.9, 220);
+      }
+      if (
+        this.opt.replay &&
+        this.shift &&
+        ['player', 'watch', 'coach'].includes(this.shift.role) &&
+        ((e.kind === 'dunk' && Math.random() < 0.7) || (e.pts === 3 && S.clock < 12))
+      )
+        setTimeout(() => {
+          if (!this.ui.modal && this.day.live && S.phase !== 'live' && !this.match.rep && S === this.sim.S && !this.venue) this.match.replay(3.8);
+        }, 1000);
+      if (e.pts === 3 || e.kind === 'dunk')
+        A.say(e.kind === 'dunk' ? `${P.name.split(' ').pop()}, with the slam!` : `${P.name.split(' ').pop()}, for three!`);
+    }
+    if (!msg) {
+      if (e.k === 'final') this.finalHorn();
+      return;
+    }
+    if (e.k === 'streak') {
+      // Everyone hears about a hot hand; cold spells are only called for your own side.
+      const L = HEAT[heat(e.run)];
+      const last = P.name.split(' ').pop();
+      const mine = S.pl[e.p].t === 0;
+      if (L && Math.abs(e.run) <= 3 && (e.run > 0 || mine))
+        this.ui.toast(`${L.icon} ${last}: ${L.name.toLowerCase()}`, e.run > 0 && mine ? 'good' : '');
+      if (e.run === 3) A.say(`${last} is on fire!`);
+      if (e.run === 2) A.say(`${last} is heating up!`);
+      if (e.was >= 3 && e.run < 0 && mine) this.ui.toast(`${last} cools off`);
+    }
+    if (e.k === 'foul') this.ui.toast(`Foul on ${P ? P.name.split(' ').pop() : 'the defence'}`);
+    if (e.k === 'fouledout') this.ui.toast(`${P?.name || 'Player'} has fouled out`, 'bad');
+    if (e.k === 'violation')
+      this.ui.toast(
+        {
+          travel: 'Travelling',
+          '3sec': 'Three seconds',
+          shot: 'Shot-clock violation',
+          shotclock: 'Shot-clock violation',
+          backcourt: 'Backcourt violation',
+          oob: 'Out of bounds',
+        }[e.type] || 'Violation',
+      );
+    if (e.k === 'block') this.ui.toast(`Blocked by ${P.name.split(' ').pop()}`, S.pl[e.p].t === 0 ? 'good' : '');
+    if (e.k === 'steal') this.ui.toast(`Steal, ${P.name.split(' ').pop()}`, S.pl[e.p].t === 0 ? 'good' : '');
+    if (e.k === 'timeout' && this.shift?.role !== 'coach') this.ui.toast('Timeout');
+    if (e.k === 'sub' && e.team === 0) this.ui.toast(`Sub: ${this.match.rosters[0][e.in].name.split(' ').pop()} in`);
+    if (e.k === 'period') {
+      A.horn();
+      this.ui.big(
+        e.half ? 'Halftime' : `End of ${this.match.per(this.sim).toLowerCase()}`,
+        `${abbr(this.match.clubs[H])} ${S.score[H]}, ${abbr(this.match.clubs[1 - H])} ${S.score[1 - H]}`,
+        2600,
+      );
+    }
+    if (e.k === 'final') this.finalHorn();
+  },
+  finalHorn() {
+    const S = this.sim.S,
+      m = this.match,
+      w = S.score[0] > S.score[1] ? 0 : 1;
+    this.audio.horn();
+    this.ui.big('Final', `${teams[m.clubs[w]][1]} win ${S.score[w]}–${S.score[1 - w]}`, 2600);
+    this.audio.say(`Final. ${teams[m.clubs[w]][1]} win.`);
+    S.pl.forEach(
+      (p, i) =>
+        (m.over[i] = {
+          a: p.t === w ? ['jumpjoy', 'handsup', 'fistpump', 'chest', 'clap'][i % 5] : ['dejected', 'hips', 'dejected', 'clap', 'fold'][i % 5],
+        }),
+    );
+    if (w === m.homeT) {
+      m.arena.cheer(1.1, 6);
+      this.party();
+    }
+  },
+  party() {
+    if (this.confetti) return;
+    const n = this.q === 'low' ? 160 : 520,
+      g = new T.InstancedMesh(new T.PlaneGeometry(0.09, 0.06), new T.MeshBasicMaterial({ side: T.DoubleSide }), n),
+      P = [...Array(n)].map(() => [
+        (Math.random() - 0.5) * 26,
+        9 + Math.random() * 9,
+        (Math.random() - 0.5) * 15,
+        Math.random() * 6,
+        1 + Math.random() * 1.6,
+      ]),
+      M = new T.Matrix4(),
+      E = new T.Euler(),
+      Q = new T.Quaternion(),
+      col = [0xffffff, 0xffd34d, this.match.arena.color];
+    P.forEach((_, i) => g.setColorAt(i, new T.Color(col[i % 3])));
+    g.frustumCulled = false;
+    const grp = this.match.group;
+    grp.add(g);
+    let t = 0;
+    this.confetti = dt => {
+      t += dt;
+      P.forEach((p, i) => {
+        if (p[1] > 0.02) {
+          p[1] -= p[4] * dt;
+          p[0] += Math.sin(t * 2 + p[3]) * dt * 0.6;
+        }
+        E.set(p[1] > 0.03 ? t * 3 + p[3] : Math.PI / 2, p[3] + (p[1] > 0.03 ? t * 2 : 0), 0);
+        Q.setFromEuler(E);
+        M.compose(V.set(p[0], Math.max(0.02, p[1]), p[2]), Q, new T.Vector3(1, 1, 1));
+        g.setMatrixAt(i, M);
+      });
+      g.instanceMatrix.needsUpdate = true;
+      if (t > 26 || this.match?.group !== grp) {
+        g.removeFromParent();
+        g.geometry.dispose();
+        this.confetti = null;
+      }
+    };
+  },
+};

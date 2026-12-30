@@ -1,31 +1,276 @@
 // All sound is synthesised: crowd bed, ball, rim, net, whistle, horn, organ and DJ loops.
 export class Audio {
-  constructor() { this.on = true; this.vol = .8; this.voice = true; this.crowdK = .2; }
-  start() { if (this.c) { if (this.c.state === 'suspended') this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(); this.out = c.createGain(); this.out.gain.value = this.on ? this.vol : 0; const cmp = c.createDynamicsCompressor(); this.out.connect(cmp); cmp.connect(c.destination); this.music = c.createGain(); this.music.gain.value = .55; this.music.connect(this.out);
-    const n = this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * .96 + w * .04; d[i] = w * .35 + b * 3; } const imp = c.createBuffer(2, c.sampleRate * 1.6, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const q = imp.getChannelData(ch); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / q.length, 2.6); } this.rev = c.createConvolver(); this.rev.buffer = imp; const rg = c.createGain(); rg.gain.value = .28; this.rev.connect(rg); rg.connect(this.out);
-    const bed = (f, q, g, rate) => { const s = c.createBufferSource(); s.buffer = n; s.loop = true; s.playbackRate.value = rate; const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = q; const a = c.createGain(); a.gain.value = 0; s.connect(fl); fl.connect(a); a.connect(this.out); s.start(0, Math.random() * 2); return { a, fl, g }; }; this.bed = [bed(420, .6, .22, .7), bed(950, .8, .2, 1), bed(2100, 1, .07, 1.15)]; }
-  set(on, vol) { this.on = on; if (vol != null) this.vol = vol; if (this.out) this.out.gain.setTargetAtTime(on ? this.vol : 0, this.c.currentTime, .05); }
-  crowd(k, dt) { if (!this.c) return; this.crowdK += (k - this.crowdK) * Math.min(1, dt * 4); const t = this.c.currentTime, v = this.crowdK; this.bed.forEach((b, i) => b.a.gain.setTargetAtTime(b.g * (i ? Math.pow(v, 1.4) : .12 + v * .8), t, .12)); this.bed[1].fl.frequency.setTargetAtTime(800 + v * 500, t, .2); }
-  tone(f, d, o = {}) { if (!this.c) return; const c = this.c, t = c.currentTime + (o.at || 0), s = c.createOscillator(), g = c.createGain(); s.type = o.type || 'sine'; s.frequency.setValueAtTime(f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.v ?? .2, t + (o.a ?? .004)); g.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(g); g.connect(o.bus || this.out); if (o.rev) g.connect(this.rev); s.start(t); s.stop(t + d + .02); }
-  burst(f, q, d, v, o = {}) { if (!this.c) return; const c = this.c, t = c.currentTime + (o.at || 0), s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.playbackRate.value = o.rate || 1.6; fl.type = o.type || 'bandpass'; fl.frequency.setValueAtTime(f, t); if (o.to) fl.frequency.exponentialRampToValueAtTime(o.to, t + d); fl.Q.value = q; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + (o.a ?? .003)); g.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(fl); fl.connect(g); g.connect(o.bus || this.out); if (o.rev) g.connect(this.rev); s.start(t, Math.random() * 2); s.stop(t + d + .02); }
-  bounce(v = .6) { this.tone(105, .13, { to: 62, v: .34 * v, rev: 1 }); this.burst(900, .8, .035, .16 * v, { rev: 1 }); }
-  swish() { this.burst(3800, .9, .26, .5, { to: 1500, a: .02, rev: 1 }); } rim() { for (const [f, v] of [[430, .16], [1130, .1], [1870, .05]]) this.tone(f, .42, { v, type: 'triangle', rev: 1 }); this.tone(120, .1, { v: .2 }); }
-  whistle(n = 1) { for (let i = 0; i < n; i++) for (const f of [2350, 2480]) for (let k = 0; k < 6; k++) this.tone(f + (k % 2) * 90, .06, { type: 'square', v: .035, at: i * .42 + k * .05, rev: 1 }); }
-  horn() { for (const f of [185, 233, 277]) this.tone(f, 1.25, { type: 'sawtooth', v: .12, a: .02, rev: 1 }); } squeak() { this.tone(1500 + Math.random() * 900, .07, { to: 2600, v: .022, rev: 1 }); }
-  click() { this.tone(720, .05, { type: 'triangle', v: .09 }); } ok() { this.tone(660, .09, { v: .14, type: 'triangle' }); this.tone(990, .16, { v: .14, type: 'triangle', at: .08 }); } bad() { this.tone(210, .22, { to: 130, v: .16, type: 'sawtooth' }); } cash() { this.tone(1568, .08, { v: .1, type: 'square' }); this.tone(2093, .2, { v: .1, type: 'square', at: .07 }); }
-  roar(v = 1) { this.burst(1000, .5, 2.2, .5 * v, { a: .16, rate: 1, rev: 1 }); } aww() { this.burst(480, 1.4, 1.1, .4, { a: .1, to: 260, rate: .8 }); } sizzle() { this.burst(5200, .7, .5, .1, { a: .05 }); } pour() { this.burst(1700, 2, .2, .1, { a: .03 }); } boom() { this.tone(90, .35, { to: 35, v: .5 }); this.burst(300, .5, .3, .5); }
-  // ---- step-sequenced loops for DJ, mascot and shows; beat = quarter notes since start
-  loop(style = 'hype', bpm = 112) { this.stopLoop(); if (!this.c) { this.lp = { t0: performance.now() / 1000, bpm, style, perf: 1 }; return; } this.lp = { style, bpm, t0: this.c.currentTime + .08, n: 0 }; }
-  stopLoop() { this.lp = null; }
-  get beat() { const l = this.lp; if (!l) return performance.now() / 1000 * 1.9; const now = l.perf ? performance.now() / 1000 : this.c.currentTime; return Math.max(0, (now - l.t0) * l.bpm / 60); }
-  update() {
-    const l = this.lp; if (!l || l.perf || this.c.state !== 'running') return; const st = 60 / l.bpm / 4; while (l.t0 + l.n * st < this.c.currentTime + .14) { const at = Math.max(0, l.t0 + l.n * st - this.c.currentTime), s = l.n % 16, bar = Math.floor(l.n / 16) % 4, B = this.music, kick = () => this.tone(150, .22, { to: 42, v: .7, at, bus: B }), sn = v => this.burst(1900, .6, .16, .5 * v, { at, bus: B }), hat = v => this.burst(8500, 1.2, .045, .22 * v, { at, bus: B }), bass = (f, d = .2) => this.tone(f, d, { type: 'sawtooth', v: .17, at, bus: B }), org = f => { this.tone(f, .26, { type: 'square', v: .07, at, bus: B }); this.tone(f * 2, .26, { v: .06, at, bus: B }); };
-      if (l.style === 'hype') { if (s % 4 === 0 || s === 10) kick(); if (s === 4 || s === 12) sn(1); if (s % 2 === 0) hat(s % 4 ? 1 : .5); if ([0, 3, 6, 8, 11, 14].includes(s)) bass([55, 55, 65.4, 49][bar]); if (bar > 1 && s % 4 === 2) org([440, 523, 392, 349][bar]); }
-      else if (l.style === 'defense') { if ([0, 4, 8, 10, 12].includes(s)) { kick(); sn(.6); } if (s === 0 || s === 4) org(262); if (s === 8) org(330); }
-      else if (l.style === 'organ') { const m = [262, 330, 392, 523, 392, 330, 392, 523]; if (s % 2 === 0) org(m[s / 2] * [1, 1, 1.125, 1.335][bar]); if (s % 4 === 0) kick(); }
-      else if (l.style === 'chill') { if (s === 0 || s === 7) kick(); if (s === 4 || s === 12) sn(.5); if (s % 2) hat(.4); if (s % 8 === 0) for (const f of [[220, 262, 330], [196, 247, 294], [175, 220, 262], [196, 247, 330]][bar]) this.tone(f, 1.2, { type: 'triangle', v: .06, at, a: .03, bus: B }); if (s === 0 || s === 10) bass([55, 49, 43.6, 49][bar], .35); }
-      else { if (s % 4 === 0) kick(); if (s % 4 === 2) hat(1); if (s === 4 || s === 12) sn(.9); if (s % 2 === 0) this.tone([220, 262, 330, 392, 330, 262, 294, 330][s / 2] * [1, 1, .89, 1.12][bar], .12, { type: 'sawtooth', v: .07, at, bus: B }); if (s % 4 === 2) bass([110, 110, 98, 123][bar] / 2, .16); } l.n++; }
+  constructor() {
+    this.on = true;
+    this.vol = 0.8;
+    this.voice = true;
+    this.crowdK = 0.2;
   }
-  pad(i) { [() => { this.boom(); }, () => { for (let k = 0; k < 4; k++) this.burst(1500, .7, .12, .5, { at: k * .09 }); }, () => { for (const f of [392, 494, 587, 784]) this.tone(f, .5, { type: 'sawtooth', v: .07 }); }, () => this.tone(300, .6, { to: 1400, type: 'sawtooth', v: .12 }), () => this.horn()][i % 5](); }
-  say(t, o = {}) { if (!this.voice || !this.on || !window.speechSynthesis) return; try { if (o.cut !== false) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = o.rate || 1.04; u.pitch = o.pitch || .85; u.volume = Math.min(1, this.vol); speechSynthesis.speak(u); } catch { } }
+  start() {
+    if (this.c) {
+      if (this.c.state === 'suspended') this.c.resume();
+      return;
+    }
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    const c = (this.c = new C());
+    this.out = c.createGain();
+    this.out.gain.value = this.on ? this.vol : 0;
+    const cmp = c.createDynamicsCompressor();
+    this.out.connect(cmp);
+    cmp.connect(c.destination);
+    this.music = c.createGain();
+    this.music.gain.value = 0.55;
+    this.music.connect(this.out);
+    const n = (this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)),
+      d = n.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b = b * 0.96 + w * 0.04;
+      d[i] = w * 0.35 + b * 3;
+    }
+    const imp = c.createBuffer(2, c.sampleRate * 1.6, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const q = imp.getChannelData(ch);
+      for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / q.length, 2.6);
+    }
+    this.rev = c.createConvolver();
+    this.rev.buffer = imp;
+    const rg = c.createGain();
+    rg.gain.value = 0.28;
+    this.rev.connect(rg);
+    rg.connect(this.out);
+    const bed = (f, q, g, rate) => {
+      const s = c.createBufferSource();
+      s.buffer = n;
+      s.loop = true;
+      s.playbackRate.value = rate;
+      const fl = c.createBiquadFilter();
+      fl.type = 'bandpass';
+      fl.frequency.value = f;
+      fl.Q.value = q;
+      const a = c.createGain();
+      a.gain.value = 0;
+      s.connect(fl);
+      fl.connect(a);
+      a.connect(this.out);
+      s.start(0, Math.random() * 2);
+      return { a, fl, g };
+    };
+    this.bed = [bed(420, 0.6, 0.22, 0.7), bed(950, 0.8, 0.2, 1), bed(2100, 1, 0.07, 1.15)];
+  }
+  set(on, vol) {
+    this.on = on;
+    if (vol != null) this.vol = vol;
+    if (this.out) this.out.gain.setTargetAtTime(on ? this.vol : 0, this.c.currentTime, 0.05);
+  }
+  crowd(k, dt) {
+    if (!this.c) return;
+    this.crowdK += (k - this.crowdK) * Math.min(1, dt * 4);
+    const t = this.c.currentTime,
+      v = this.crowdK;
+    this.bed.forEach((b, i) => b.a.gain.setTargetAtTime(b.g * (i ? Math.pow(v, 1.4) : 0.12 + v * 0.8), t, 0.12));
+    this.bed[1].fl.frequency.setTargetAtTime(800 + v * 500, t, 0.2);
+  }
+  tone(f, d, o = {}) {
+    if (!this.c) return;
+    const c = this.c,
+      t = c.currentTime + (o.at || 0),
+      s = c.createOscillator(),
+      g = c.createGain();
+    s.type = o.type || 'sine';
+    s.frequency.setValueAtTime(f, t);
+    if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + d);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(o.v ?? 0.2, t + (o.a ?? 0.004));
+    g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    s.connect(g);
+    g.connect(o.bus || this.out);
+    if (o.rev) g.connect(this.rev);
+    s.start(t);
+    s.stop(t + d + 0.02);
+  }
+  burst(f, q, d, v, o = {}) {
+    if (!this.c) return;
+    const c = this.c,
+      t = c.currentTime + (o.at || 0),
+      s = c.createBufferSource(),
+      fl = c.createBiquadFilter(),
+      g = c.createGain();
+    s.buffer = this.noise;
+    s.playbackRate.value = o.rate || 1.6;
+    fl.type = o.type || 'bandpass';
+    fl.frequency.setValueAtTime(f, t);
+    if (o.to) fl.frequency.exponentialRampToValueAtTime(o.to, t + d);
+    fl.Q.value = q;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + (o.a ?? 0.003));
+    g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    s.connect(fl);
+    fl.connect(g);
+    g.connect(o.bus || this.out);
+    if (o.rev) g.connect(this.rev);
+    s.start(t, Math.random() * 2);
+    s.stop(t + d + 0.02);
+  }
+  bounce(v = 0.6) {
+    this.tone(105, 0.13, { to: 62, v: 0.34 * v, rev: 1 });
+    this.burst(900, 0.8, 0.035, 0.16 * v, { rev: 1 });
+  }
+  swish() {
+    this.burst(3800, 0.9, 0.26, 0.5, { to: 1500, a: 0.02, rev: 1 });
+  }
+  rim() {
+    for (const [f, v] of [
+      [430, 0.16],
+      [1130, 0.1],
+      [1870, 0.05],
+    ])
+      this.tone(f, 0.42, { v, type: 'triangle', rev: 1 });
+    this.tone(120, 0.1, { v: 0.2 });
+  }
+  whistle(n = 1) {
+    for (let i = 0; i < n; i++)
+      for (const f of [2350, 2480])
+        for (let k = 0; k < 6; k++) this.tone(f + (k % 2) * 90, 0.06, { type: 'square', v: 0.035, at: i * 0.42 + k * 0.05, rev: 1 });
+  }
+  horn() {
+    for (const f of [185, 233, 277]) this.tone(f, 1.25, { type: 'sawtooth', v: 0.12, a: 0.02, rev: 1 });
+  }
+  squeak() {
+    this.tone(1500 + Math.random() * 900, 0.07, { to: 2600, v: 0.022, rev: 1 });
+  }
+  click() {
+    this.tone(720, 0.05, { type: 'triangle', v: 0.09 });
+  }
+  ok() {
+    this.tone(660, 0.09, { v: 0.14, type: 'triangle' });
+    this.tone(990, 0.16, { v: 0.14, type: 'triangle', at: 0.08 });
+  }
+  bad() {
+    this.tone(210, 0.22, { to: 130, v: 0.16, type: 'sawtooth' });
+  }
+  cash() {
+    this.tone(1568, 0.08, { v: 0.1, type: 'square' });
+    this.tone(2093, 0.2, { v: 0.1, type: 'square', at: 0.07 });
+  }
+  roar(v = 1) {
+    this.burst(1000, 0.5, 2.2, 0.5 * v, { a: 0.16, rate: 1, rev: 1 });
+  }
+  aww() {
+    this.burst(480, 1.4, 1.1, 0.4, { a: 0.1, to: 260, rate: 0.8 });
+  }
+  sizzle() {
+    this.burst(5200, 0.7, 0.5, 0.1, { a: 0.05 });
+  }
+  pour() {
+    this.burst(1700, 2, 0.2, 0.1, { a: 0.03 });
+  }
+  boom() {
+    this.tone(90, 0.35, { to: 35, v: 0.5 });
+    this.burst(300, 0.5, 0.3, 0.5);
+  }
+  // ---- step-sequenced loops for DJ, mascot and shows; beat = quarter notes since start
+  loop(style = 'hype', bpm = 112) {
+    this.stopLoop();
+    if (!this.c) {
+      this.lp = { t0: performance.now() / 1000, bpm, style, perf: 1 };
+      return;
+    }
+    this.lp = { style, bpm, t0: this.c.currentTime + 0.08, n: 0 };
+  }
+  stopLoop() {
+    this.lp = null;
+  }
+  get beat() {
+    const l = this.lp;
+    if (!l) return (performance.now() / 1000) * 1.9;
+    const now = l.perf ? performance.now() / 1000 : this.c.currentTime;
+    return Math.max(0, ((now - l.t0) * l.bpm) / 60);
+  }
+  update() {
+    const l = this.lp;
+    if (!l || l.perf || this.c.state !== 'running') return;
+    const st = 60 / l.bpm / 4;
+    while (l.t0 + l.n * st < this.c.currentTime + 0.14) {
+      const at = Math.max(0, l.t0 + l.n * st - this.c.currentTime),
+        s = l.n % 16,
+        bar = Math.floor(l.n / 16) % 4,
+        B = this.music,
+        kick = () => this.tone(150, 0.22, { to: 42, v: 0.7, at, bus: B }),
+        sn = v => this.burst(1900, 0.6, 0.16, 0.5 * v, { at, bus: B }),
+        hat = v => this.burst(8500, 1.2, 0.045, 0.22 * v, { at, bus: B }),
+        bass = (f, d = 0.2) => this.tone(f, d, { type: 'sawtooth', v: 0.17, at, bus: B }),
+        org = f => {
+          this.tone(f, 0.26, { type: 'square', v: 0.07, at, bus: B });
+          this.tone(f * 2, 0.26, { v: 0.06, at, bus: B });
+        };
+      if (l.style === 'hype') {
+        if (s % 4 === 0 || s === 10) kick();
+        if (s === 4 || s === 12) sn(1);
+        if (s % 2 === 0) hat(s % 4 ? 1 : 0.5);
+        if ([0, 3, 6, 8, 11, 14].includes(s)) bass([55, 55, 65.4, 49][bar]);
+        if (bar > 1 && s % 4 === 2) org([440, 523, 392, 349][bar]);
+      } else if (l.style === 'defense') {
+        if ([0, 4, 8, 10, 12].includes(s)) {
+          kick();
+          sn(0.6);
+        }
+        if (s === 0 || s === 4) org(262);
+        if (s === 8) org(330);
+      } else if (l.style === 'organ') {
+        const m = [262, 330, 392, 523, 392, 330, 392, 523];
+        if (s % 2 === 0) org(m[s / 2] * [1, 1, 1.125, 1.335][bar]);
+        if (s % 4 === 0) kick();
+      } else if (l.style === 'chill') {
+        if (s === 0 || s === 7) kick();
+        if (s === 4 || s === 12) sn(0.5);
+        if (s % 2) hat(0.4);
+        if (s % 8 === 0)
+          for (const f of [
+            [220, 262, 330],
+            [196, 247, 294],
+            [175, 220, 262],
+            [196, 247, 330],
+          ][bar])
+            this.tone(f, 1.2, { type: 'triangle', v: 0.06, at, a: 0.03, bus: B });
+        if (s === 0 || s === 10) bass([55, 49, 43.6, 49][bar], 0.35);
+      } else {
+        if (s % 4 === 0) kick();
+        if (s % 4 === 2) hat(1);
+        if (s === 4 || s === 12) sn(0.9);
+        if (s % 2 === 0)
+          this.tone([220, 262, 330, 392, 330, 262, 294, 330][s / 2] * [1, 1, 0.89, 1.12][bar], 0.12, { type: 'sawtooth', v: 0.07, at, bus: B });
+        if (s % 4 === 2) bass([110, 110, 98, 123][bar] / 2, 0.16);
+      }
+      l.n++;
+    }
+  }
+  pad(i) {
+    [
+      () => {
+        this.boom();
+      },
+      () => {
+        for (let k = 0; k < 4; k++) this.burst(1500, 0.7, 0.12, 0.5, { at: k * 0.09 });
+      },
+      () => {
+        for (const f of [392, 494, 587, 784]) this.tone(f, 0.5, { type: 'sawtooth', v: 0.07 });
+      },
+      () => this.tone(300, 0.6, { to: 1400, type: 'sawtooth', v: 0.12 }),
+      () => this.horn(),
+    ][i % 5]();
+  }
+  say(t, o = {}) {
+    if (!this.voice || !this.on || !window.speechSynthesis) return;
+    try {
+      if (o.cut !== false) speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.rate = o.rate || 1.04;
+      u.pitch = o.pitch || 0.85;
+      u.volume = Math.min(1, this.vol);
+      speechSynthesis.speak(u);
+    } catch {}
+  }
 }

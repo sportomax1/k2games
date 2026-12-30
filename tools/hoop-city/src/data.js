@@ -2,76 +2,93 @@
 // generator are carried over from the previous game so every club keeps its players.
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const teams = [
-    ["CO", "Denver Summit", 2443125, 92],
-    ["MA", "Boston Foundry", 1672787, 98],
-    ["CA", "Los Angeles Gold", 7753896, 98],
-    ["IL", "Chicago Charge", 12922176, 97],
-    ["FL", "Miami Vice", 9907010, 94],
-    ["NY", "New York Empire", 15169575, 90],
-    ["TX", "Dallas Outlaws", 3767216, 96],
-    ["AL", "Birmingham Forge", 8863289, 76],
-    ["AK", "Anchorage Aurora", 4287369, 73],
-    ["AZ", "Phoenix Scorch", 11819826, 91],
-    ["AR", "Little Rock Razorbacks", 10632259, 78],
-    ["CT", "Hartford Oaks", 3562614, 82],
-    ["DE", "Wilmington Blue Hens", 3562656, 73],
-    ["GA", "Atlanta Flight", 11029568, 87],
-    ["HI", "Honolulu Breakers", 2587782, 76],
-    ["ID", "Boise Summit", 6583115, 74],
-    ["IN", "Indianapolis Racers", 11897654, 87],
-    ["IA", "Des Moines Harvest", 10319930, 78],
-    ["KS", "Wichita Cyclones", 6510478, 83],
-    ["KY", "Louisville Thoroughbreds", 3234714, 85],
-    ["LA", "New Orleans Bayou", 6705548, 82],
-    ["ME", "Portland Mariners", 3563113, 74],
-    ["MD", "Baltimore Crabs", 12147253, 83],
-    ["MI", "Detroit Motors", 3693467, 93],
-    ["MN", "Minneapolis Northstars", 4353411, 84],
-    ["MS", "Jackson River Kings", 7953219, 75],
-    ["MO", "St. Louis Archers", 9191755, 82],
-    ["MT", "Billings Grizzlies", 7951435, 73],
-    ["NE", "Omaha Prairie Storm", 10699832, 77],
-    ["NV", "Las Vegas Highrollers", 7164525, 83],
-    ["NH", "Manchester Granite", 6056313, 73],
-    ["NJ", "Newark Turnpikes", 4545138, 85],
-    ["NM", "Albuquerque Roadrunners", 10971710, 76],
-    ["NC", "Charlotte Crown", 3702146, 79],
-    ["ND", "Fargo Bison", 6584131, 72],
-    ["OH", "Cleveland Lakeguard", 8731472, 90],
-    ["OK", "Oklahoma City Thunderbirds", 4357280, 92],
-    ["OR", "Portland Pioneers", 10832450, 89],
-    ["PA", "Philadelphia Founders", 3431313, 94],
-    ["RI", "Providence Anchors", 3892091, 73],
-    ["SC", "Charleston Palmettos", 4549463, 77],
-    ["SD", "Sioux Falls Badlands", 9267527, 72],
-    ["TN", "Memphis Blues", 4615827, 84],
-    ["UT", "Salt Lake Canyon", 7494545, 89],
-    ["VT", "Burlington Green", 4746060, 72],
-    ["VA", "Richmond Admirals", 4545153, 82],
-    ["WA", "Seattle Evergreens", 3766364, 88],
-    ["WV", "Charleston Miners", 7627594, 75],
-    ["WI", "Milwaukee Stags", 4353104, 93],
-    ["WY", "Cheyenne Wranglers", 9859140, 71],
-  ];
+  ['CO', 'Denver Summit', 2443125, 92],
+  ['MA', 'Boston Foundry', 1672787, 98],
+  ['CA', 'Los Angeles Gold', 7753896, 98],
+  ['IL', 'Chicago Charge', 12922176, 97],
+  ['FL', 'Miami Vice', 9907010, 94],
+  ['NY', 'New York Empire', 15169575, 90],
+  ['TX', 'Dallas Outlaws', 3767216, 96],
+  ['AL', 'Birmingham Forge', 8863289, 76],
+  ['AK', 'Anchorage Aurora', 4287369, 73],
+  ['AZ', 'Phoenix Scorch', 11819826, 91],
+  ['AR', 'Little Rock Razorbacks', 10632259, 78],
+  ['CT', 'Hartford Oaks', 3562614, 82],
+  ['DE', 'Wilmington Blue Hens', 3562656, 73],
+  ['GA', 'Atlanta Flight', 11029568, 87],
+  ['HI', 'Honolulu Breakers', 2587782, 76],
+  ['ID', 'Boise Summit', 6583115, 74],
+  ['IN', 'Indianapolis Racers', 11897654, 87],
+  ['IA', 'Des Moines Harvest', 10319930, 78],
+  ['KS', 'Wichita Cyclones', 6510478, 83],
+  ['KY', 'Louisville Thoroughbreds', 3234714, 85],
+  ['LA', 'New Orleans Bayou', 6705548, 82],
+  ['ME', 'Portland Mariners', 3563113, 74],
+  ['MD', 'Baltimore Crabs', 12147253, 83],
+  ['MI', 'Detroit Motors', 3693467, 93],
+  ['MN', 'Minneapolis Northstars', 4353411, 84],
+  ['MS', 'Jackson River Kings', 7953219, 75],
+  ['MO', 'St. Louis Archers', 9191755, 82],
+  ['MT', 'Billings Grizzlies', 7951435, 73],
+  ['NE', 'Omaha Prairie Storm', 10699832, 77],
+  ['NV', 'Las Vegas Highrollers', 7164525, 83],
+  ['NH', 'Manchester Granite', 6056313, 73],
+  ['NJ', 'Newark Turnpikes', 4545138, 85],
+  ['NM', 'Albuquerque Roadrunners', 10971710, 76],
+  ['NC', 'Charlotte Crown', 3702146, 79],
+  ['ND', 'Fargo Bison', 6584131, 72],
+  ['OH', 'Cleveland Lakeguard', 8731472, 90],
+  ['OK', 'Oklahoma City Thunderbirds', 4357280, 92],
+  ['OR', 'Portland Pioneers', 10832450, 89],
+  ['PA', 'Philadelphia Founders', 3431313, 94],
+  ['RI', 'Providence Anchors', 3892091, 73],
+  ['SC', 'Charleston Palmettos', 4549463, 77],
+  ['SD', 'Sioux Falls Badlands', 9267527, 72],
+  ['TN', 'Memphis Blues', 4615827, 84],
+  ['UT', 'Salt Lake Canyon', 7494545, 89],
+  ['VT', 'Burlington Green', 4746060, 72],
+  ['VA', 'Richmond Admirals', 4545153, 82],
+  ['WA', 'Seattle Evergreens', 3766364, 88],
+  ['WV', 'Charleston Miners', 7627594, 75],
+  ['WI', 'Milwaukee Stags', 4353104, 93],
+  ['WY', 'Cheyenne Wranglers', 9859140, 71],
+];
 const attributes =
-  "closeShot layup standingLayup drivingDunk standingDunk postHook postFade postControl midrange threePointer freeThrow contestedShot catchShoot pullUp shotConsistency shotIQ passAccuracy passVision passIQ handling speedWithBall dribbleControl hands decisionMaking interiorDefense perimeterDefense steal block helpDefense defensiveIQ lateralQuickness contest pickNavigation defensiveConsistency speed acceleration strength vertical agility stamina balance durability offensiveRebound defensiveRebound boxOut reboundAnticipation clutch hustle offensiveAwareness composure".split(
-    " ",
+  'closeShot layup standingLayup drivingDunk standingDunk postHook postFade postControl midrange threePointer freeThrow contestedShot catchShoot pullUp shotConsistency shotIQ passAccuracy passVision passIQ handling speedWithBall dribbleControl hands decisionMaking interiorDefense perimeterDefense steal block helpDefense defensiveIQ lateralQuickness contest pickNavigation defensiveConsistency speed acceleration strength vertical agility stamina balance durability offensiveRebound defensiveRebound boxOut reboundAnticipation clutch hustle offensiveAwareness composure'.split(
+    ' ',
   );
-const firstNames = "Jalen Marcus Devin Andre Cameron Malik Jordan Isaiah Miles Darius Trey Nolan Xavier Elijah Micah Roman Bryce Cole Zaire".split(" ");
+const firstNames = 'Jalen Marcus Devin Andre Cameron Malik Jordan Isaiah Miles Darius Trey Nolan Xavier Elijah Micah Roman Bryce Cole Zaire'.split(
+  ' ',
+);
 const surnames =
-  "Bennett Carter Hayes Brooks Morgan Reed Ellis Parker Grant Foster Mitchell Walker James Davis Cooper Miles Price Stone West Cole Rivers Banks Young Scott Wright Hill Ross King Lewis Summit Mercer Vaughn Bishop Knox Porter Fields Lawson Cross Wilder".split(
-    " ",
+  'Bennett Carter Hayes Brooks Morgan Reed Ellis Parker Grant Foster Mitchell Walker James Davis Cooper Miles Price Stone West Cole Rivers Banks Young Scott Wright Hill Ross King Lewis Summit Mercer Vaughn Bishop Knox Porter Fields Lawson Cross Wilder'.split(
+    ' ',
   );
 // Fictional city legends, not licensed player identities or official rating tables.
 const signatureStyles = {
-  creator: ["SLASH CREATOR", { handling: 96, dribbleControl: 96, speedWithBall: 94, midrange: 97, layup: 97, freeThrow: 91, clutch: 96, steal: 88 }],
-  shooter: ["ELITE SHOT MAKER", { midrange: 98, threePointer: 91, shotConsistency: 97, shotIQ: 96, clutch: 99, contestedShot: 98, pullUp: 98, postFade: 96, freeThrow: 89 }],
+  creator: ['SLASH CREATOR', { handling: 96, dribbleControl: 96, speedWithBall: 94, midrange: 97, layup: 97, freeThrow: 91, clutch: 96, steal: 88 }],
+  shooter: [
+    'ELITE SHOT MAKER',
+    { midrange: 98, threePointer: 91, shotConsistency: 97, shotIQ: 96, clutch: 99, contestedShot: 98, pullUp: 98, postFade: 96, freeThrow: 89 },
+  ],
   force: [
-    "ALL-AROUND FORCE",
-    { speed: 94, strength: 92, vertical: 96, drivingDunk: 98, layup: 98, passVision: 96, passAccuracy: 94, defensiveIQ: 94, defensiveRebound: 91, clutch: 96, stamina: 97 },
+    'ALL-AROUND FORCE',
+    {
+      speed: 94,
+      strength: 92,
+      vertical: 96,
+      drivingDunk: 98,
+      layup: 98,
+      passVision: 96,
+      passAccuracy: 94,
+      defensiveIQ: 94,
+      defensiveRebound: 91,
+      clutch: 96,
+      stamina: 97,
+    },
   ],
   hub: [
-    "POINT CENTER",
+    'POINT CENTER',
     {
       passVision: 99,
       passAccuracy: 98,
@@ -90,7 +107,7 @@ const signatureStyles = {
     },
   ],
   paint: [
-    "PAINT DOMINATOR",
+    'PAINT DOMINATOR',
     {
       strength: 99,
       standingDunk: 99,
@@ -107,204 +124,228 @@ const signatureStyles = {
       handling: 58,
     },
   ],
-  maestro: ["FLOOR GENERAL", { passAccuracy: 98, passVision: 99, passIQ: 99, handling: 95, decisionMaking: 99, shotIQ: 95, steal: 87, threePointer: 85 }],
-  range: ["DEEP RANGE", { threePointer: 99, catchShoot: 98, pullUp: 98, shotConsistency: 96, handling: 94, freeThrow: 97, clutch: 95, interiorDefense: 55 }],
-  wing: ["TWO-WAY WING", { perimeterDefense: 96, steal: 94, lateralQuickness: 94, contest: 95, midrange: 88, drivingDunk: 92, defensiveIQ: 97 }],
-  stretch: ["STRETCH BIG", { threePointer: 92, midrange: 97, postFade: 98, freeThrow: 94, postControl: 92, defensiveRebound: 87, acceleration: 65 }],
-  glass: ["GLASS CLEANER", { offensiveRebound: 99, defensiveRebound: 99, boxOut: 99, reboundAnticipation: 99, hustle: 99, interiorDefense: 96, threePointer: 38, freeThrow: 62 }],
-  rim: ["RIM PROTECTOR", { block: 99, interiorDefense: 99, contest: 98, helpDefense: 98, defensiveRebound: 97, vertical: 94, standingDunk: 91, threePointer: 42 }],
-  speed: ["EXPLOSIVE GUARD", { speed: 98, acceleration: 99, speedWithBall: 99, vertical: 98, drivingDunk: 95, layup: 97, handling: 94, midrange: 83, threePointer: 76 }],
-  post: ["POST CRAFTSMAN", { postHook: 98, postFade: 96, postControl: 98, closeShot: 97, standingLayup: 96, defensiveRebound: 92, midrange: 89 }],
+  maestro: [
+    'FLOOR GENERAL',
+    { passAccuracy: 98, passVision: 99, passIQ: 99, handling: 95, decisionMaking: 99, shotIQ: 95, steal: 87, threePointer: 85 },
+  ],
+  range: [
+    'DEEP RANGE',
+    { threePointer: 99, catchShoot: 98, pullUp: 98, shotConsistency: 96, handling: 94, freeThrow: 97, clutch: 95, interiorDefense: 55 },
+  ],
+  wing: ['TWO-WAY WING', { perimeterDefense: 96, steal: 94, lateralQuickness: 94, contest: 95, midrange: 88, drivingDunk: 92, defensiveIQ: 97 }],
+  stretch: ['STRETCH BIG', { threePointer: 92, midrange: 97, postFade: 98, freeThrow: 94, postControl: 92, defensiveRebound: 87, acceleration: 65 }],
+  glass: [
+    'GLASS CLEANER',
+    {
+      offensiveRebound: 99,
+      defensiveRebound: 99,
+      boxOut: 99,
+      reboundAnticipation: 99,
+      hustle: 99,
+      interiorDefense: 96,
+      threePointer: 38,
+      freeThrow: 62,
+    },
+  ],
+  rim: [
+    'RIM PROTECTOR',
+    { block: 99, interiorDefense: 99, contest: 98, helpDefense: 98, defensiveRebound: 97, vertical: 94, standingDunk: 91, threePointer: 42 },
+  ],
+  speed: [
+    'EXPLOSIVE GUARD',
+    { speed: 98, acceleration: 99, speedWithBall: 99, vertical: 98, drivingDunk: 95, layup: 97, handling: 94, midrange: 83, threePointer: 76 },
+  ],
+  post: ['POST CRAFTSMAN', { postHook: 98, postFade: 96, postControl: 98, closeShot: 97, standingLayup: 96, defensiveRebound: 92, midrange: 89 }],
 };
 const cityLegends = {
   CO: [
-    [27, "creator", "Mason Ridgeline"],
-    [14, "range", "Trey Alpine"],
-    [7, "wing", "Darius Peak"],
-    [32, "stretch", "Andre Timber"],
-    [15, "hub", "Nikolas Vale"],
+    [27, 'creator', 'Mason Ridgeline'],
+    [14, 'range', 'Trey Alpine'],
+    [7, 'wing', 'Darius Peak'],
+    [32, 'stretch', 'Andre Timber'],
+    [15, 'hub', 'Nikolas Vale'],
   ],
   CA: [
-    [32, "maestro", "Marcel Golden"],
-    [24, "shooter", "Kellan West"],
-    [23, "force", "Leon Crown"],
-    [16, "post", "Pablo Crest"],
-    [34, "paint", "Malik Titan"],
+    [32, 'maestro', 'Marcel Golden'],
+    [24, 'shooter', 'Kellan West'],
+    [23, 'force', 'Leon Crown'],
+    [16, 'post', 'Pablo Crest'],
+    [34, 'paint', 'Malik Titan'],
   ],
   OK: [
-    [2, "creator", "Shevon Storm"],
-    [0, "speed", "Russell Raines"],
-    [35, "shooter", "Keaton Slate"],
-    [9, "wing", "Andre Flint"],
-    [12, "rim", "Isaiah Plains"],
+    [2, 'creator', 'Shevon Storm'],
+    [0, 'speed', 'Russell Raines'],
+    [35, 'shooter', 'Keaton Slate'],
+    [9, 'wing', 'Andre Flint'],
+    [12, 'rim', 'Isaiah Plains'],
   ],
   IL: [
-    [1, "speed", "Derek Rush"],
-    [23, "shooter", "Miles Flynt"],
-    [33, "wing", "Scotton Vale"],
-    [91, "glass", "Dennis Steel"],
-    [13, "rim", "Noah Forge"],
+    [1, 'speed', 'Derek Rush'],
+    [23, 'shooter', 'Miles Flynt'],
+    [33, 'wing', 'Scotton Vale'],
+    [91, 'glass', 'Dennis Steel'],
+    [13, 'rim', 'Noah Forge'],
   ],
   MA: [
-    [9, "maestro", "Rajon North"],
-    [0, "shooter", "Jace Green"],
-    [33, "shooter", "Lawrence Finch"],
-    [5, "wing", "Kenneth Granite"],
-    [6, "rim", "William Anchor"],
+    [9, 'maestro', 'Rajon North'],
+    [0, 'shooter', 'Jace Green'],
+    [33, 'shooter', 'Lawrence Finch'],
+    [5, 'wing', 'Kenneth Granite'],
+    [6, 'rim', 'William Anchor'],
   ],
   FL: [
-    [10, "maestro", "Tim Shore"],
-    [3, "creator", "Dwayne Tide"],
-    [6, "force", "Leon Bay"],
-    [1, "stretch", "Chris Palms"],
-    [32, "paint", "Malik Breaker"],
+    [10, 'maestro', 'Tim Shore'],
+    [3, 'creator', 'Dwayne Tide'],
+    [6, 'force', 'Leon Bay'],
+    [1, 'stretch', 'Chris Palms'],
+    [32, 'paint', 'Malik Breaker'],
   ],
   TX: [
-    [77, "maestro", "Luca Trail"],
-    [31, "range", "Jason Spur"],
-    [4, "wing", "Michael Ridge"],
-    [41, "stretch", "Dieter Oak"],
-    [6, "rim", "Tyson Wells"],
+    [77, 'maestro', 'Luca Trail'],
+    [31, 'range', 'Jason Spur'],
+    [4, 'wing', 'Michael Ridge'],
+    [41, 'stretch', 'Dieter Oak'],
+    [6, 'rim', 'Tyson Wells'],
   ],
   OH: [
-    [2, "creator", "Kyran Lake"],
-    [25, "range", "Mark Pricewell"],
-    [23, "force", "Leon Bridges"],
-    [0, "glass", "Kevin Harbor"],
-    [11, "rim", "Zane Iron"],
+    [2, 'creator', 'Kyran Lake'],
+    [25, 'range', 'Mark Pricewell'],
+    [23, 'force', 'Leon Bridges'],
+    [0, 'glass', 'Kevin Harbor'],
+    [11, 'rim', 'Zane Iron'],
   ],
   WI: [
-    [4, "creator", "Sydney Buck"],
-    [0, "range", "Damian Pine"],
-    [22, "wing", "Khris Woods"],
-    [34, "force", "Gianni Timber"],
-    [33, "post", "Kareem Vale"],
+    [4, 'creator', 'Sydney Buck'],
+    [0, 'range', 'Damian Pine'],
+    [22, 'wing', 'Khris Woods'],
+    [34, 'force', 'Gianni Timber'],
+    [33, 'post', 'Kareem Vale'],
   ],
   AZ: [
-    [13, "maestro", "Steven Sun"],
-    [1, "shooter", "Devon Sol"],
-    [23, "shooter", "Keaton Mesa"],
-    [34, "force", "Charles Stone"],
-    [42, "rim", "Amari Canyon"],
+    [13, 'maestro', 'Steven Sun'],
+    [1, 'shooter', 'Devon Sol'],
+    [23, 'shooter', 'Keaton Mesa'],
+    [34, 'force', 'Charles Stone'],
+    [42, 'rim', 'Amari Canyon'],
   ],
   NY: [
-    [11, "creator", "Jaylen Metro"],
-    [3, "range", "John Borough"],
-    [7, "shooter", "Carmine Hudson"],
-    [30, "post", "Julius Empire"],
-    [33, "rim", "Patrick Towers"],
+    [11, 'creator', 'Jaylen Metro'],
+    [3, 'range', 'John Borough'],
+    [7, 'shooter', 'Carmine Hudson'],
+    [30, 'post', 'Julius Empire'],
+    [33, 'rim', 'Patrick Towers'],
   ],
   PA: [
-    [3, "creator", "Allen Liberty"],
-    [2, "wing", "Moses Bell"],
-    [6, "force", "Julian Ellis"],
-    [34, "glass", "Charles Foundry"],
-    [21, "post", "Joel Penn"],
+    [3, 'creator', 'Allen Liberty'],
+    [2, 'wing', 'Moses Bell'],
+    [6, 'force', 'Julian Ellis'],
+    [34, 'glass', 'Charles Foundry'],
+    [21, 'post', 'Joel Penn'],
   ],
   UT: [
-    [12, "maestro", "John Summit"],
-    [45, "creator", "Donovan Redrock"],
-    [47, "wing", "Andrei Aspen"],
-    [32, "post", "Karl Canyon"],
-    [27, "rim", "Rudy Basin"],
+    [12, 'maestro', 'John Summit'],
+    [45, 'creator', 'Donovan Redrock'],
+    [47, 'wing', 'Andrei Aspen'],
+    [32, 'post', 'Karl Canyon'],
+    [27, 'rim', 'Rudy Basin'],
   ],
   MI: [
-    [11, "maestro", "Isaiah Motor"],
-    [1, "creator", "Chauncey Flint"],
-    [22, "wing", "Tayshaun Steel"],
-    [10, "glass", "Dennis Axle"],
-    [3, "rim", "Ben Fordham"],
+    [11, 'maestro', 'Isaiah Motor'],
+    [1, 'creator', 'Chauncey Flint'],
+    [22, 'wing', 'Tayshaun Steel'],
+    [10, 'glass', 'Dennis Axle'],
+    [3, 'rim', 'Ben Fordham'],
   ],
   IN: [
-    [1, "maestro", "Tyler Speedway"],
-    [31, "range", "Reggie Lane"],
-    [13, "wing", "Paul Cross"],
-    [7, "post", "Jermaine Cast"],
-    [33, "rim", "Myles Raceway"],
+    [1, 'maestro', 'Tyler Speedway'],
+    [31, 'range', 'Reggie Lane'],
+    [13, 'wing', 'Paul Cross'],
+    [7, 'post', 'Jermaine Cast'],
+    [33, 'rim', 'Myles Raceway'],
   ],
   GA: [
-    [11, "maestro", "Trey Flight"],
-    [2, "wing", "Joe Peach"],
-    [21, "force", "Dominic Sky"],
-    [5, "stretch", "Josh Grove"],
-    [15, "rim", "Clint Ash"],
+    [11, 'maestro', 'Trey Flight'],
+    [2, 'wing', 'Joe Peach'],
+    [21, 'force', 'Dominic Sky'],
+    [5, 'stretch', 'Josh Grove'],
+    [15, 'rim', 'Clint Ash'],
   ],
   OR: [
-    [0, "range", "Damon Rain"],
-    [7, "shooter", "Bran Roycroft"],
-    [22, "wing", "Clyde Timber"],
-    [12, "stretch", "LaMarcus Moss"],
-    [5, "rim", "Bill Fern"],
+    [0, 'range', 'Damon Rain'],
+    [7, 'shooter', 'Bran Roycroft'],
+    [22, 'wing', 'Clyde Timber'],
+    [12, 'stretch', 'LaMarcus Moss'],
+    [5, 'rim', 'Bill Fern'],
   ],
   WA: [
-    [20, "maestro", "Gary Evergreen"],
-    [34, "shooter", "Ray Sound"],
-    [35, "shooter", "Keaton Cascade"],
-    [40, "force", "Shawn Rainier"],
-    [43, "rim", "Jack Cedar"],
+    [20, 'maestro', 'Gary Evergreen'],
+    [34, 'shooter', 'Ray Sound'],
+    [35, 'shooter', 'Keaton Cascade'],
+    [40, 'force', 'Shawn Rainier'],
+    [43, 'rim', 'Jack Cedar'],
   ],
   MN: [
-    [10, "maestro", "Mike Frost"],
-    [5, "creator", "Anthony North"],
-    [22, "wing", "Andrew Birch"],
-    [21, "force", "Kevin Tundra"],
-    [32, "stretch", "Karl Lake"],
+    [10, 'maestro', 'Mike Frost'],
+    [5, 'creator', 'Anthony North'],
+    [22, 'wing', 'Andrew Birch'],
+    [21, 'force', 'Kevin Tundra'],
+    [32, 'stretch', 'Karl Lake'],
   ],
   TN: [
-    [12, "speed", "Jamal River"],
-    [22, "range", "Desmond Blue"],
-    [9, "wing", "Tony Bluff"],
-    [50, "post", "Zach Delta"],
-    [33, "hub", "Marc Memphis"],
+    [12, 'speed', 'Jamal River'],
+    [22, 'range', 'Desmond Blue'],
+    [9, 'wing', 'Tony Bluff'],
+    [50, 'post', 'Zach Delta'],
+    [33, 'hub', 'Marc Memphis'],
   ],
   LA: [
-    [3, "maestro", "Chris Delta"],
-    [14, "shooter", "Brandon Bayou"],
-    [25, "wing", "Trey Cypress"],
-    [1, "force", "Zion Marsh"],
-    [23, "rim", "Anthony Parish"],
+    [3, 'maestro', 'Chris Delta'],
+    [14, 'shooter', 'Brandon Bayou'],
+    [25, 'wing', 'Trey Cypress'],
+    [1, 'force', 'Zion Marsh'],
+    [23, 'rim', 'Anthony Parish'],
   ],
   NC: [
-    [1, "maestro", "Lamar Crown"],
-    [15, "creator", "Kellan Queen"],
-    [3, "wing", "Gerald Grove"],
-    [2, "stretch", "Larry Pine"],
-    [33, "rim", "Alonzo Stone"],
+    [1, 'maestro', 'Lamar Crown'],
+    [15, 'creator', 'Kellan Queen'],
+    [3, 'wing', 'Gerald Grove'],
+    [2, 'stretch', 'Larry Pine'],
+    [33, 'rim', 'Alonzo Stone'],
   ],
   NJ: [
-    [5, "maestro", "Jason Turnpike"],
-    [15, "force", "Vince Harbor"],
-    [24, "wing", "Richard Jersey"],
-    [7, "stretch", "Keaton Bridge"],
-    [11, "rim", "Brook River"],
+    [5, 'maestro', 'Jason Turnpike'],
+    [15, 'force', 'Vince Harbor'],
+    [24, 'wing', 'Richard Jersey'],
+    [7, 'stretch', 'Keaton Bridge'],
+    [11, 'rim', 'Brook River'],
   ],
   MD: [
-    [0, "creator", "Gilbert Bay"],
-    [2, "maestro", "John Harbor"],
-    [23, "shooter", "Bradley Tide"],
-    [4, "post", "Antawn Chesapeake"],
-    [41, "rim", "Wes Anchor"],
+    [0, 'creator', 'Gilbert Bay'],
+    [2, 'maestro', 'John Harbor'],
+    [23, 'shooter', 'Bradley Tide'],
+    [4, 'post', 'Antawn Chesapeake'],
+    [41, 'rim', 'Wes Anchor'],
   ],
 };
 const regionalNames = {
-  AK: "Aurora Glacier Frost North Kodiak",
-  HI: "Koa Kai Hale Kealoha Nalu",
-  NE: "Prairie Fields Platte Haywood",
-  CO: "Aspen Ridge Summit Vale Pike",
-  AZ: "Mesa Sol Canyon Stone",
-  FL: "Bay Shore Palm Coast",
-  LA: "Bayou Cypress Delta Marsh",
-  NY: "Hudson Borough Metro Banks",
-  CA: "Golden West Pacific Sierra",
-  TX: "Trail Spur Wells Rio",
-  ME: "Harbor Pine Shore Cove",
-  MT: "Ridge Timber Flint Range",
-  ND: "Prairie Bison Wells North",
-  SD: "Dakota Ridge Plains Stone",
-  WY: "Range Stone Trail Peak",
-  WA: "Rainier Cedar Sound Moss",
-  VT: "Maple Green Rivers Hill",
-  OK: "Storm Plains Flint Raines",
+  AK: 'Aurora Glacier Frost North Kodiak',
+  HI: 'Koa Kai Hale Kealoha Nalu',
+  NE: 'Prairie Fields Platte Haywood',
+  CO: 'Aspen Ridge Summit Vale Pike',
+  AZ: 'Mesa Sol Canyon Stone',
+  FL: 'Bay Shore Palm Coast',
+  LA: 'Bayou Cypress Delta Marsh',
+  NY: 'Hudson Borough Metro Banks',
+  CA: 'Golden West Pacific Sierra',
+  TX: 'Trail Spur Wells Rio',
+  ME: 'Harbor Pine Shore Cove',
+  MT: 'Ridge Timber Flint Range',
+  ND: 'Prairie Bison Wells North',
+  SD: 'Dakota Ridge Plains Stone',
+  WY: 'Range Stone Trail Peak',
+  WA: 'Rainier Cedar Sound Moss',
+  VT: 'Maple Green Rivers Hill',
+  OK: 'Storm Plains Flint Raines',
 };
 function seeded(n) {
   return () => {
@@ -316,16 +357,16 @@ const rosters = teams.map((t, j) => {
   let rnd = seeded(j + 2027),
     used = new Set(),
     names = new Set(),
-    local = (regionalNames[t[0]] || "").split(" ").filter(Boolean),
+    local = (regionalNames[t[0]] || '').split(' ').filter(Boolean),
     legends = cityLegends[t[0]] || [],
     styles = [
-      ["creator", "maestro", "speed"],
-      ["shooter", "range", "creator"],
-      ["wing", "force", "shooter"],
-      ["stretch", "glass", "post"],
-      ["rim", "hub", "paint"],
+      ['creator', 'maestro', 'speed'],
+      ['shooter', 'range', 'creator'],
+      ['wing', 'force', 'shooter'],
+      ['stretch', 'glass', 'post'],
+      ['rim', 'hub', 'paint'],
     ],
-    reserved = new Set(legends.map((x) => x[0]));
+    reserved = new Set(legends.map(x => x[0]));
   return Array.from({ length: 12 }, (_, i) => {
     let pos = i % 5,
       base = t[3] - (i >= 5 ? 12 : 5) + (rnd() - 0.5) * 10,
@@ -338,7 +379,8 @@ const rosters = teams.map((t, j) => {
       style = legend ? legend[1] : styles[pos][Math.floor(rnd() * 3)],
       signature = signatureStyles[style];
     if (i < 5) {
-      for (const [key, value] of Object.entries(signature[1])) r[key] = legend ? value : Math.round(clamp(Math.min(value, base + 12) + (rnd() - 0.5) * 8, 25, 99));
+      for (const [key, value] of Object.entries(signature[1]))
+        r[key] = legend ? value : Math.round(clamp(Math.min(value, base + 12) + (rnd() - 0.5) * 8, 25, 99));
     }
     let number = legend?.[0];
     if (number === undefined) {
@@ -351,15 +393,17 @@ const rosters = teams.map((t, j) => {
     if (!name) {
       do {
         name =
-          firstNames[Math.floor(rnd() * firstNames.length)] + " " + (local.length && rnd() < 0.48 ? local[Math.floor(rnd() * local.length)] : surnames[Math.floor(rnd() * surnames.length)]);
+          firstNames[Math.floor(rnd() * firstNames.length)] +
+          ' ' +
+          (local.length && rnd() < 0.48 ? local[Math.floor(rnd() * local.length)] : surnames[Math.floor(rnd() * surnames.length)]);
       } while (names.has(name));
     }
     names.add(name);
     return {
       name,
       number,
-      pos: ["PG", "SG", "SF", "PF", "C"][pos],
-      archetype: i < 5 ? signature[0] : "ROTATION",
+      pos: ['PG', 'SG', 'SF', 'PF', 'C'][pos],
+      archetype: i < 5 ? signature[0] : 'ROTATION',
       ovr: Math.round(Object.values(r).reduce((a, b) => a + b, 0) / attributes.length),
       r,
     };
@@ -368,100 +412,305 @@ const rosters = teams.map((t, j) => {
 function logo(code) {
   return (
     {
-      CO: "🏔️",
-      MA: "☘️",
-      CA: "⭐",
-      IL: "🐂",
-      FL: "🔥",
-      NY: "🏙️",
-      TX: "🤠",
-      AL: "⚙️",
-      AK: "🌌",
-      AZ: "☀️",
-      AR: "🐗",
-      CT: "🌳",
-      DE: "🐔",
-      GA: "🦅",
-      HI: "🌊",
-      ID: "⛰️",
-      IN: "🏎️",
-      IA: "🌽",
-      KS: "🌪️",
-      KY: "🐎",
-      LA: "🐊",
-      ME: "⚓",
-      MD: "🦀",
-      MI: "🚗",
-      MN: "🌟",
-      MS: "👑",
-      MO: "🎷",
-      MT: "🐻",
-      NE: "🌾",
-      NV: "🎲",
-      NH: "🌲",
-      NJ: "🛡️",
-      NM: "🌵",
-      NC: "🐝",
-      ND: "🦬",
-      OH: "⚡",
-      OK: "⛈️",
-      OR: "🌲",
-      PA: "🔔",
-      RI: "⛵",
-      SC: "🌴",
-      SD: "🦬",
-      TN: "🎸",
-      UT: "🏜️",
-      VT: "🍁",
-      VA: "🦊",
-      WA: "🌲",
-      WV: "⛏️",
-      WI: "🦌",
-      WY: "🐎",
-    }[code] || "🏀"
+      CO: '🏔️',
+      MA: '☘️',
+      CA: '⭐',
+      IL: '🐂',
+      FL: '🔥',
+      NY: '🏙️',
+      TX: '🤠',
+      AL: '⚙️',
+      AK: '🌌',
+      AZ: '☀️',
+      AR: '🐗',
+      CT: '🌳',
+      DE: '🐔',
+      GA: '🦅',
+      HI: '🌊',
+      ID: '⛰️',
+      IN: '🏎️',
+      IA: '🌽',
+      KS: '🌪️',
+      KY: '🐎',
+      LA: '🐊',
+      ME: '⚓',
+      MD: '🦀',
+      MI: '🚗',
+      MN: '🌟',
+      MS: '👑',
+      MO: '🎷',
+      MT: '🐻',
+      NE: '🌾',
+      NV: '🎲',
+      NH: '🌲',
+      NJ: '🛡️',
+      NM: '🌵',
+      NC: '🐝',
+      ND: '🦬',
+      OH: '⚡',
+      OK: '⛈️',
+      OR: '🌲',
+      PA: '🔔',
+      RI: '⛵',
+      SC: '🌴',
+      SD: '🦬',
+      TN: '🎸',
+      UT: '🏜️',
+      VT: '🍁',
+      VA: '🦊',
+      WA: '🌲',
+      WV: '⛏️',
+      WI: '🦌',
+      WY: '🐎',
+    }[code] || '🏀'
   );
 }
 
 export { attributes, rosters, seeded, logo };
 
-export const abbr = i => ({ NY: 'NYE', ME: 'PME', OR: 'PDX', WV: 'CWV', SC: 'CHS', CA: 'LAG', OK: 'OKC', NV: 'LVH', LA: 'NOB', MO: 'STL', UT: 'SLC', AR: 'LRR', SD: 'SFB', MS: 'JRK', IA: 'DSM' }[teams[i][0]] || teams[i][1].slice(0, 3).toUpperCase());
+export const abbr = i =>
+  ({
+    NY: 'NYE',
+    ME: 'PME',
+    OR: 'PDX',
+    WV: 'CWV',
+    SC: 'CHS',
+    CA: 'LAG',
+    OK: 'OKC',
+    NV: 'LVH',
+    LA: 'NOB',
+    MO: 'STL',
+    UT: 'SLC',
+    AR: 'LRR',
+    SD: 'SFB',
+    MS: 'JRK',
+    IA: 'DSM',
+  })[teams[i][0]] || teams[i][1].slice(0, 3).toUpperCase();
 export const city = i => teams[i][1].split(' ').slice(0, -1).join(' ');
-export const nick = i => ({ 'Blue Hens': 'BLUE HENS', 'River Kings': 'RIVER KINGS', 'Prairie Storm': 'PRAIRIE STORM' }[teams[i][1].split(' ').slice(-2).join(' ')] || teams[i][1].split(' ').pop().toUpperCase());
+export const nick = i =>
+  ({ 'Blue Hens': 'BLUE HENS', 'River Kings': 'RIVER KINGS', 'Prairie Storm': 'PRAIRIE STORM' })[teams[i][1].split(' ').slice(-2).join(' ')] ||
+  teams[i][1].split(' ').pop().toUpperCase();
 
-const hsl = c => { const r = (c >> 16 & 255) / 255, g = (c >> 8 & 255) / 255, b = (c & 255) / 255, M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2; let h = 0; if (d) h = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l]; };
-const rgb = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return f(0) << 16 | f(8) << 8 | f(4); };
+const hsl = c => {
+  const r = ((c >> 16) & 255) / 255,
+    g = ((c >> 8) & 255) / 255,
+    b = (c & 255) / 255,
+    M = Math.max(r, g, b),
+    m = Math.min(r, g, b),
+    d = M - m,
+    l = (M + m) / 2;
+  let h = 0;
+  if (d) h = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l];
+};
+const rgb = (h, s, l) => {
+  const f = n => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return (f(0) << 16) | (f(8) << 8) | f(4);
+};
 // Kit colours: the club colour made richer, plus an accent that contrasts with it.
 export function kit(i, away, custom) {
-  const base = custom ?? teams[i][2], [h, s, l] = hsl(base), main = rgb(h, clamp(s * 1.25, .45, .92), clamp(l * .9, .2, .42));
-  const accents = [0xffc72c, 0xf4f4f4, 0xff7a2f, 0x9fd8ff, 0xc9ced6, 0x101820], warm = h < 70 || h > 330, pick = warm ? [0x101820, 0xffc72c, 0xf4f4f4, 0xc9ced6][i % 4] : accents[(i * 7) % 5];
+  const base = custom ?? teams[i][2],
+    [h, s, l] = hsl(base),
+    main = rgb(h, clamp(s * 1.25, 0.45, 0.92), clamp(l * 0.9, 0.2, 0.42));
+  const accents = [0xffc72c, 0xf4f4f4, 0xff7a2f, 0x9fd8ff, 0xc9ced6, 0x101820],
+    warm = h < 70 || h > 330,
+    pick = warm ? [0x101820, 0xffc72c, 0xf4f4f4, 0xc9ced6][i % 4] : accents[(i * 7) % 5];
   return away ? { main, alt: pick, ink: 0xffffff, court: main } : { main: 0xf3f4f6, alt: main, ink: main, court: main, accent: pick };
 }
 export const HEIGHTS = { PG: 1.88, SG: 1.96, SF: 2.02, PF: 2.07, C: 2.13 };
 // Appearance is generated separately so it never disturbs the roster seed.
+// Studio edits by club and roster place; they replace the generated look.
+export const custom = {};
 export function look(teamIdx, i, pos) {
-  const r = seeded(teamIdx * 131 + i * 17 + 5), n = () => { r(); return r(); }, roll = n(), skin = roll < .36 ? 'ma' : roll < .74 ? 'mb' : roll < .93 ? 'mc' : 'ms', dark = skin === 'ma' || skin === 'mb';
-  const m = { heavy: pos === 'C' ? .35 + n() * .4 : pos === 'PF' ? n() * .35 : 0, lean: pos === 'PG' ? .2 + n() * .5 : n() * .35 }; m[['fA', 'fB', 'fC', 'fD'][Math.floor(n() * 4)]] = .5 + n() * .6; if (skin === 'mc') m.cauc = .95; if (skin === 'ms') m.asian = .95;
-  const hair = skin === 'ma' ? null : dark ? ['crop', 'afro', 'crop', null][Math.floor(n() * 4)] : ['short', 'crop'][Math.floor(n() * 2)], tones = dark ? [0xffffff, 0xe8d8cc, 0xffe6d2, 0xfff2e4] : [0xffffff, 0xf4e4d6, 0xffeedd];
-  return { skin, morphs: m, hair, tone: tones[Math.floor(n() * tones.length)], hairColor: dark ? 0x17110e : [0x2a1a10, 0x5a3a1e, 0x8a6236, 0x17110e][Math.floor(n() * 4)], beard: n() < .55 ? .45 + n() * .5 : 0, headband: n() < .2 ? 1 : null, sleeve: 0x14161a, sleeveSide: n() < .24 ? (n() < .5 ? 1 : -1) : 0, scale: (HEIGHTS[pos] + (n() - .5) * .07) / 2.14, shoeBase: [0xffffff, 0xffffff, 0x3a3d45, 0xffffff][Math.floor(n() * 4)] };
+  const L = baseLook(teamIdx, i, pos),
+    e = custom[teamIdx]?.[i];
+  if (!e) return L;
+  if (e.skin && e.skin !== L.skin) {
+    L.tone = 0xffffff;
+    delete L.morphs.cauc;
+    delete L.morphs.asian;
+    if (e.skin === 'mc') L.morphs.cauc = 0.95;
+    if (e.skin === 'ms') L.morphs.asian = 0.95;
+  }
+  for (const k of ['skin', 'hairColor', 'beard', 'headband', 'sleeveSide', 'scale', 'shoeBase']) if (e[k] !== undefined) L[k] = e[k];
+  if (e.hair !== undefined) L.hair = e.hair === 'none' ? null : e.hair;
+  if (e.build !== undefined) {
+    L.morphs.heavy = Math.max(0, e.build);
+    L.morphs.lean = Math.max(0, -e.build);
+  }
+  return L;
+}
+function baseLook(teamIdx, i, pos) {
+  const r = seeded(teamIdx * 131 + i * 17 + 5),
+    n = () => {
+      r();
+      return r();
+    },
+    roll = n(),
+    skin = roll < 0.36 ? 'ma' : roll < 0.74 ? 'mb' : roll < 0.93 ? 'mc' : 'ms',
+    dark = skin === 'ma' || skin === 'mb';
+  const m = { heavy: pos === 'C' ? 0.35 + n() * 0.4 : pos === 'PF' ? n() * 0.35 : 0, lean: pos === 'PG' ? 0.2 + n() * 0.5 : n() * 0.35 };
+  m[['fA', 'fB', 'fC', 'fD'][Math.floor(n() * 4)]] = 0.5 + n() * 0.6;
+  if (skin === 'mc') m.cauc = 0.95;
+  if (skin === 'ms') m.asian = 0.95;
+  const hair = skin === 'ma' ? null : dark ? ['crop', 'afro', 'crop', null][Math.floor(n() * 4)] : ['short', 'crop'][Math.floor(n() * 2)],
+    tones = dark ? [0xffffff, 0xe8d8cc, 0xffe6d2, 0xfff2e4] : [0xffffff, 0xf4e4d6, 0xffeedd];
+  return {
+    skin,
+    morphs: m,
+    hair,
+    tone: tones[Math.floor(n() * tones.length)],
+    hairColor: dark ? 0x17110e : [0x2a1a10, 0x5a3a1e, 0x8a6236, 0x17110e][Math.floor(n() * 4)],
+    beard: n() < 0.55 ? 0.45 + n() * 0.5 : 0,
+    headband: n() < 0.2 ? 1 : null,
+    sleeve: 0x14161a,
+    sleeveSide: n() < 0.24 ? (n() < 0.5 ? 1 : -1) : 0,
+    scale: (HEIGHTS[pos] + (n() - 0.5) * 0.07) / 2.14,
+    shoeBase: [0xffffff, 0xffffff, 0x3a3d45, 0xffffff][Math.floor(n() * 4)],
+  };
 }
 
 // phases: when the job exists during a game day. Each entry is a shift.
 export const PHASES = ['pre', 'live1', 'half', 'live2', 'post'];
 export const PHASE_NAME = { pre: 'Pre-game', live1: 'First half', half: 'Halftime', live2: 'Second half', post: 'Post-game' };
 export const roles = {
-  player: { name: 'Player', place: 'On the court', group: 'Court', icon: '⛹️', goal: 'Run the floor, defend and win.', award: 'Game MVP', phases: { pre: 'Warm-up & intros', live1: 'Play', half: 'Locker-room report', live2: 'Play', post: 'Press conference' } },
-  coach: { name: 'Coach', place: 'Team bench', group: 'Court', icon: '📋', goal: 'Win the matchup from the sideline.', award: 'Coach of the Game', phases: { pre: 'Game plan', live1: 'Coach', half: 'Adjustments', live2: 'Coach', post: 'Press conference' } },
-  referee: { name: 'Referee', place: 'On the court', group: 'Court', icon: '🦓', goal: 'Spot the infraction, blow it on time.', award: 'Golden Whistle', phases: { live1: 'Officiate', live2: 'Officiate', post: 'Crew report' } },
-  practice: { name: 'Practice', place: 'Practice court', group: 'Court', icon: '🎯', goal: 'Shooting rack, passing, defence and free-throw drills.', award: 'Skills Star', phases: { pre: 'Shootaround' }, anytime: true },
-  fan: { name: 'Fan', place: 'In the stands', group: 'Crowd & show', icon: '🙌', goal: 'Cheer, call it right, catch a shirt.', award: 'Superfan', phases: { pre: 'Find your seat', live1: 'Cheer', half: 'Fan cam', live2: 'Cheer', post: 'Celebrate' } },
-  dj: { name: 'Arena DJ', place: 'Sound booth', group: 'Crowd & show', icon: '🎧', goal: 'Drop the right cue at the right moment.', award: 'Crowd Maestro', phases: { pre: 'Intro set', live1: 'Cue the crowd', half: 'Halftime set', live2: 'Cue the crowd' } },
-  mascot: { name: 'Mascot', place: 'Baseline & fan zone', group: 'Crowd & show', icon: '🐻', goal: 'Hit your moves on the beat.', award: 'Spirit Award', phases: { pre: 'Welcome show', live1: 'Timeout shows', half: 'Halftime show', live2: 'Timeout shows' } },
-  broadcaster: { name: 'Broadcaster', place: 'Production truck', group: 'Crowd & show', icon: '🎥', goal: 'Cut the live feeds like a pro director.', award: 'Broadcast Star', phases: { pre: 'Open the show', live1: 'Direct', half: 'Studio segment', live2: 'Direct', post: 'Wrap show' } },
-  concessions: { name: 'Concessions', place: 'Concourse kitchen', group: 'Arena crew', icon: '🌭', goal: 'Cook, pour and serve before they walk.', award: 'Order Ace', phases: { pre: 'Doors open', live1: 'Steady trade', half: 'Halftime rush', live2: 'Last call' } },
-  parking: { name: 'Parking Marshal', place: 'Arena lot', group: 'Arena crew', icon: '🚗', goal: 'Park arrivals, then clear the exit.', award: 'Traffic Master', phases: { pre: 'Arrivals', post: 'Exit traffic' } },
-  store: { name: 'Team Store', place: 'Merchandise shop', group: 'Arena crew', icon: '👕', goal: 'Find it, price it, keep shelves full.', award: 'Merchandise MVP', phases: { pre: 'Opening sales', half: 'Halftime sales', post: 'Victory merch' } },
-  tickets: { name: 'Ticket Sales', place: 'Box office', group: 'Arena crew', icon: '🎟️', goal: 'Seat every group on the 3D bowl map.', award: 'Ticket Champion', phases: { pre: 'Walk-up sales', live1: 'Late arrivals' } },
-  security: { name: 'Security', place: 'Entry gate', group: 'Arena crew', icon: '🛡️', goal: 'Read the scan, choose the right response.', award: 'Safe Arena Award', phases: { pre: 'Gate screening', live1: 'Aisle patrol', live2: 'Aisle patrol', post: 'Safe exit' } },
-  gm: { name: 'General Manager', place: 'Owner’s suite', group: 'Front office', icon: '💼', goal: 'Spend a small budget where it wins games.', award: 'Front Office MVP', phases: { pre: 'Game-day plan', live1: 'In-game calls', half: 'Budget check', live2: 'In-game calls', post: 'Season decisions' } },
-  operations: { name: 'Arena Operations', place: 'Control room', group: 'Front office', icon: '🛰️', goal: 'Send crews where the backlog is.', award: 'Operations MVP', phases: { pre: 'Building open', live1: 'Live support', half: 'Halftime turnover', live2: 'Live support', post: 'Clean-up' } },
+  player: {
+    name: 'Player',
+    place: 'On the court',
+    group: 'Court',
+    icon: '⛹️',
+    goal: 'Run the floor, defend and win.',
+    award: 'Game MVP',
+    phases: { pre: 'Warm-up & intros', live1: 'Play', half: 'Locker-room report', live2: 'Play', post: 'Press conference' },
+  },
+  coach: {
+    name: 'Coach',
+    place: 'Team bench',
+    group: 'Court',
+    icon: '📋',
+    goal: 'Win the matchup from the sideline.',
+    award: 'Coach of the Game',
+    phases: { pre: 'Game plan', live1: 'Coach', half: 'Adjustments', live2: 'Coach', post: 'Press conference' },
+  },
+  referee: {
+    name: 'Referee',
+    place: 'On the court',
+    group: 'Court',
+    icon: '🦓',
+    goal: 'Spot the infraction, blow it on time.',
+    award: 'Golden Whistle',
+    phases: { live1: 'Officiate', live2: 'Officiate', post: 'Crew report' },
+  },
+  practice: {
+    name: 'Practice',
+    place: 'Practice court',
+    group: 'Court',
+    icon: '🎯',
+    goal: 'Shooting rack, passing, defence and free-throw drills.',
+    award: 'Skills Star',
+    phases: { pre: 'Shootaround' },
+    anytime: true,
+  },
+  fan: {
+    name: 'Fan',
+    place: 'In the stands',
+    group: 'Crowd & show',
+    icon: '🙌',
+    goal: 'Cheer, call it right, catch a shirt.',
+    award: 'Superfan',
+    phases: { pre: 'Find your seat', live1: 'Cheer', half: 'Fan cam', live2: 'Cheer', post: 'Celebrate' },
+  },
+  dj: {
+    name: 'Arena DJ',
+    place: 'Sound booth',
+    group: 'Crowd & show',
+    icon: '🎧',
+    goal: 'Drop the right cue at the right moment.',
+    award: 'Crowd Maestro',
+    phases: { pre: 'Intro set', live1: 'Cue the crowd', half: 'Halftime set', live2: 'Cue the crowd' },
+  },
+  mascot: {
+    name: 'Mascot',
+    place: 'Baseline & fan zone',
+    group: 'Crowd & show',
+    icon: '🐻',
+    goal: 'Hit your moves on the beat.',
+    award: 'Spirit Award',
+    phases: { pre: 'Welcome show', live1: 'Timeout shows', half: 'Halftime show', live2: 'Timeout shows' },
+  },
+  broadcaster: {
+    name: 'Broadcaster',
+    place: 'Production truck',
+    group: 'Crowd & show',
+    icon: '🎥',
+    goal: 'Cut the live feeds like a pro director.',
+    award: 'Broadcast Star',
+    phases: { pre: 'Open the show', live1: 'Direct', half: 'Studio segment', live2: 'Direct', post: 'Wrap show' },
+  },
+  concessions: {
+    name: 'Concessions',
+    place: 'Concourse kitchen',
+    group: 'Arena crew',
+    icon: '🌭',
+    goal: 'Cook, pour and serve before they walk.',
+    award: 'Order Ace',
+    phases: { pre: 'Doors open', live1: 'Steady trade', half: 'Halftime rush', live2: 'Last call' },
+  },
+  parking: {
+    name: 'Parking Marshal',
+    place: 'Arena lot',
+    group: 'Arena crew',
+    icon: '🚗',
+    goal: 'Park arrivals, then clear the exit.',
+    award: 'Traffic Master',
+    phases: { pre: 'Arrivals', post: 'Exit traffic' },
+  },
+  store: {
+    name: 'Team Store',
+    place: 'Merchandise shop',
+    group: 'Arena crew',
+    icon: '👕',
+    goal: 'Find it, price it, keep shelves full.',
+    award: 'Merchandise MVP',
+    phases: { pre: 'Opening sales', half: 'Halftime sales', post: 'Victory merch' },
+  },
+  tickets: {
+    name: 'Ticket Sales',
+    place: 'Box office',
+    group: 'Arena crew',
+    icon: '🎟️',
+    goal: 'Seat every group on the 3D bowl map.',
+    award: 'Ticket Champion',
+    phases: { pre: 'Walk-up sales', live1: 'Late arrivals' },
+  },
+  security: {
+    name: 'Security',
+    place: 'Entry gate',
+    group: 'Arena crew',
+    icon: '🛡️',
+    goal: 'Read the scan, choose the right response.',
+    award: 'Safe Arena Award',
+    phases: { pre: 'Gate screening', live1: 'Aisle patrol', live2: 'Aisle patrol', post: 'Safe exit' },
+  },
+  gm: {
+    name: 'General Manager',
+    place: 'Owner’s suite',
+    group: 'Front office',
+    icon: '💼',
+    goal: 'Spend a small budget where it wins games.',
+    award: 'Front Office MVP',
+    phases: { pre: 'Game-day plan', live1: 'In-game calls', half: 'Budget check', live2: 'In-game calls', post: 'Season decisions' },
+  },
+  operations: {
+    name: 'Arena Operations',
+    place: 'Control room',
+    group: 'Front office',
+    icon: '🛰️',
+    goal: 'Send crews where the backlog is.',
+    award: 'Operations MVP',
+    phases: { pre: 'Building open', live1: 'Live support', half: 'Halftime turnover', live2: 'Live support', post: 'Clean-up' },
+  },
 };
