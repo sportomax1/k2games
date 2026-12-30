@@ -2,7 +2,7 @@
 // Every active root-level HTML game must appear exactly once.
 window.K2_GAMES = [
   { f: 'hoops-nation.html', t: 'Hoop City', i: '🏀', c: '2026-12-29T08:40:09-07:00', u: '2026-12-30T14:37:49Z', cl: false },
-  { f: 'powell-paradise.html', t: 'Powell Paradise', i: '🌊', c: '2026-12-30T15:37:56Z', u: '2026-12-30T08:37:39-07:00', cl: false },
+  { f: 'powell-paradise.html', t: 'Powell Paradise', i: '🌊', c: '2026-12-30T15:37:56Z', u: '2026-12-30T08:58:22-07:00', cl: false },
   { f: 'holiday-hideout.html', t: 'Holiday Hideout', i: '🎮', c: '2026-12-30T06:03:50-07:00', u: '2026-12-30T06:03:50-07:00', cl: false },
   { f: 'zen-garden.html', t: 'Zen Garden', i: '🌿', c: '2026-03-01T15:01:10-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'would-you-rather.html', t: 'Would You Rather', i: '❓', c: '2026-03-11T09:39:54-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
