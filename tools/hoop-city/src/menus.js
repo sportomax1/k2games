@@ -1,5 +1,6 @@
 // Menus: home, roles, matchup, settings, controls, help and pause.
 import { rankOf } from './rank.js';
+import { daily, dailyJob } from './quick.js';
 import { objectives } from './content.js';
 import { recordText, turnout, crowdWord } from './records.js';
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
@@ -169,6 +170,7 @@ export const menusMixin = {
     return p;
   },
   async goHome() {
+    this.giveBack();
     this.ui.clear();
     await this.fade(() => {
       this.day = { fill: 0.92 };
@@ -276,17 +278,26 @@ export const menusMixin = {
   },
   home() {
     this.toHome();
-    const saved = this.savedDay(),
+    const t = daily(),
+      job = roles[dailyJob()],
+      saved = this.savedDay(),
       d = this.season?.d;
     this.hub(
       'Main menu',
       [
         saved && ['Continue', `Pick up where you left off: ${this.resumeLabel(saved)}`, () => this.resumeDay(), { cta: 1 }],
+        ['Jump in', 'Tell us what you are in the mood for and be playing in one tap', () => this.moods(), { cta: !saved }],
+        [
+          'Today’s challenge',
+          `Everyone gets the same job today: ${job.name.toLowerCase()}. One minute, best try counts${t.run ? `. ${t.run} ${t.run > 1 ? 'days' : 'day'} running` : ''}`,
+          () => this.today(),
+          { tag: t.best == null ? `${job.icon} New` : `${job.icon} ${letter(t.best)}` },
+        ],
         [
           'Game day',
           `Pick one of ${Object.keys(roles).length} jobs and work it from doors open to the final buzzer`,
           () => this.setup('day'),
-          { cta: !saved, tag: roles[this.opt.role]?.name },
+          { tag: roles[this.opt.role]?.name },
         ],
         ['Play ball', 'Just basketball: a quick game, two players, contests or the gym', () => this.playMenu()],
         [
@@ -501,8 +512,10 @@ export const menusMixin = {
       const G = {};
       for (const [q, r] of Object.entries(roles)) if (works(r)) (G[r.group] ??= []).push(q);
       if (step !== 'role') return list.replaceChildren(...forms[step]().filter(Boolean));
+      const did = Object.keys(roles).filter(q => this.career[q]?.shifts).length;
       list.replaceChildren(
         filter,
+        did ? h('p.did', {}, `${did} of ${Object.keys(roles).length} jobs tried`) : '',
         ...Object.entries(G).flatMap(([g, L]) => [
           h('h3', {}, g),
           h(

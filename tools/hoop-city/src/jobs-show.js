@@ -506,6 +506,16 @@ export class MascotLive extends Floor {
   }
   rig() {}
   slap() {}
+  // Dance anywhere. On Rookie that is a job well done in itself.
+  idleUse() {
+    if (this.actT > 0) return;
+    this.wow = (this.wow || 0) + 1;
+    this.act(['dance1', 'dance2', 'wave', 'dance3', 'spin'][this.wow % 5], 0.6);
+    this.au.tone(420 + (this.wow % 5) * 80, 0.07, { v: 0.1 });
+    this.m.arena.cheer(0.5, 0.8);
+    if (this.app.opt.level === 0 && this.wow % 5 === 0)
+      this.hit(pickOne(['The kids copy your moves', 'They love it!', 'The whole row is dancing']), 8);
+  }
   text1(J) {
     return [
       { five: 'Run along the line and slap every hand', dance: 'Get there and dance on the beat', cannon: 'Aim at the stand and fire' }[J.k],
@@ -576,7 +586,7 @@ export class MascotLive extends Floor {
   }
   step1() {
     const b = (this.t * 2) % 1,
-      on = Math.min(b, 1 - b) < 0.22;
+      on = Math.min(b, 1 - b) < [0.5, 0.22, 0.18][this.app.opt.level] + 0.001;
     this.act(['dance1', 'dance2', 'dance3', 'spin'][this.job.n % 4], 0.6);
     this.au.tone(on ? 520 : 200, 0.08, { v: 0.14 });
     if (!on) return this.ui.toast('Off the beat');

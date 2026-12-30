@@ -43,6 +43,8 @@ the files in `src/`, then rebuild:
 - `rafters.js`: each club's made-up history (Hall of Famers, titles) and the banners that show it over
   the court. Winning a season hangs one of your own. `fancontest.js`: the fan contests, at halftime
   as a fan or from the Contests menu.
+- `quick.js`: Jump in (pick a mood, play at once; a mood borrows settings through `borrow` and never
+  saves them), today's challenge (same job for everyone, kept on the device) and the share text.
 - `rank.js`: experience and rank per job, and the one line of advice in the shift report.
 - `arcade.js`: the arcade: six machines, the prize counter, and machines that break until
   maintenance (or the house technician) repairs them. State lives on `app.day.broke`.

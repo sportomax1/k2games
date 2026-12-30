@@ -153,14 +153,14 @@ export const PRESS = {
 };
 
 // Objectives for a shift. test(result, shift, app) runs when the shift ends.
-const clean = n => ({ t: `No more than ${n} mistakes`, test: (r, s) => s.bad <= n && s.good > 0 });
+const clean = n => ({ t: n > 1 ? `No more than ${n} mistakes` : 'One mistake at most', test: (r, s) => s.bad <= n && s.good > 0 });
 const handled = (n, what = 'Get %n right') => ({ t: what.replace('%n', n), test: (r, s) => s.good >= n });
 const streak = n => ({ t: `${n} in a row`, test: (r, s) => s.best >= n });
 const grade = (n, l) => ({ t: `Earn ${/^[AF]/.test(l) ? 'an' : 'a'} ${l} or better`, test: r => r.grade >= n });
 // climbs: worth calling out as soon as it happens, because it cannot slip away much.
 const line = (name, n, t) => ({
   t,
-  climbs: n > 0 && !/^(Won|Beat|Steals minus|Release|In tune)/.test(name),
+  climbs: n > 0 && !/^(Half margin|Won|Beat|Steals minus|Release|In tune)/.test(name),
   test: r => parseFloat((r.lines || []).find(l => l[0] === name)?.[1]) >= n,
 });
 // What a player is asked for depends on the position. The numbers suit a two-minute period and
@@ -191,7 +191,7 @@ export function objectives(role, key, pos, k = 1) {
     case 'team':
       if (live)
         return [
-          line('Won the half by', 1, 'Win the half'),
+          line('Half margin', 1, 'Win the half'),
           line('Players who scored', k > 1.4 ? 4 : 3, `${k > 1.4 ? 4 : 3} different scorers`),
           some('Assists', Math.max(1, Math.round(2 * k)), 'An assist', 'assists as a team'),
           some('Stops', Math.max(1, Math.round(2 * k)), 'A stop on defense', 'stops on defense'),

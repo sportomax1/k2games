@@ -28,6 +28,7 @@ import { guide } from './ring.js';
 import * as T from 'three';
 import { lookMixin } from './look.js';
 import { sayMixin } from './say.js';
+import { quickMixin } from './quick.js';
 import { everyone } from './people.js';
 import { ROOM_RU } from './venues.js';
 import { HALL, SKY } from './ring.js';
@@ -149,6 +150,7 @@ class App {
     this.ui.toast(on ? 'Sound on' : 'Sound off');
   }
   set(k, v) {
+    if (this.lent) delete this.lent[k];
     this.opt[k] = v;
     save('k2-hoopcity-prefs', this.opt);
     this.applyOpt();
@@ -566,7 +568,10 @@ class App {
           2.2,
         ],
       });
-    } else if (!this.intro) this.act.camera(dt);
+    } else if (!this.intro) {
+      this.act.camera(dt);
+      this.act.unblock?.(dt);
+    }
   }
   draw(dt) {
     const s = this.shift,
@@ -638,7 +643,7 @@ class App {
   }
 }
 // Object.assign would run the getters, so copy property descriptors instead.
-for (const mixin of [lookMixin, sayMixin, showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin, roveMixin])
+for (const mixin of [lookMixin, sayMixin, showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin, roveMixin, quickMixin])
   Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(mixin));
 
 const app = new App();

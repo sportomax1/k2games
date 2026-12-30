@@ -894,6 +894,14 @@ export class World extends Floor {
     const T1 = this.trouble;
     T1.n = (T1.n || 0) + 1;
     this.au.whistle();
+    // On Rookie the referee just walks you back to the side: no fouls, nobody thrown out.
+    if (this.app.opt.level === 0 && !this.v) {
+      T1.n = 0;
+      this.called = 0;
+      this.onT = 0;
+      this.step0({ lv: 'bowl', x: clamp(this.x, -12, 12), z: this.z < 0 ? -8.6 : 8.7 });
+      return this.ui.big('Careful!', 'Stay off the court while they play', 1500);
+    }
     if (T1.n === 1) {
       T1.warn++;
       return this.ui.big('Warning', why, 1700);
@@ -1324,7 +1332,13 @@ export class Rove extends World {
       const was = this.away;
       this.away += dt;
       this.trouble.away += dt;
-      if (was < 14 && this.away >= 14) this.ui.toast('Your post is empty: this counts against you', 'bad');
+      // Jumped in on the easy setting and strayed: somebody brings you back.
+      if (this.app.day.jump && this.app.opt.level === 0) {
+        if (this.away > 8) {
+          this.trouble.away = 0;
+          this.app.roveHome();
+        }
+      } else if (was < 14 && this.away >= 14) this.ui.toast('Your post is empty: this counts against you', 'bad');
     }
     const n = this.trouble;
     this.task(

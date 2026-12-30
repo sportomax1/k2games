@@ -9,6 +9,7 @@ import { npc, mine } from './people.js';
 import { Mate, rest } from './crew.js';
 import { Mini } from './mini.js';
 import { Quiet } from './quiet.js';
+const W1 = new T.Vector3();
 
 const R = new T.Raycaster();
 const P = new T.Vector2();
@@ -517,8 +518,33 @@ export class Walk extends Station {
     cam.fov = port ? Math.min(74, c.f * 1.3) : c.f;
     cam.updateProjectionMatrix();
   }
+  // Nobody stands between you and yourself: people off the court step out of the picture.
+  unblock(dt) {
+    if ((this.ubT = (this.ubT || 0) - dt) > 0) return;
+    this.ubT = 0.25;
+    this.shy?.forEach(o => (o.visible = true));
+    this.shy = [];
+    if (this.sat || !this.me || this.app.venue) return;
+    const c = this.app.stage.camera.position,
+      dx = this.x - c.x,
+      dz = this.z - c.z,
+      L = dx * dx + dz * dz || 1,
+      seen = new Set([this.me.root]);
+    this.app.stage.scene.traverseVisible(o => {
+      const r = o.isSkinnedMesh && o.parent;
+      if (!r || seen.has(r)) return;
+      seen.add(r);
+      r.getWorldPosition(W1);
+      if (Math.abs(W1.z) < 7.9 && Math.abs(W1.x) < 14.6) return;
+      const k = ((W1.x - c.x) * dx + (W1.z - c.z) * dz) / L;
+      if (k < 0.05 || k > 0.93 || Math.hypot(W1.x - c.x - dx * k, W1.z - c.z - dz * k) > 0.62) return;
+      this.shy.push(r);
+    });
+    this.shy.forEach(o => (o.visible = false));
+  }
   end() {
     super.end();
+    this.shy?.forEach(o => (o.visible = true));
     this.qm?.close();
     this.load?.removeFromParent();
     this.arrow?.removeFromParent();
@@ -565,7 +591,8 @@ export class Floor extends Walk {
       out = nx < bx || nx > cx || nz < bz || nz > cz,
       line = this.closed && Math.hypot(this.x - nx, this.z - nz) > 0.02 && Math.abs(nx) < 14.75 && nz < 8.15 && !out;
     this.leanT = (out || line) && Math.hypot(I.x, I.y) > 0.6 && !this.work ? (this.leanT || 0) + dt : 0;
-    if (this.leanT > 0.45) {
+    // On Rookie it takes a real push, so nobody strays off by accident.
+    if (this.leanT > (this.app.opt.level ? 0.45 : 2.5)) {
       this.leanT = 0;
       this.app.rove?.();
     }

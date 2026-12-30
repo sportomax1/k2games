@@ -70,6 +70,7 @@ export const modes = {
       this.sim.S = { ...this.sim.S, ...s.S };
       this.sim.bench = s.bench;
       this.day = { ...s.day };
+      this.borrow(s.day.borrow);
       // Saved before the two court roles were split.
       if (this.day.role === 'player' && this.opt.control === 'team') this.day.role = 'team';
       this.mode = 'day';
@@ -506,6 +507,7 @@ export const modes = {
     );
   },
   async startEvent(ev, fn) {
+    this.borrow(ev.borrow);
     this.ui.clear();
     this.audio.start();
     await this.fade(async () => {
@@ -530,8 +532,8 @@ export const modes = {
       this.beginShift(new (type === 'three' ? ThreeContest : DunkContest)(this, i), 'player');
     });
   },
-  startClutch(c) {
-    this.startEvent({ type: 'clutch', c }, () => {
+  startClutch(c, borrow) {
+    this.startEvent({ type: 'clutch', c, borrow }, () => {
       this.sim.o.period = 300;
       this.sim.scenario(c);
       this.day.live = true;
@@ -549,7 +551,7 @@ export const modes = {
     if (!ev || ev.over) return;
     ev.over = 1;
     this.day.live = false;
-    const again = () => (ev.type === 'clutch' ? this.startClutch(ev.c) : this.startContest(ev.type, ev.i));
+    const again = () => (ev.type === 'clutch' ? this.startClutch(ev.c, ev.borrow) : this.startContest(ev.type, ev.i));
     const leave = () => this.goHome().then(() => this.contests());
     if (ev.type !== 'clutch') {
       const fan = ev.type === 'fan' && FANS.find(f => f.k === ev.i),

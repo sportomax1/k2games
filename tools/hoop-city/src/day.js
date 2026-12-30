@@ -17,6 +17,7 @@ import { save, TIED } from './store.js';
 
 export const dayMixin = {
   async beginDay(role, at = 'pre', extra = {}) {
+    this.borrow(extra.borrow);
     this.opt.role = role;
     save('k2-hoopcity-prefs', this.opt);
     if (!extra.season) this.fixed = null;
@@ -80,6 +81,7 @@ export const dayMixin = {
       if (k === 'post') return this.finalReport();
       return this.work(this.day.role);
     }
+    if (this.day.jump && !this.day.reports.length) return this.work(this.day.role);
     if (k === 'live1' && this.day.turnout) {
       const n = Math.round((this.day.fill * CAPACITY) / 10) * 10;
       setTimeout(() => this.ui.toast(`Attendance ${n.toLocaleString('en-US')}: ${crowdWord(this.day.fill).toLowerCase()}`), 400);
@@ -229,6 +231,7 @@ export const dayMixin = {
     const d = this.day;
     return (
       this.opt.arrive &&
+      !d.jump &&
       this.mode === 'day' &&
       !d.quick &&
       !d.two &&
@@ -268,7 +271,7 @@ export const dayMixin = {
     if (k === 'live1' && !this.day.started) {
       this.day.started = 1;
       if (this.day.hot) this.sim.S.mom = (this.day.hot - 0.3) * 0.5;
-      if (this.opt.intro !== 'off' && (TIED.includes(role) || role === 'watch')) this.intro = { t: 0, i: -1 };
+      if (this.opt.intro !== 'off' && !this.day.jump && (TIED.includes(role) || role === 'watch')) this.intro = { t: 0, i: -1 };
       else this.tip();
     } else if (this.sim.S.phase === 'break') this.sim.nextPeriod();
   },
@@ -375,7 +378,10 @@ export const dayMixin = {
     const practice = this.mode === 'practice';
     const rec = { role, key: k, title: s.title, grade: r.grade };
     (this.day.reports ??= []).push(rec);
-    const c = (this.career[role] ??= { best: 0, shifts: 0 });
+    const c = (this.career[role] ??= { best: 0, shifts: 0 }),
+      // Nobody is good at a job the first time. A rough first go gets advice, not an F.
+      learning = c.shifts < 1 && r.grade < 58,
+      dly = this.day.daily && role === this.day.role && k === 'live1' ? this.dailyDone(r.grade) : null;
     const pb = r.grade > c.best && c.shifts > 0 && r.grade >= 58;
     c.best = Math.max(c.best, r.grade);
     const goals =
@@ -414,12 +420,27 @@ export const dayMixin = {
       this.ui.clear();
       this.work(role);
     };
+    const fresh1 = () => this.beginDay(role, 'live1', { jump: 1, borrow: this.day.borrow, ...(dly ? { daily: 1 } : {}) });
     const foot = practice
       ? [btn('Home', () => this.goHome()), btn('Run it again', () => this.practice(this.day.court), '.cta')]
       : [
-          btn(live ? 'Another round' : 'Redo shift', again, '', (live && over) || this.day.banned === k),
-          btn(live && !over ? 'Skip to ' + (k === 'live1' ? 'halftime' : 'the final') : 'Continue', go, '.cta'),
-        ];
+          roles[role] && r.grade >= 58 ? btn('Share', () => this.share(role, r.grade, dly)) : null,
+          r.grade < 58 && this.opt.level > 0 && !dly
+            ? btn('Make it easier', () => {
+                this.set('level', this.opt.level - 1);
+                this.sim.o.level = this.opt.level;
+                this.ui.toast(`Difficulty is now ${['Rookie', 'Pro'][this.opt.level]}`);
+                live && over ? fresh1() : again();
+              })
+            : null,
+          // Someone who jumped in picks what is next from here; the rest of the day is one choice of three.
+          ...(this.day.jump && role === this.day.role
+            ? [btn('Rest of the day', go), btn('Something else', () => this.goHome().then(() => this.moods())), btn('Again', fresh1, '.cta')]
+            : [
+                btn(live ? 'Another round' : 'Redo shift', again, '', (live && over) || this.day.banned === k),
+                btn(live && !over ? 'Skip to ' + (k === 'live1' ? 'halftime' : 'the final') : 'Continue', go, '.cta'),
+              ]),
+        ].filter(Boolean);
     const where = practice ? 'practice gym' : PHASE_NAME[k].toLowerCase();
     this.panel(
       s.title,
@@ -428,13 +449,25 @@ export const dayMixin = {
         h(
           'div.grade',
           {},
-          h('b', { style: `color:${r.grade >= 76 ? 'var(--good)' : r.grade >= 58 ? '#ffd34d' : 'var(--bad)'}` }, letter(r.grade)),
+          h(
+            'b' + (learning ? '.new' : ''),
+            { style: `color:${learning ? '#9fc3ff' : r.grade >= 76 ? 'var(--good)' : r.grade >= 58 ? '#ffd34d' : 'var(--bad)'}` },
+            learning ? 'New' : letter(r.grade),
+          ),
           h(
             'div',
             {},
             (r.lines || []).map(([a, b]) => h('div.kv', {}, h('span', {}, a), h('span', {}, String(b)))),
           ),
         ),
+        learning ? h('p', {}, 'First time on this job, so no grade yet. Have another go.') : null,
+        dly
+          ? h(
+              'p.daily',
+              {},
+              `${dly.pb ? 'Your best today' : 'Today’s challenge'}: ${letter(dly.best)}. ${dly.run > 1 ? `${dly.run} days running.` : 'Come back tomorrow for a new job.'}`,
+            )
+          : null,
         r.art || null,
         goals.length
           ? h(
@@ -545,7 +578,11 @@ export const dayMixin = {
             ? 'You win'
             : 'Final'
           : 'Game-day report';
-    const again = () => this.beginDay(day.role, day.quick ? 'live1' : 'pre', { ...(two ? { two } : {}), ...(day.quick ? { quick: 1 } : {}) });
+    const again = () =>
+      this.beginDay(day.role, day.quick ? 'live1' : 'pre', {
+        ...(two ? { two } : {}),
+        ...(day.quick ? { quick: 1, jump: day.jump, borrow: day.borrow } : {}),
+      });
     const depts = Object.entries(G).filter(([r]) => r !== 'practice' || G[r].mine);
     this.panel(
       title,
@@ -577,6 +614,7 @@ export const dayMixin = {
         btn('Box score', () => this.boxScore()),
         !day.quick && day.pressed !== 'post' ? btn('Talk to the press', () => this.pressCall('post')) : null,
         btn('Home', () => this.goHome()),
+        day.jump ? btn('Something else', () => this.goHome().then(() => this.moods())) : null,
         ...(day.season
           ? [btn('Season', () => this.goHome().then(() => this.seasonHub()), '.cta')]
           : [

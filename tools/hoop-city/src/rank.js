@@ -31,6 +31,8 @@ export function advice(r, s, goals) {
     b = s.bad || 0,
     miss = goals.find(q => !q.ok);
   if (r.grade >= 92) return s.best >= 8 ? `“${s.best} in a row. Teach the others how you do that.”` : '“That is as good as this job gets.”';
+  // The easy setting is for enjoying it: nobody stands over you with a stopwatch.
+  if (s.app?.opt.level === 0 && g > b) return `“${g} done, and people are smiling. That is the job.”`;
   if (g + b > 0 && s.target) {
     if (b >= 2 && b > g * 0.35) return `“${b} mistakes in ${g + b}. Slow down and check first.”`;
     if (g < s.target * 0.75)

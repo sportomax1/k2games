@@ -216,7 +216,7 @@ export class PlayerLive extends Shift {
         100,
       ),
       lines: [
-        ['Won the half by', margin],
+        ['Half margin', margin > 0 ? '+' + margin : margin],
         ['Points', sum('pts')],
         ['Players who scored', scorers],
         ['Assists', sum('ast')],
