@@ -147,7 +147,7 @@ export class Photo extends Floor {
     const D = c.position.distanceTo(p),
       size = 1.9 / (2 * D * Math.tan((c.fov * Math.PI) / 360)),
       mid = Math.hypot(V.x, V.y * 0.5);
-    return clamp(size / 0.36, 0.25) * clamp(1.35 - mid * 0.9);
+    return clamp(size / 0.5, 0.15) * clamp(1.2 - mid * 0.9);
   }
   idleUse() {
     if (!this.film || this.cd > 0) return;
@@ -195,7 +195,7 @@ export class Photo extends Floor {
         best = { e, dt };
       }
     }
-    s.q = Math.min(1, q * 1.12);
+    s.q = Math.min(1, q);
     if (best) {
       s.cap = `${MOMENT[best.e.k][0]}, ${this.nm(best.e.p)}`;
       s.why = s.f[best.e.p] < 0.3 ? 'better framing next time' : best.dt > 0.4 ? 'just off the peak' : '';
