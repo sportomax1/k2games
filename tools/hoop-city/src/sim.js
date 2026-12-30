@@ -186,7 +186,9 @@ export class Sim {
   }
   // Human controllers. The first always plays for team 0; the second (local
   // two-player) plays for `p2.t`, against or alongside the first.
+  // `nets` (a lobby) is a list of seats instead: any number of people, each locked to one player.
   get humans() {
+    if (this.nets) return this.nets;
     if (!this.user.on) return [];
     const a = [{ k: 'active', t: 0, inp: this.inp, n: 0 }];
     if (this.p2) a.push({ k: 'active2', t: this.p2.t, inp: this.inp2, n: 1 });
@@ -194,13 +196,18 @@ export class Sim {
   }
   human(p) {
     const i = this.idx(p);
-    return this.humans.find(c => c.t === p.t && this.S[c.k] === i);
+    return this.humans.find(c => (c.i ?? (c.t === p.t ? this.S[c.k] : -1)) === i);
   }
   // Locked to one spot in the lineup: control never moves to a teammate.
   get lock() {
     return this.o.lock != null && !this.p2 ? this.o.lock : null;
   }
+  // Somebody is playing this one and nobody else.
+  seated(i) {
+    return this.nets ? this.nets.some(c => c.i === i) : this.user.on && this.lock === i;
+  }
   take(c, i) {
+    if (c.i != null) return;
     if (this.lock != null) i = this.lock;
     const S = this.S,
       o = this.humans.find(q => q !== c && q.t === c.t);
@@ -209,6 +216,7 @@ export class Sim {
   }
   // Control follows the ball: the passer keeps it unless a human already has the receiver.
   follow(i, from = -1) {
+    if (this.nets) return;
     const S = this.S,
       p = S.pl[i],
       L = this.humans.filter(c => c.t === p.t);
@@ -217,6 +225,7 @@ export class Sim {
     this.take(L.find(c => S[c.k] === from) || L.sort((a, b) => D(a) - D(b))[0], i);
   }
   seat() {
+    if (this.nets) return;
     this.humans.forEach(c => {
       this.S[c.k] = this.lock ?? c.t * 5;
     });
@@ -316,12 +325,13 @@ export class Sim {
     let b = L[3];
     if (!spot.any)
       b = L.slice(1)
-        .filter(p => !this.user.on || t || this.idx(p) !== this.lock)
-        .sort((a, c) => hyp(a.x - spot.x, a.z - spot.z) - hyp(c.x - spot.x, c.z - spot.z))[0];
+        .sort((a, c) => hyp(a.x - spot.x, a.z - spot.z) - hyp(c.x - spot.x, c.z - spot.z))
+        .sort((a, c) => this.seated(this.idx(a)) - this.seated(this.idx(c)))[0];
     S.inb = this.idx(b);
     S.ball.mode = 'held';
     S.ball.owner = S.inb;
     L.forEach(p => (p.act = null));
+    if (this.nets) return;
     for (const c of this.humans) S[c.k] = this.lock ?? c.t * 5 + (c.t === t ? 0 : b.s ? 0 : 1);
     const h = this.humans;
     if (h[1] && h[1].t === h[0].t) S.active2 = S.active ? 0 : b.s === 1 && t === 0 ? 2 : 1;
@@ -389,7 +399,7 @@ export class Sim {
         const p = this.S.pl[t * 5 + s],
           b = this.rec(p);
         // Locked to one player: they sit only when they foul out.
-        const auto = (t === 1 || this.o.autoSubs || (!this.user.on && !this.coach)) && !(t === 0 && s === this.lock && this.user.on);
+        const auto = (t === 1 || this.o.autoSubs || (!this.user.on && !this.coach)) && !this.seated(t * 5 + s);
         if (b.out || (auto && b.energy < (late ? 0.25 : 0.5))) {
           const c = this.bench[t]
             .filter(x => !x.out && !this.S.lineup[t].includes(x.i) && (x.energy > b.energy + 0.15 || b.out))
@@ -401,15 +411,18 @@ export class Sim {
           this.sub(t, s, s);
       }
   }
-  timeout(t) {
+  canTimeout(t) {
     const S = this.S;
-    if (
+    return !(
       S.to[t] <= 0 ||
       !['dead', 'inbound', 'live'].includes(S.phase) ||
       (S.phase === 'live' && (S.poss !== t || !['held', 'dribble'].includes(S.ball.mode))) ||
       S.reason === 'ft'
-    )
-      return false;
+    );
+  }
+  timeout(t) {
+    const S = this.S;
+    if (!this.canTimeout(t)) return false;
     S.to[t]--;
     const n = S.phase === 'dead' && S.next ? S.next : { f: 'inbound', a: [S.poss, this.sideSpot(S.pl[0].x)] };
     S.phase = 'timeout';
@@ -424,6 +437,10 @@ export class Sim {
     });
     this.ev('timeout', { team: t });
     return true;
+  }
+  // A rest, a drink or a pep talk: energy for one of the user's side, or all of them.
+  lift(r, k) {
+    for (const b of r == null ? this.bench[0] : [this.bench[0][r]]) b.energy = Math.min(1, b.energy + k);
   }
   resume() {
     const S = this.S;
@@ -551,7 +568,7 @@ export class Sim {
       e = Math.abs(c - this.ideal(p));
     s.q = s.kind === 'dunk' ? 1 : e < w ? 1 : cl(1 - (e - w) / 0.36, 0, 0.95);
     s.c = c;
-    if (s.user) this.ev('timing', { q: s.q, early: c < this.ideal(p), u: this.human(p)?.n || 0 });
+    if (s.user) this.ev('timing', { q: s.q, early: c < this.ideal(p), u: this.human(p)?.n || 0, i: this.idx(p) });
   }
   launch(p) {
     const S = this.S,
@@ -932,31 +949,34 @@ export class Sim {
     return m;
   }
   // ---- user commands ----------------------------------------------------------------
-  cmd(k, a, n = 0) {
+  // n: which human. In a lobby, their player's number, and v is what they saw when they pressed.
+  cmd(k, a, n = 0, v) {
     const S = this.S,
-      c = this.humans[n];
+      c = this.nets ? this.nets.find(q => q.i === n) : this.humans[n];
     if (!c) return;
-    const p = S.pl[S[c.k]],
+    const lock = c.i ?? this.lock,
+      p = S.pl[c.i ?? S[c.k]],
       T = c.t,
       dv = [c.inp.x, c.inp.z];
     if (!p) return;
     const own = this.owner === p,
       mine = S.poss === T;
     if (S.phase === 'tip' && (k === 'shoot' || k === 'block')) {
-      const q = n ? 'tipQ2' : 'tipQ';
-      if (S[q] == null && S.ph > 0.7) {
-        S[q] = cl(1 - Math.abs(S.ph - 1.42) / 0.5);
-        this.ev('timing', { q: S[q], early: S.ph < 1.42, u: n });
+      const q = (this.nets ? T : n) ? 'tipQ2' : 'tipQ',
+        ph = v ?? S.ph;
+      if (S[q] == null && ph > 0.7) {
+        S[q] = cl(1 - Math.abs(ph - 1.42) / 0.5);
+        this.ev('timing', { q: S[q], early: ph < 1.42, u: n, i: c.i });
       }
       return;
     }
     if (S.phase === 'ft') {
       const f = S.ft;
-      if (S.pl[f.p].t === T && f.st === 'set' && (this.lock == null || this.lock === f.p)) {
+      if (S.pl[f.p].t === T && f.st === 'set' && (lock == null || lock === f.p)) {
         if (k === 'shoot' && !f.held) {
           f.held = true;
           f.c = 0;
-        } else if (k === 'release' && f.held) this.ftShoot(f.c);
+        } else if (k === 'release' && f.held) this.ftShoot(v != null && Math.abs(v - f.c) < 0.35 ? v : f.c);
       }
       return;
     }
@@ -970,11 +990,11 @@ export class Sim {
       if (own) this.shootStart(p, true);
       else if (!mine || S.ball.mode === 'loose') this.jump(p, 'block');
     } else if (k === 'release') {
-      if (p.shot && p.shot.user && !this.o.quick) this.shootRelease(p, p.o.c);
+      if (p.shot && p.shot.user && !this.o.quick) this.shootRelease(p, v != null && Math.abs(v - p.o.c) < 0.35 ? v : p.o.c);
     } else if (k === 'pass') {
       if (own) this.pass(p, a != null ? S.pl[T * 5 + a] : this.bestPass(p, dv));
       else if (mine && this.owner?.t === T) {
-        if (this.lock != null) this.callFor(p);
+        if (lock != null) this.callFor(p);
         else if (this.human(this.owner)) this.act(p, 'call4ball');
         else this.take(c, S.ball.owner);
       } else this.switchDef(c);
@@ -1013,6 +1033,8 @@ export class Sim {
     const o = this.owner,
       p = S.pl[c.i];
     if (S.phase !== 'live' || !o || o.t !== p.t || o === p) return void (c.done = 1);
+    // Another person has it: they heard you, the pass is up to them.
+    if (this.human(o)) return void (c.done = 1);
     if (S.t - c.t > 2.6) {
       c.done = 1;
       return this.ev('covered', { p: c.i });
@@ -1027,7 +1049,7 @@ export class Sim {
   switchDef(c, a) {
     const S = this.S,
       b = S.ball;
-    if (this.lock != null) return;
+    if (c.i != null || this.lock != null) return;
     if (a != null) {
       this.take(c, c.t * 5 + a);
       return;
@@ -1112,8 +1134,8 @@ export class Sim {
     const r = this.R(p).freeThrow,
       k = cl(0.68 + (r - 80) * 0.008 + (q - 0.7) * 0.45, 0.05, 0.99);
     f.made = q === 1 && this.o.level < 2 ? this.rnd() < 0.97 : this.rnd() < k;
-    const hu = this.humans.find(x => x.t === p.t);
-    if (hu) this.ev('timing', { q, early: c < 0.78, u: hu.n });
+    const hu = this.nets ? this.human(p) : this.humans.find(x => x.t === p.t);
+    if (hu) this.ev('timing', { q, early: c < 0.78, u: hu.n, i: f.p });
     p.o.r = 0;
     const d = this.dir(p.t),
       a = this.rnd() * 6.28;
@@ -1242,7 +1264,11 @@ export class Sim {
       S.jumped = 0;
       const a = this.R(J[0]),
         c = this.R(J[1]),
-        q = this.user.on ? (S.tipQ ?? 0.3) - (this.p2?.t ? (S.tipQ2 ?? 0.3) - 0.5 : 0) : 0.5;
+        q = this.nets
+          ? 0.5 + ((S.tipQ ?? 0.4) - (S.tipQ2 ?? 0.4)) * 0.6
+          : this.user.on
+            ? (S.tipQ ?? 0.3) - (this.p2?.t ? (S.tipQ2 ?? 0.3) - 0.5 : 0)
+            : 0.5;
       const w = this.rnd() < cl(0.5 + (a.vertical - c.vertical) * 0.006 + (q - 0.5) * 0.8, 0.08, 0.92) ? 0 : 1;
       S.phase = 'live';
       S.ph = 0;
@@ -1414,7 +1440,10 @@ export class Sim {
         this.act(p, 'triple');
       }
     } else if (f.st === 'set') {
-      const man = this.humans.some(x => x.t === p.t) && (this.lock == null || this.lock === this.idx(p)) && this.o.manualFT && !this.autoFT;
+      const man =
+        (this.nets ? this.seated(f.p) : this.humans.some(x => x.t === p.t) && (this.lock == null || this.lock === f.p)) &&
+        this.o.manualFT &&
+        !this.autoFT;
       if (man && !f.held) {
         if (f.tm > 9) {
           f.held = true;
@@ -1666,6 +1695,13 @@ export class Sim {
     }
   }
   // ---- movement --------------------------------------------------------------------------
+  // Flat-out running speed right now.
+  topSpeed(p) {
+    const R = this.R(p);
+    return (
+      mix(4.9, 7.3, cl((R.speed - 30) / 69)) * (0.8 + 0.2 * this.rec(p).energy) * (this.owner === p ? mix(0.84, 0.95, R.speedWithBall / 100) : 1)
+    );
+  }
   move(dt) {
     const S = this.S,
       b = S.ball;
@@ -1675,7 +1711,7 @@ export class Sim {
         rec = this.rec(p),
         user = S.phase === 'live' && !this.autopilot ? this.human(p) : null,
         inp = user?.inp,
-        top = mix(4.9, 7.3, cl((R.speed - 30) / 69)) * (0.8 + 0.2 * rec.energy) * (this.owner === p ? mix(0.84, 0.95, R.speedWithBall / 100) : 1);
+        top = this.topSpeed(p);
       let wx, wz, face;
       if (user) {
         const m = Math.min(1, hyp(inp.x, inp.z)),

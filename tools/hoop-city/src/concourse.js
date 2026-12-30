@@ -3,7 +3,7 @@
 import { mirror } from './post.js';
 import * as T from 'three';
 import { mergeBoxes } from './arena.js';
-import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS, SKY, GATE, LIFTS } from './ring.js';
+import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS, SKY, GATE, LIFTS, EATS } from './ring.js';
 import { sign, tiles, cyl, glow } from './venues.js';
 import { shade } from './human.js';
 import { gallery, BOX3 } from './suites.js';
@@ -136,6 +136,7 @@ export function concourse(ar, band, low) {
   st.receiveShadow = true;
   st.frustumCulled = ns.frustumCulled = false;
   g.add(st, ns);
+  ar.steps = [st, ns];
   // ---- doorways: a lit frame and the section number, both sides
   PORTS.forEach((i, n) => {
     const p = spotAt(13, i),
@@ -181,9 +182,21 @@ export function concourse(ar, band, low) {
   fl(13, HALL.o + 0.4, HALL.y - 0.005, polish, 6);
   fl(15.9, 16.2, HALL.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
   const back = m => ((m.side = T.BackSide), m);
-  inn.add(band(13.02, HALL.y, 7.65, back(lam(0x59626f)), 1, PORTS, PORT_W + 0.14));
+  // Cut for the doorways and for the two open kitchens.
+  const mid = EATS.n.map(n => [FRONTS[n] + (EATS.d / ringLen(13)) * SECTIONS, 4.72]);
+  inn.add(
+    band(
+      13.02,
+      HALL.y,
+      7.65,
+      back(lam(0x59626f)),
+      1,
+      [...PORTS, ...mid].sort((a, b) => (a[0] ?? a) - (b[0] ?? b)),
+      PORT_W + 0.14,
+    ),
+  );
   inn.add(band(13.02, 7.6, 8.75, back(lam(shade(col, 0.55))), 1));
-  band(HALL.o + 0.4, HALL.y, 15.2, new T.MeshBasicMaterial({ color: 0x16283c }), 1);
+  ar.glass = band(HALL.o + 0.4, HALL.y, 15.2, new T.MeshBasicMaterial({ color: 0x16283c }), 1);
   // Mullions and a row of lights make the glass read as a window wall.
   const mu = new T.InstancedMesh(new T.PlaneGeometry(0.14, 9.9), lam(0x8b94a1), 120),
     lt = new T.InstancedMesh(new T.BoxGeometry(1.7, 0.05, 0.22), glow(0xfff0d8, 1.7), 96);
@@ -200,6 +213,8 @@ export function concourse(ar, band, low) {
   // ---- shop fronts
   const box = (w, h, d, x, y, z) => new T.BoxGeometry(w, h, d).translate(x, y, z);
   ar.shops = SHOPS.map((s, n) => {
+    // Built out in full: see eats.js.
+    if (s.to === 'kitchen') return { ...s, i: FRONTS[n] };
     const p = spotAt(13.1, FRONTS[n]),
       c = s.c || col,
       f = new T.Group();
@@ -235,13 +250,7 @@ export function concourse(ar, band, low) {
         ),
       );
     };
-    if (s.to === 'kitchen') {
-      f.add(new T.Mesh(box(4.6, 1.02, 0.6, -1.2, 0.51, 0.95), lam(c)), new T.Mesh(box(4.75, 0.06, 0.75, -1.2, 1.05, 0.95), lam(0xe7e9ec)));
-      const mb = sign(['BURGERS  NACHOS  FRIES', 'HOT DOGS  POPCORN  SODA'], 4.2, 0.72, '#11151c', '#ffe9b8');
-      mb.position.set(-1.2, 1.95, 0.16);
-      f.add(mb);
-      door(2.55);
-    } else if (s.to === 'store') {
+    if (s.to === 'store') {
       const L = [];
       for (let i = 0; i < 5; i++) {
         const t = new T.Mesh(

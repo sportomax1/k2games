@@ -3,7 +3,7 @@
 import { askLegend } from './rafters.js';
 import { Actor, npc, npcSpec } from './people.js';
 import { spotAt, KIOSKS, SHOPS, STANDS } from './concourse.js';
-import { FRONTS, SKY, HALL, BANKS, SECTIONS } from './ring.js';
+import { FRONTS, SKY, HALL, BANKS, SECTIONS, EATS } from './ring.js';
 import { Body, place } from './world.js';
 import { snack } from './rooms.js';
 import { STARS, star } from './stars.js';
@@ -115,7 +115,7 @@ export class Stalls {
       ...KIOSKS.map(s => ({ s, lv: 'hall', o: HALL.o + 0.14, y: HALL.y })),
       ...STANDS.filter(s => isCounter(s.k) || s.k === 'wheel').map(s => ({ s, lv: 'up', o: SKY.o - 0.1, y: SKY.y })),
       // The kitchens have counters of their own.
-      ...SHOPS.map((s, n) => ({ s: { ...s, i: FRONTS[n], k: 'eats' }, lv: 'hall', o: 13.1, y: HALL.y, inn: 1, d: -1.2 })).filter(
+      ...SHOPS.map((s, n) => ({ s: { ...s, i: FRONTS[n], k: 'eats' }, lv: 'hall', o: 14.8, y: HALL.y, inn: 1, d: EATS.line, far: 2.55 })).filter(
         q => q.s.to === 'kitchen',
       ),
     ].map(q => ({ ...q, p: place(q.lv, q.o, q.s.i) }));
@@ -129,9 +129,9 @@ export class Stalls {
       d = q => (q.lv === w.p.lv ? Math.hypot(q.p.x - w.x, q.p.z - w.z) : 99);
     return this.all
       .map(q => [d(q), q])
-      .filter(q => q[0] < 20)
+      .filter(q => q[0] < 30)
       .sort((a, b) => a[0] - b[0])
-      .slice(0, w.app.q === 'low' ? 1 : 2)
+      .slice(0, { high: 4, med: 3 }[w.app.q] || 1)
       .map(q => q[1]);
   }
   tick(dt) {
@@ -187,14 +187,14 @@ export class Stalls {
         return { x: p.x, z: p.z, y: q.y };
       },
       b = at(q.o + sg * 0.42, q.d || 0),
-      f = at(q.o + sg * 3, q.d || 0),
+      f = at(q.o + sg * 4, q.d || 0),
       a = new Actor({ ...npcSpec(k + 2), cache: 'stall' + (k % 6), outfit: 'casual', top: this.w.m.arena.color, bottom: 0x20242c });
     a.at(b.x, b.z, Math.atan2(f.x - b.x, f.z - b.z), q.y);
     g.add(a.root);
     const n = few(this.w.app, 5),
       // Food and drink pull a crowd; the rest is quieter.
       m = ['info', 'merch', 'signs', 'wheel'].includes(q.s.k) ? Math.min(1, n - 1) : n - (k % 2),
-      o1 = q.o + sg * 1.75,
+      o1 = q.o + sg * (q.far || 1.75),
       line =
         m > 0 &&
         new Line(

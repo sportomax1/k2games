@@ -333,33 +333,66 @@ export class Kitchen extends Venue {
     this.menu.clear();
     this.menu.add(sign([L.slice(0, 4).join('    '), L.slice(4).join('    ')], 5, 0.9, '#11151c', '#ffe9b8'));
   }
-  constructor(club, color) {
+  // open: { name, c } for a stand out on the concourse, with no room around it.
+  constructor(club, color, open) {
     super(club);
     const g = this.group,
       steel = M(0xb9c0c8, 0.3, 0.85),
       dark = M(0x1c2027, 0.5),
       C = css(color);
-    room(g, 16, 12, 4.2, new T.MeshStandardMaterial({ map: tiles('#8d9299', '#838890'), roughness: 0.4 }), M(0x5c636e, 0.85), -1.5);
-    g.children[0].material.map.repeat.set(8, 6);
-    add(g, rbox(7.4, 0.95, 0.8, 0.03), M(color, 0.55), -0.6, 0.475, -0.45);
-    add(g, rbox(7.6, 0.06, 0.98, 0.025), M(0xe7e9ec, 0.22, 0.1), -0.6, 0.98, -0.45);
-    const s1 = sign(['HOOP CITY EATS'], 4.4, 0.7, C);
-    s1.position.set(0, 3.35, -7.42);
-    g.add(s1);
     this.menu = new T.Group();
-    this.menu.position.set(0, 2.4, -7.42);
-    g.add(this.menu);
+    if (open) {
+      const P = (w, h, m, x, y, z, ry = PI) => {
+          const p = add(g, new T.PlaneGeometry(w, h), m, x, y, z, 0, ry);
+          p.castShadow = false;
+          return p;
+        },
+        k = open.c || color,
+        wall = M(0xd8dde2, 0.6),
+        trim = M(k, 0.55);
+      wall.map = tiles('#f2f4f6', '#e6eaed', 10, 512, 0.8);
+      wall.map.repeat.set(3, 1.2);
+      // Everything faces the concourse, so the cooks' camera looks straight through from behind.
+      P(9.9, 3.1, wall, 0, 1.55, 3.98);
+      for (const x of [-4.95, 4.95]) P(3, 3.1, wall, x, 1.55, 2.5, x > 0 ? -PI / 2 : PI / 2);
+      P(9.9, 0.06, glow(0xfff1d6, 1.6), 0, 2.98, 3.96);
+      add(g, new T.PlaneGeometry(9.9, 5), M(0x70777f, 0.5), 0, 0.006, 1.52, -PI / 2);
+      for (const x of [-4.86, 4.86]) add(g, rbox(0.16, 2.75, 0.16, 0.02), trim, x, 1.375, -0.72);
+      P(9.9, 0.72, trim, 0, 3.02, -0.86);
+      for (const x of [-4.95, 4.95]) P(4.85, 0.72, trim, x, 3.02, 1.56, x > 0 ? PI / 2 : -PI / 2);
+      this.roof = P(9.9, 4.85, M(0x2a3038, 0.8), 0, 3.38, 1.56);
+      this.roof.rotation.set(-PI / 2, 0, 0);
+      const s1 = sign([open.name], 6, 0.56, css(k), '#ffffff');
+      s1.position.set(0, 3.02, -0.88);
+      s1.rotation.y = PI;
+      g.add(s1);
+      this.menu.position.set(0, 2.3, 3.94);
+      this.menu.rotation.y = PI;
+      add(g, rbox(6.9, 0.95, 0.8, 0.03), trim, -0.85, 0.475, -0.45);
+      add(g, rbox(7.05, 0.06, 0.98, 0.025), M(0xe7e9ec, 0.55), -0.85, 0.98, -0.45);
+      g.add(this.menu);
+    } else {
+      room(g, 16, 12, 4.2, new T.MeshStandardMaterial({ map: tiles('#8d9299', '#838890'), roughness: 0.4 }), M(0x5c636e, 0.85), -1.5);
+      g.children[0].material.map.repeat.set(8, 6);
+      add(g, rbox(7.4, 0.95, 0.8, 0.03), M(color, 0.55), -0.6, 0.475, -0.45);
+      add(g, rbox(7.6, 0.06, 0.98, 0.025), M(0xe7e9ec, 0.22, 0.1), -0.6, 0.98, -0.45);
+      const s1 = sign(['HOOP CITY EATS'], 4.4, 0.7, C);
+      s1.position.set(0, 3.35, -7.42);
+      g.add(s1);
+      this.menu.position.set(0, 2.4, -7.42);
+      g.add(this.menu);
+      for (const x of [-5.4, 5.4]) {
+        const p = sign([logo(teams[club][0]), nick(club)], 1.9, 2.4, C, '#fff', { size: 0.7 });
+        p.position.set(x, 1.8, -7.41);
+        g.add(p);
+      }
+      for (let i = -3; i <= 3; i++) add(g, rbox(1.4, 0.05, 0.5, 0.02), glow(0xfff1d6, 2.2), i * 2.2, 4.15, -3.5);
+      for (const x of [-4.2, 4.2]) {
+        add(g, cyl(0.24, 0.24, 4.2, 30), M(0x3b424d, 0.6), x, 2.1, -4.5);
+        add(g, cyl(0.26, 0.26, 0.3, 30), M(color, 0.5), x, 1.2, -4.5);
+      }
+    }
     this.prices({ burger: 11, nachos: 9, fries: 6, icecream: 5, popcorn: 6, hotdog: 7, soda: 4, pretzel: 5 });
-    for (const x of [-5.4, 5.4]) {
-      const p = sign([logo(teams[club][0]), nick(club)], 1.9, 2.4, C, '#fff', { size: 0.7 });
-      p.position.set(x, 1.8, -7.41);
-      g.add(p);
-    }
-    for (let i = -3; i <= 3; i++) add(g, rbox(1.4, 0.05, 0.5, 0.02), glow(0xfff1d6, 2.2), i * 2.2, 4.15, -3.5);
-    for (const x of [-4.2, 4.2]) {
-      add(g, cyl(0.24, 0.24, 4.2, 30), M(0x3b424d, 0.6), x, 2.1, -4.5);
-      add(g, cyl(0.26, 0.26, 0.3, 30), M(color, 0.5), x, 1.2, -4.5);
-    }
     // roller grill
     const gr = (this.grill = new T.Group());
     gr.position.set(-1.45, 1.01, -0.42);
@@ -440,7 +473,7 @@ export class Kitchen extends Venue {
     ).castShadow = false;
     add(pw, cyl(0.12, 0.24, 0.08, 32), M(0xd8a640, 0.3, 0.7), 0, 0.69, 0);
     // Two side counters and an island in the middle: the hot kitchen.
-    const top = M(0xe7e9ec, 0.22, 0.1),
+    const top = open ? M(0xe7e9ec, 0.55) : M(0xe7e9ec, 0.22, 0.1),
       body = M(0x3a424d, 0.5, 0.3);
     for (const [x, z, w, d] of [
       [-4.45, 1.8, 0.9, 3.7],
@@ -525,6 +558,7 @@ export class Kitchen extends Venue {
     this.items = new T.Group();
     this.tray.add(this.items);
     this.cam = { p: [0, 2.02, 1.35], l: [0, 1.13, -1.15], f: 56 };
+    if (open) return;
     for (let i = 0; i < 4; i++) {
       const w = this.actor(npc(200 + i));
       const walk = () => {

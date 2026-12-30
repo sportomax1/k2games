@@ -7,7 +7,7 @@ import { label } from './station.js';
 import { DEPT, Office } from './office.js';
 import { Walk, Floor } from './walk.js';
 import { World, Body, place, conduct, exitOf, VIA, WAYS } from './world.js';
-import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, GATE, SKY } from './ring.js';
+import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, GATE, SKY, EATS } from './ring.js';
 import { PLACES, SHOPS } from './concourse.js';
 import { mop } from './jobs-crew.js';
 import { pickOne, letter, shuffle } from './shift.js';
@@ -419,7 +419,7 @@ export class Intern extends World {
       this.areas.push({ r, s });
     }
     SHOP.forEach(([to, n, side]) => {
-      const p = n < 0 ? place('hall', 23.5, GATE.i) : n > 19 ? door1(to) : place('hall', 14.9, FRONTS[n], side);
+      const p = n < 0 ? place('hall', 23.5, GATE.i) : n > 19 ? door1(to) : place('hall', to === 'kitchen' ? 17.2 : 14.9, FRONTS[n], side);
       for (const r of DOOR[to].filter(ok)) this.areas.push({ r, to, s: { lv: p.lv, x: p.x, z: p.z, gy: p.y, y: 2.1, r: 1.5 } });
     });
     this.pins();
@@ -560,7 +560,7 @@ export class Intern extends World {
   }
 }
 const SHOP = [
-  ['kitchen', 0, 2.55],
+  ['kitchen', 0, EATS.door],
   ['store', 1, 2.55],
   ['gate', -1, 0],
   ['control', 3, 0],

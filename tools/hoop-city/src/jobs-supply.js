@@ -7,7 +7,7 @@ import { castOf } from './cast.js';
 import { World, Body, place } from './world.js';
 import { PLACES, KIOSKS, STANDS } from './concourse.js';
 import { GOODS, PALLET, crate, truck } from './places.js';
-import { SKY, FRONTS } from './ring.js';
+import { SKY, FRONTS, EATS } from './ring.js';
 import { shuffle } from './shift.js';
 
 const DOCK = PLACES.find(p => p.to === 'dock').i;
@@ -16,9 +16,9 @@ const NEED = { pop: [0], grill: [0, 1], scoops: [0], bar: [1], merch: [2], paint
 const TO = [
   ...KIOSKS.filter(s => NEED[s.k]).map(s => ({ name: s.name, k: NEED[s.k], at: ['hall', 22.5, s.i, 1.5] })),
   ...STANDS.filter(s => NEED[s.k]).map(s => ({ name: s.name, k: NEED[s.k], at: ['up', SKY.lim - 0.5, s.i, 1.6] })),
-  { name: 'HOOP CITY EATS', k: [0, 1], at: ['hall', 15.2, FRONTS[0], 1.2] },
+  { name: 'HOOP CITY EATS', k: [0, 1], at: ['hall', 17.3, FRONTS[0], EATS.d] },
   { name: 'TEAM STORE', k: [2], at: ['hall', 15.2, FRONTS[1], 0.6] },
-  { name: 'CORNER GRILL', k: [0, 1], at: ['hall', 15.2, FRONTS[4], 1.2] },
+  { name: 'CORNER GRILL', k: [0, 1], at: ['hall', 17.3, FRONTS[4], EATS.d] },
   { name: 'THE BASELINE', k: [1, 0], at: ['up', SKY.lim - 0.5, 6, 1.9] },
 ];
 const nice = s => s.toLowerCase().replace(/(^|\s|-)\S/g, c => c.toUpperCase());

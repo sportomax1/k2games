@@ -25,7 +25,7 @@ export const modes = {
   // A day is saved as each phase begins, so closing the tab loses one shift at most.
   saveDay(phase) {
     const d = this.day;
-    if (this.mode !== 'day' || d.event || d.two) return;
+    if (this.mode !== 'day' || d.event || d.two || d.room) return;
     const { home, away, side, venue } = this.cfg;
     write(SAVE, {
       v: 1,

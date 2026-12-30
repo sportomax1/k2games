@@ -2,6 +2,7 @@
 // show it on the sets in the room and in a corner picture. Mixed into App.
 import * as T from 'three';
 import { h } from './ui.js';
+import { shell } from './eats.js';
 import { M, rbox, add } from './venues.js';
 
 export const tvMixin = {
@@ -34,15 +35,24 @@ export const tvMixin = {
         every: this.q === 'high' ? 2 : this.q === 'med' ? 3 : 4,
         phase: 0,
         before: () => {
+          // At a stand on the concourse the whole building sits off its usual spot: so does the lens.
+          this.tvCam.userData.at = [this.tvCam.position.clone(), this.tvCam.quaternion.clone()];
+          if (this.venue.site) this.tvCam.applyMatrix4(this.match.group.matrixWorld);
           this.match.group.visible = true;
           this.venue.group.visible = false;
           st.venue(false);
           sh.intensity = 0;
+          if (this.venue.site) shell(this.match, true);
         },
         after: () => {
-          this.match.group.visible = false;
+          const [p, q] = this.tvCam.userData.at;
+          this.tvCam.position.copy(p);
+          this.tvCam.quaternion.copy(q);
+          const at = !!this.venue.site;
+          this.match.group.visible = at;
+          if (at) shell(this.match, false);
           this.venue.group.visible = true;
-          st.venue(true);
+          st.venue(!at);
           sh.intensity = 1;
         },
       },

@@ -613,7 +613,7 @@ export class Match {
       f = 40;
       k = 6;
     } else if (m === 'Baseline') {
-      const dd = o.dir ?? sim.dir(0),
+      const dd = o.dir ?? sim.dir(this.side || 0),
         px = o.dir != null ? b.x : clamp(b.x, -13, 13);
       p = V.set(px - dd * 8.6 * z, 4.9 * this.lift * z, b.z * 0.55);
       l = V2.set(px + dd * 3.4, 1.1, b.z * 0.75);
@@ -628,10 +628,10 @@ export class Match {
       f = port ? 62 : 46;
       k = 4;
     } else if (m === 'Follow') {
-      const dd = sim.dir(0),
+      const dd = sim.dir(this.side || 0),
         w = u || { x: b.x, z: b.z },
         a = Math.atan2(dd * C.RX - w.x, -w.z * 0.9),
-        aa = S.poss === 0 ? a : Math.atan2(dd * C.RX * -1 - w.x, -w.z) + Math.PI;
+        aa = S.poss === (this.side || 0) ? a : Math.atan2(dd * C.RX * -1 - w.x, -w.z) + Math.PI;
       this.fa = (this.fa ?? aa) + wrap(aa - (this.fa ?? aa)) * Math.min(1, dt * 2);
       const D = 5.4 * z;
       p = V.set(w.x - Math.sin(this.fa) * D, 2.7 * this.lift * z, w.z - Math.cos(this.fa) * D);

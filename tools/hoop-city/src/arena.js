@@ -593,9 +593,12 @@ export class Arena {
       };
       if (gaps)
         gaps.forEach((q, i) => {
-          const w = half / ringLen(o),
-            e = i + 1 < gaps.length ? gaps[i + 1] : gaps[0] + SECTIONS;
-          run(q / SECTIONS + w, e / SECTIONS - w, Math.max(4, Math.round((N * (e - q)) / SECTIONS)));
+          // A gap is a place, or a place and half its width in meters.
+          const L = ringLen(o),
+            [a, wa] = [].concat(q, half),
+            [b, wb] = [].concat(gaps[(i + 1) % gaps.length], half),
+            e = i + 1 < gaps.length ? b : b + SECTIONS;
+          run(a / SECTIONS + wa / L, e / SECTIONS - wb / L, Math.max(4, Math.round((N * (e - a)) / SECTIONS)));
         });
       else run(0, 1, N);
       const b = new T.BufferGeometry();

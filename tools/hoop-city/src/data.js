@@ -467,7 +467,8 @@ function logo(code) {
 }
 
 // Men, women or both. `mode` is for the clubs, `you` for the person you play in the other jobs.
-export const league = { mode: null, you: 'any' };
+// me: [club, roster place] of the player who is you tonight, if you play.
+export const league = { mode: null, you: 'any', me: null };
 export const BASE = { m: 2.14, f: 1.69 }; // height of a body at scale 1
 const women =
   'Aaliyah Brianna Camila Destiny Elena Fatima Gabby Hana Imani Jasmine Kiara Lena Maya Naomi Olivia Paige Quinn Renee Simone Tessa Valerie Willa Yara Zoe'.split(
@@ -475,7 +476,10 @@ const women =
   );
 const given = rosters.map((R, t) => R.map((p, i) => [p.name, women[(t * 7 + i * 5) % women.length] + ' ' + p.name.split(' ').slice(1).join(' ')]));
 export function sexOf(t, i) {
-  const own = custom[t]?.[i]?.sex;
+  const own = custom[t]?.[i]?.sex,
+    M = league.me;
+  // The body you picked for yourself comes before the club's roster.
+  if (M && M[0] === t && M[1] === i && 'fm'.includes(league.you)) return league.you;
   if (own) return own;
   // Coed clubs always start two women and three men.
   return { men: 'm', women: 'f' }[league.mode] || ((i * 3 + t * 7) % 5 < 2 ? 'f' : 'm');
@@ -503,13 +507,13 @@ export function asSex(o, sex, seed = 0, k = 0.94) {
   if (skin === 'fa') morphs.african = 1;
   if (skin === 'mc') morphs.cauc = 0.95;
   if (skin === 'fs' || skin === 'ms') morphs.asian = 0.95;
-  if (f && morphs.heavy) morphs.heavy *= 0.6;
+  if (f && morphs.heavy) morphs.heavy *= 0.35;
   return {
     ...o,
     sex,
     skin,
     morphs,
-    hair: f ? (dark && o.hair === 'afro' ? 'afro' : pickH(['pony', 'bob', 'pony'])) : pickH(dark ? ['crop', 'afro', null] : ['short', 'crop']),
+    hair: f ? (dark && o.hair === 'afro' ? 'afro' : pickH(['bob', 'pony', 'bob'])) : pickH(dark ? ['crop', 'afro', null] : ['short', 'crop']),
     beard: f ? 0 : o.beard || 0,
     scale: f ? ((o.scale || 0.86) * BASE.m * k) / BASE.f : ((o.scale || 1) * BASE.f) / k / BASE.m,
     cache: o.cache ? o.cache + sex : o.cache,
@@ -973,3 +977,64 @@ export const roles = {
     phases: { pre: 'Building open', live1: 'Control room', half: 'Halftime turnover', live2: 'Control room', post: 'Clean-up' },
   },
 };
+// The crews on the home screen. Every job belongs to exactly one.
+export const FAMILIES = [
+  {
+    k: 'court',
+    name: 'On the court',
+    icon: '🏀',
+    c: '#ff6a2b',
+    text: 'One player all night, the whole team, or the practice floor',
+    jobs: ['player', 'team', 'practice'],
+  },
+  {
+    k: 'bench',
+    name: 'Bench & refs',
+    icon: '📋',
+    c: '#4f8fe8',
+    text: 'Coach the team, call the game, keep the clock and the numbers',
+    jobs: ['coach', 'referee', 'assistant', 'clock', 'stats'],
+  },
+  {
+    k: 'show',
+    name: 'Crowd & show',
+    icon: '🎉',
+    c: '#e5539a',
+    text: 'Be a fan, or be the reason they are on their feet',
+    jobs: ['mascot', 'dj', 'cheer', 'fan', 'band', 'hype', 'singer', 'couch'],
+  },
+  {
+    k: 'food',
+    name: 'Food & drink',
+    icon: '🍔',
+    c: '#f2b632',
+    text: 'Grill, pour and carry: the crowd is hungry',
+    jobs: ['concessions', 'vendor', 'bartender'],
+  },
+  {
+    k: 'arena',
+    name: 'Arena crew',
+    icon: '🧹',
+    c: '#35b39a',
+    text: 'Doors, seats, parking, the team store and everything that breaks',
+    jobs: ['security', 'usher', 'store', 'tickets', 'parking', 'custodian', 'maintenance', 'logistics'],
+  },
+  {
+    k: 'media',
+    name: 'Media',
+    icon: '🎥',
+    c: '#9a76f0',
+    text: 'Cameras, replays, photos and the big screen',
+    jobs: ['photographer', 'broadcaster', 'replay', 'jumbotron'],
+  },
+  {
+    k: 'office',
+    name: 'Front office',
+    icon: '💼',
+    c: '#93a4b8',
+    text: 'Money, deals, scouting and running the building',
+    jobs: ['gm', 'cfo', 'marketing', 'scout', 'operations'],
+  },
+  { k: 'intern', name: 'Go anywhere', icon: '🪪', c: '#ffd34d', text: 'Be the intern: walk the building and try any job you pass', jobs: ['intern'] },
+];
+for (const f of FAMILIES) for (const k of f.jobs) roles[k].group = f.name;

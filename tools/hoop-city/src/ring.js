@@ -104,6 +104,11 @@ const rampY = o => HALL.y + ((RAMP.lo - o) / (RAMP.lo - RAMP.hi)) * (RAMP.y1 - H
 // Frontages along the inner wall of the concourse, one in each stretch between portals.
 export const FRONTS = PORTS.map(p => p + 1.15);
 const FW = 3.9;
+// The two big food stands are open kitchens built out onto the concourse. n: which frontage. In
+// meters along the wall from its middle: d the middle of the stand, door the staff gate, line the
+// register. o: where the cooks stand, front: the outer edge of the counter.
+export const EATS = { n: [0, 4], d: -2, door: -5.35, line: 0.5, o: 15.55, front: 16.72, w: 5.1 };
+export const eatsBy = (o, u, m = 0) => EATS.n.find(n => Math.abs(off(o, u, FRONTS[n]) - EATS.d) < EATS.w + m);
 export const TABLES = [
   [0, -9.15, 7.4, 0.8],
   [-7.48, -9.35, 6.3, 0.6],
@@ -176,9 +181,9 @@ export function step(p, nx, nz, blocks = TABLES) {
       // Frontages stand out from the wall; the doorways between them do not.
       const f = FRONTS.reduce((m, q) => (Math.abs(off(o, u, q)) < Math.abs(off(o, u, m)) ? q : m)),
         fo = off(o, u, f),
-        lim = Math.abs(fo) < FW + 0.3 ? 14.6 : Math.abs(pt) < PORT_W ? HALL.i : HALL.i + 0.4;
+        lim = eatsBy(o, u) != null ? EATS.front : Math.abs(fo) < FW + 0.3 ? 14.6 : Math.abs(pt) < PORT_W ? HALL.i : HALL.i + 0.4;
       if (o < lim) {
-        if (was.o >= 14.5 || lim < 14) o = lim;
+        if (was.o >= lim - 0.1 || lim < 14 || eatsBy(was.o, was.u) != null) o = lim;
         else u = was.u;
       }
       o = Math.min(o, HALL.o - 0.4);
@@ -320,24 +325,24 @@ export function guide(p, q) {
       if (c.o > 17 && Math.abs(e) < 5) return at(RAMP.lo + 0.5, tb, e > 0 ? 3 : -3);
       return Math.abs(e) < 4.5 && Math.abs(e) > 2.8
         ? at(20, tb, Math.sign(e) * 3.4)
-        : round(16.4, tb / SECTIONS - 3.6 / ringLen(16.4), at(20, tb, -3.6));
+        : round(16.95, tb / SECTIONS - 3.6 / ringLen(16.95), at(20, tb, -3.6));
     }
     if (q.lv !== 'up' && c.o > 17.7 && Math.abs(ne) < 2.75 && Math.hypot(q.x - p.x, q.z - p.z) > 2)
       return at(Math.abs(ne) < 2.25 ? RAMP.lo + 0.4 : c.o - 1, nb, (Math.sign(ne) || 1) * 2.9);
     if (q.lv === 'hall') {
-      const L = ringLen(16.4),
+      const L = ringLen(16.95),
         d = Math.abs(wrap(t.u - c.u)) * L;
       if (d < 4 && Math.abs(c.o - t.o) < 8) return [q.x, q.z];
-      return round(16.4, t.u, [q.x, q.z]);
+      return round(16.95, t.u, [q.x, q.z]);
     }
-    if (q.lv === 'bowl') return round(16.2, port / SECTIONS, at(12.2, port), 4);
+    if (q.lv === 'bowl') return round(16.95, port / SECTIONS, at(12.2, port), 4.8);
     // Up: round the side of the bank to its foot.
     const e = off(c.o, c.u, bank);
     if (c.o > RAMP.lo - 0.5 && Math.abs(e) < 2.6) return Math.abs(e + 1.2) < 0.5 ? at(RAMP.lo - 1.5, bank, -1.2) : at(RAMP.lo + 0.5, bank, -1.2);
     if (c.o > 17 && Math.abs(e) < 5) return at(RAMP.lo + 0.5, bank, e > 0 ? 2.5 : -2.5);
     return Math.abs(e) < 4.5 && Math.abs(e) > 2.8
       ? at(20, bank, Math.sign(e) * 3.4)
-      : round(16.4, bank / SECTIONS - 3.6 / ringLen(16.4), at(20, bank, -3.6));
+      : round(16.95, bank / SECTIONS - 3.6 / ringLen(16.95), at(20, bank, -3.6));
   }
   if (q.lv !== 'bowl') {
     if (c.o > TOP) return round(12.1, port / SECTIONS, at(14, port));

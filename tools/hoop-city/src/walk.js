@@ -359,9 +359,9 @@ export class Walk extends Station {
     }
     this.bound?.();
     if (o.exitTop != null) {
-      const go = this.z <= o.box[1] + 0.05 && Math.abs(this.x - o.exitTop) < 1.4 && this.stick(this.app.input)[1] < -0.5 && !this.work;
+      const go = this.z <= o.box[1] + 0.05 && Math.abs(this.x - o.exitTop) < (o.exitW || 1.4) && this.stick(this.app.input)[1] < -0.5 && !this.work;
       this.outT = go ? (this.outT || 0) + dt : 0;
-      if (this.outT > 0.3) {
+      if (this.outT > (o.exitT || 0.3)) {
         this.outT = 0;
         this.app.rove?.();
       }

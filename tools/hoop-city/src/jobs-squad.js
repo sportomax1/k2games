@@ -43,6 +43,7 @@ const pom = (a, b) => {
   return g;
 };
 const poms = (a, c1, c2) => {
+  a.gear = n => poms(n, c1, c2);
   for (const s of ['handL', 'handR']) {
     const p = pom(c1, c2);
     p.position.set(0, -0.09, 0.02);
@@ -180,6 +181,7 @@ const INST = {
 };
 // Give someone an instrument and the pose that goes with it.
 function equip(a, k, c) {
+  a.gear = n => equip(n, k, c);
   const g = new T.Group();
   INST[k](g, c);
   g.scale.setScalar(a.a.k);

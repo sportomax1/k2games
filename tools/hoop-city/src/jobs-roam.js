@@ -501,7 +501,7 @@ export class Vendor extends Calls {
   setup() {
     this.start(
       castOf(this.app, 'vendor').a,
-      place('hall', 16.5, 1),
+      place('hall', 18, 1),
       this.live ? 'Work the stands' : 'Concourse rounds',
       `Hands are up all over the ${this.live ? 'seats' : 'concourses'}. Carry what they want, and refill at any food stand.`,
     );
@@ -509,8 +509,8 @@ export class Vendor extends Calls {
     this.stock = [3, 3, 3, 3];
     this.cash = 0;
     for (const [lv, o, i] of [
-      ['hall', 15.6, 1.15],
-      ['hall', 15.6, 13.15],
+      ['hall', 17.3, 1.15],
+      ['hall', 17.3, 13.15],
       ['up', 29.8, 1.5],
       ['up', 29.8, 13.5],
     ])

@@ -51,7 +51,7 @@ const R = {
   ],
   fan: [
     ['hall:15,2.4', 'Put your jersey on', 'Now you look the part', 'serve', 0, 1],
-    ['hall:15,1.0', 'Get something to eat', 'One of everything', 'serve'],
+    ['hall:17.3,1.0', 'Get something to eat', 'One of everything', 'serve'],
     ['bowl:3.4,0', 'Find your section', 'What a view', 'handsup'],
   ],
   dj: [
@@ -96,12 +96,12 @@ const R = {
     ['pressbox:0,0.4', 'Hold to test the big screen', 'Every pixel is on', 'desk', 1],
   ],
   concessions: [
-    ['kitchen:-3,-4.9', 'Hold to wash your hands', 'Twenty seconds, both sides', 'desk', 1],
+    ['kitchen:2.2,3.1', 'Hold to wash your hands', 'Twenty seconds, both sides', 'desk', 1],
     ['kitchen:3,0.7', 'Tie on your apron', 'Looking sharp', 'serve', 0, 1],
     ['kitchen:-2.6,0.7', 'Hold to light the grill', 'It is getting hot', 'crouchwork', 1],
   ],
   vendor: [
-    ['kitchen:-3,-4.9', 'Hold to wash your hands', 'Twenty seconds, both sides', 'desk', 1],
+    ['kitchen:2.2,3.1', 'Hold to wash your hands', 'Twenty seconds, both sides', 'desk', 1],
     ['kitchen:3,0.7', 'Put your vendor shirt on', 'They can see you from the top row', 'serve', 0, 1],
     ['kitchen:0.8,0.7', 'Hold to load the tray', 'Three of everything', 'serve', 1],
   ],

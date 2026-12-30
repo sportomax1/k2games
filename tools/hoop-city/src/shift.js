@@ -126,6 +126,7 @@ export class Shift {
       txt += `  ·  $${$} tip`;
     }
     if (LIFTERS.includes(this.role)) this.app.vibe?.boost(0.018);
+    this.app.room?.did(txt, LIFTERS.includes(this.role));
     this.good++;
     this.streak++;
     this.best = Math.max(this.best, this.streak);
@@ -164,7 +165,11 @@ export class Shift {
   }
 }
 
-export const userLook = (app, i = 0, t = app.sel.mine) => {
+// Your place in the starting five: the one you picked, or the first when you run the whole team.
+export const mySpot = app => (app.opt.control === 'one' && !app.day?.two ? app.opt.slot : 0);
+// The rest of the five.
+export const others = app => [0, 1, 2, 3, 4].filter(i => i !== mySpot(app));
+export const userLook = (app, i = mySpot(app), t = app.sel.mine) => {
   const p = app.rosters[t][i],
     L = look(t, i, p.pos),
     K = t === app.sel.mine && !app.preview ? app.match.kits[0] : kit(t, false);

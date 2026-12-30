@@ -142,7 +142,7 @@ export class Recovery extends Station {
   }
   close() {
     const k = Math.min(0.16, this.good * 0.018);
-    this.sim.bench[0].forEach(b => (b.energy = Math.min(1, b.energy + k)));
+    this.sim.lift(null, k);
     this.gain = k;
   }
   result() {

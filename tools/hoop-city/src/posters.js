@@ -213,7 +213,7 @@ export class Posters {
   dress(v) {
     const L = DECOR.find(([C]) => v instanceof C)?.[1],
       R = v.group.userData.walls;
-    if (!L || v.dressed || v.club !== this.club) return;
+    if (!L || !R || v.dressed || v.club !== this.club) return;
     v.dressed = 1;
     v.art = L.map(([wall, u, y, k, h, off = 0]) => {
       const p = this.one(k, h);

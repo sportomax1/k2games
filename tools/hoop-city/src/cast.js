@@ -71,13 +71,13 @@ const ball = () => {
 };
 
 // Returns { a, update(dt) }: the actor, any prop resting on its hands, and its loop.
-export function castOf(app, role) {
+export function castOf(app, role, slot = app.opt.slot) {
   const K = app.match.kits[app.match.homeT],
     dark = { bottom: 0x20242c };
   const [a0, act, prop] = {
     player: () => [new Actor(userLook(app, app.opt.slot)), 'carry', ball()],
-    team: () => [new Actor(userLook(app)), 'carry', ball()],
-    practice: () => [new Actor(userLook(app, 1)), 'triple', ball()],
+    team: () => [new Actor(userLook(app, 0)), 'carry', ball()],
+    practice: () => [new Actor(userLook(app, app.opt.slot)), 'triple', ball()],
     coach: () => [new Actor(boss(0, 0x1d2533, app.sel.mine)), 'carry', board()],
     referee: () => [new Actor(refSpec(0)), 'whistle'],
     fan: () => [staff(5, { top: app.day?.wear?.top ?? K.court, bottom: 0x2c3d5c }), 'jumpjoy'],
@@ -123,9 +123,17 @@ export function castOf(app, role) {
     a.root.add(q.root);
   });
   let t = 0;
+  const hold = () => {
+    if (prop && role === 'singer') {
+      a.root.updateMatrixWorld(true);
+      a.h.b.handR.getWorldPosition(prop.position).y += 0.05;
+    } else if (prop) rest(a, prop, ['operations', 'maintenance'].includes(role) ? 0.05 : 0);
+  };
   return {
     a,
     prop,
+    act,
+    hold,
     update(dt) {
       t += dt;
       if (role === 'band') jam(a, t * 1.9, 1);
@@ -139,10 +147,7 @@ export function castOf(app, role) {
       }
       a.update(dt);
       mates.forEach(q => q.update(dt));
-      if (prop && role === 'singer') {
-        a.root.updateMatrixWorld(true);
-        a.h.b.handR.getWorldPosition(prop.position).y += 0.05;
-      } else if (prop) rest(a, prop, ['operations', 'maintenance'].includes(role) ? 0.05 : 0);
+      hold();
     },
     dispose() {
       prop?.removeFromParent();

@@ -452,8 +452,7 @@ export class Assist extends Floor {
     );
   }
   treat(n) {
-    const b = this.sim.bench[0][n.r];
-    b.energy = Math.min(1, b.energy + n.en);
+    this.sim.lift(n.r, n.en);
     if (!n.brk) {
       const o = this.prop(make(n.k, this.m.kits[0].court), this.sx(n.s), -9.0, 0.62);
       this.after(3, () => o.removeFromParent());

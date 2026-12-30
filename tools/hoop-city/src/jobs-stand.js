@@ -2,7 +2,9 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { Actor, npc, npcSpec } from './people.js';
-import { Kitchen, FOOD, M, rbox, add, cyl } from './venues.js';
+import { stand } from './eats.js';
+import { few } from './crowd.js';
+import { FOOD, M, rbox, add, cyl } from './venues.js';
 import { V, pickOne } from './shift.js';
 import { Walk } from './walk.js';
 
@@ -30,15 +32,14 @@ export class Concessions extends Walk {
     this.title = rush ? 'Halftime rush' : 'Concession stand';
     this.goal = 'Load your tray, then run it to the right customer.';
     this.target = rush ? 9 : 7;
-    const v = this.venue(new Kitchen(this.app.sel.home, this.m.arena.color)),
+    const v = this.venue(stand(this.app.sel.home, this.m.arena.color)),
       g = v.group;
     this.price = Object.fromEntries(Object.entries(PRICE).map(([k, p]) => [k, Math.max(1, Math.round(p * rate(this.app, 'food')))]));
     v.prices(this.price);
     const tv = this.app.tvSet(1.5);
-    tv.position.set(-1.9, 2.75, -1.35);
+    tv.position.set(-1.9, 2.75, -0.7);
     const tv2 = this.app.tvSet(1.5);
-    tv2.position.set(1.9, 2.75, -1.35);
-    for (const x of [-1.9, 1.9]) add(g, cyl(0.02, 0.02, 1.2, 8), M(0x20252d, 0.5), x, 3.7, -1.4);
+    tv2.position.set(1.9, 2.75, -0.7);
     g.add(tv, tv2);
     this.trash = new T.Group();
     add(this.trash, cyl(0.24, 0.2, 0.7, 30), M(0x2f6b45, 0.6), 0, 0.35, 0);
@@ -55,7 +56,7 @@ export class Concessions extends Walk {
         [2.1, 3.75, 0.4, 0.4],
       ],
       speed: 4,
-      cam: { h: 4.6, d: 5.1, f: 50, k: 0.5, cz: 1.4, ahead: 2.2, lim: [-1.7, 1.7], port: 1.45 },
+      cam: { h: 3.7, d: 5, f: 52, k: 0.5, cz: 1.4, ly: 1, ahead: 2.6, lim: [-1.7, 1.7], port: 1.45 },
     });
     this.tray = [];
     this.trayM = new T.Group();
@@ -270,6 +271,20 @@ export class Concessions extends Walk {
       fries: this.sFry,
       icecream: this.sIce,
     };
+    // Everybody else on the concourse, going by behind the line.
+    for (let i = 0; i < few(this.app, 6); i++) {
+      const a = v.actor(npc(200 + i * 3)),
+        z = -4.4 - (i % 4) * 0.75,
+        pace = 1.15 + (i % 3) * 0.15,
+        walk = s =>
+          a.go(
+            [[s > 0 ? 11 : -6.9, z]],
+            pace,
+            () => a.play(pickOne(['phone', 'talk', 'drink'])) && this.after(1 + Math.random() * 4, () => (a.a.stop(), walk(-s))),
+          );
+      a.at(-6 + i * 3, z, i % 2 ? Math.PI / 2 : -Math.PI / 2);
+      walk(i % 2 ? 1 : -1);
+    }
     this.mate({ top: this.m.arena.color, bottom: 0x1c2027, cap: 0xffffff }, { x: 2.4, z: 1.2, find: (now, m) => this.cover(now, m) });
   }
   // Round the island, not through it.
@@ -447,7 +462,7 @@ export class Concessions extends Walk {
     this.after(0.7, () => {
       c.f.forEach(f => f.removeFromParent());
       c.a.a.stop();
-      c.a.go([[s.x > 0 ? 8 : -8, -3.4]], 2.3, a => this.v?.drop(a));
+      c.a.go([[s.x > 0 ? 7 : -6.8, -3.4]], 2.3, a => this.v?.drop(a));
       s.c = null;
       s.t = this.busy ? 0.4 : 1.4;
       this.pins();

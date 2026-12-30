@@ -5,7 +5,7 @@ import { npcSpec } from './people.js';
 import { hoops } from './data.js';
 import * as T from 'three';
 import { Drill } from './drill.js';
-import { Shift, userLook, pickOne } from './shift.js';
+import { Shift, userLook, mySpot, pickOne } from './shift.js';
 import { makeBall } from './arena.js';
 import { Gym } from './venues.js';
 import { C } from './sim.js';
@@ -102,7 +102,7 @@ export class CourtGame {
     const base = userLook(app),
       mine = w.me?.h.o,
       look = mine && !mine.uniform && !hoops(w.role) && mine.outfit !== 'uni' ? { ...mine, cache: null } : base,
-      r = { ...app.rosters[app.sel.mine][0].r };
+      r = { ...app.rosters[app.sel.mine][mySpot(app)].r };
     // Not everybody in the building is a pro.
     if (look !== base) Object.assign(r, { shotConsistency: 64, threePointer: 68, midrange: 74, freeThrow: 76 });
     this.p = [

@@ -181,8 +181,8 @@ export const hudMixin = {
     this.bWalk.style.display = s && (this.roving || s.internOf || this.canRove()) ? '' : 'none';
     this.bWalk.classList.toggle('on', !!this.roving);
     this.bCam.style.display = live && ['player', 'team', 'watch'].includes(s?.role) ? '' : 'none';
-    this.bRep.style.display = live && ['player', 'team', 'watch', 'fan'].includes(s?.role) ? '' : 'none';
-    this.bTac.style.display = live && ['player', 'team', 'coach'].includes(s?.role) ? '' : 'none';
+    this.bRep.style.display = live && !this.room && ['player', 'team', 'watch', 'fan'].includes(s?.role) ? '' : 'none';
+    this.bTac.style.display = live && !(this.room && s?.role === 'player') && ['player', 'team', 'coach'].includes(s?.role) ? '' : 'none';
     const playing = hoops(s?.role) && live && !this.intro && !this.roving;
     const two = playing && this.sim.p2;
     this.playerPlate(this.plate, playing ? S.active : -1);

@@ -1,5 +1,5 @@
 // Say anything: type a line and it appears in a bubble over your own head. Whoever is near may
-// answer. It stays on this device; nothing is sent anywhere.
+// answer. In a lobby the friends playing with you see it too; otherwise it stays on this device.
 import { h } from './ui.js';
 import { load, save } from './store.js';
 import { pickOne, wrap } from './shift.js';
@@ -95,6 +95,7 @@ export const sayMixin = {
     if (!t || !this.canSay) return false;
     const who = this.mouth(second);
     this.chat.mine(who, t, second);
+    this.room?.say(t);
     this.audio.tone(520, 0.05, { v: 0.05 });
     if (who && who === this.act?.me && !this.act.sub && !this.act.work) this.act.act('talk', Math.min(2.4, 0.9 + t.length * 0.03));
     // Somebody close by turns round and answers.

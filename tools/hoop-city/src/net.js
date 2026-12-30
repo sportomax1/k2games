@@ -12,4 +12,5 @@ export const clean = s =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, LEN);
 export const idOf = code => 'k2-hoop-city-' + code;
+export const lobbyId = code => 'k2-hoop-city-L-' + code;
 export const netOpts = () => ({ debug: 0, ...(globalThis.HC_NET || {}) });

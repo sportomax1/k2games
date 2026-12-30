@@ -1,10 +1,9 @@
 // Menus: home, roles, matchup, settings, controls, help and pause.
 import { rankOf } from './rank.js';
-import { daily, dailyJob } from './quick.js';
 import { objectives } from './content.js';
 import { recordText, turnout, crowdWord } from './records.js';
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
-import { teams, roles, hoops, PHASES, PHASE_NAME, nick, logo } from './data.js';
+import { teams, roles, FAMILIES, hoops, PHASES, PHASE_NAME, nick, logo } from './data.js';
 import { letter } from './shift.js';
 import qrcode from '../../../vendor/qrcode-2.0.4.mjs';
 import { canBuzz } from './haptics.js';
@@ -14,7 +13,22 @@ import { save } from './store.js';
 import { Gym } from './venues.js';
 import { castOf } from './cast.js';
 
-const LEVELS = [
+// A square code for a phone camera.
+export const qr = text => {
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  const n = q.getModuleCount(),
+    k = 8,
+    c = h('canvas.qr', { width: (n + 8) * k, height: (n + 8) * k, role: 'img', 'aria-label': 'Code to scan with a phone camera' }),
+    x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#000';
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * k, (i + 4) * k, k, k);
+  return c;
+};
+export const LEVELS = [
   [0, 'Rookie'],
   [1, 'Pro'],
   [2, 'Legend'],
@@ -60,7 +74,7 @@ const GROUPS = { game: 'Gameplay', show: 'Game day', picture: 'Picture and camer
 
 const mins = v => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
 
-const LEAGUE = (v, fn) =>
+export const LEAGUE = (v, fn) =>
   row(
     'Players',
     seg(
@@ -170,6 +184,7 @@ export const menusMixin = {
     return p;
   },
   async goHome() {
+    this.leaveRoom();
     this.giveBack();
     this.ui.clear();
     await this.fade(() => {
@@ -184,48 +199,7 @@ export const menusMixin = {
       this.home();
     });
   },
-  // ---- start-up, main menu and its branches ------------------------------------------------
-  // First screen of the session: any key, button or tap moves on.
-  title() {
-    this.toHome();
-    let off;
-    const go = () => {
-      if (off) return;
-      off = 1;
-      removeEventListener('keydown', key);
-      clearInterval(poll);
-      // Already playing: the title is long gone, so this press belongs to the game.
-      if (this.mode !== 'home') return;
-      this.audio.start();
-      this.home();
-    };
-    const key = e => {
-      if (this.mode !== 'home') return go();
-      if (e.code === 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
-      e.preventDefault();
-      go();
-    };
-    addEventListener('keydown', key);
-    const poll = setInterval(() => this.input.pads().some(g => g.buttons.some(b => b.pressed)) && go(), 90);
-    this.ui.open(
-      h(
-        'button.title',
-        { type: 'button', autofocus: true, 'aria-label': 'Hoop City. Start', onclick: go },
-        h('h1', {}, h('span', {}, 'Hoop'), ' ', h('span', {}, 'City')),
-        h('p', {}, 'Every job on game day'),
-        h('em', {}, matchMedia('(pointer: coarse)').matches ? 'Tap to start' : 'Press any button to start'),
-      ),
-      { dim: false, cls: 'title-s' },
-    );
-  },
-  toHome() {
-    this.mode = 'home';
-    this.phase = null;
-    this.zoom = 1;
-    this.fixed = null;
-    this.ui.clear();
-    this.ui.root.classList.add('home');
-  },
+  // ---- the branches of the main menu (the home screen itself is in front.js)
   // One level of the menu: big choices on the left, the arena behind them.
   // items: [label, note, onclick, { cta, tag }]
   hub(title, items, { sub, back, top, foot } = {}) {
@@ -276,59 +250,16 @@ export const menusMixin = {
     );
     note.textContent = L[0][1] || '';
   },
-  home() {
-    this.toHome();
-    const t = daily(),
-      job = roles[dailyJob()],
-      saved = this.savedDay(),
-      d = this.season?.d;
-    this.hub(
-      'Main menu',
-      [
-        saved && ['Continue', `Pick up where you left off: ${this.resumeLabel(saved)}`, () => this.resumeDay(), { cta: 1 }],
-        ['Jump in', 'Tell us what you are in the mood for and be playing in one tap', () => this.moods(), { cta: !saved }],
-        [
-          'Today’s challenge',
-          `Everyone gets the same job today: ${job.name.toLowerCase()}. One minute, best try counts${t.run ? `. ${t.run} ${t.run > 1 ? 'days' : 'day'} running` : ''}`,
-          () => this.today(),
-          { tag: t.best == null ? `${job.icon} New` : `${job.icon} ${letter(t.best)}` },
-        ],
-        [
-          'Game day',
-          `Pick one of ${Object.keys(roles).length} jobs and work it from doors open to the final buzzer`,
-          () => this.setup('day'),
-          { tag: roles[this.opt.role]?.name },
-        ],
-        ['Play ball', 'Just basketball: a quick game, two players, contests or the gym', () => this.playMenu()],
-        [
-          'Season',
-          'Ten clubs, one table, playoffs. Work any job on each game day',
-          () => this.seasonMenu(),
-          { tag: d ? `${nick(d.club)}, ${d.table[d.club].w}–${d.table[d.club].l}` : null },
-        ],
-        ['My club', 'Edit teams and players, see your trophies, ranks and totals', () => this.clubMenu()],
-      ],
-      {
-        top: 1,
-        // Things you set up once rather than play, kept out of the way of the modes.
-        foot: [
-          ['Settings', 'Gameplay, picture, sound and controls', () => this.settings()],
-          ['Phone controller', 'Scan a code and play with a phone, or hand one to a friend', () => this.phoneLink()],
-          ['How to play', 'The basics, with the buttons you are using now', () => this.help()],
-        ],
-      },
-    );
-  },
   playMenu() {
     this.hub(
-      'Play ball',
+      'Just hoops',
       [
-        ['Quick game', 'Straight to tip-off, as one player or the whole team', () => this.setup('quick')],
+        ['Quick game', 'Pick the clubs and the rules, then straight to tip-off', () => this.setup('quick'), { cta: 1 }],
         ['Two players', 'Share the screen: against each other or on the same team', () => this.twoPlayer()],
         ['Contests', 'Three-point contest, dunk contest and clutch moments', () => this.contests()],
         ['Practice gym', 'Drills, or PIG, HORSE, 21, Around the World and Knockout', () => this.gymMenu()],
       ],
-      { sub: 'No jobs, just hoops' },
+      { sub: 'No jobs, just hoops', back: () => this.ui.close() },
     );
   },
   clubMenu() {
@@ -344,8 +275,8 @@ export const menusMixin = {
   },
   // Everything a game needs before it starts, in one place: role, matchup, options.
   // The start button is always there, so a second visit is two presses.
-  setup(kind, step) {
-    this.picker({ kind, step: step || (kind === 'day' ? 'role' : 'matchup') });
+  setup(kind, step, fam) {
+    this.picker({ kind, step: step || (kind === 'day' ? 'role' : 'matchup'), fam });
   },
   rolePicker(pick) {
     this.picker({ pick, step: 'role' });
@@ -354,12 +285,17 @@ export const menusMixin = {
   // ---- role selector ----------------------------------------------------------------------------
   // Jobs on one side, the person in the middle, what they do on the other side.
   // With pick(k) it only chooses a role; otherwise it sets up and starts a game.
-  picker({ pick, kind, step }) {
+  // fam: which crew to open on, or 'every' for the whole list.
+  picker({ pick, kind, step, fam }) {
     const day = kind === 'day',
       o = this.opt;
     if (kind === 'quick') o.role = roles[o.role] ? o.role : 'player';
     let k = roles[this.opt.role] ? this.opt.role : 'player',
       f = 'all';
+    // Open on the crew you asked for, with your last job in it if there is one.
+    const crew = () => FAMILIES.find(q => q.k === fam);
+    fam ??= FAMILIES.find(q => q.jobs.includes(k))?.k || 'every';
+    if (step === 'role' && crew() && !crew().jobs.includes(k)) k = crew().jobs[0];
     const list = h('div.pick-l'),
       filter = seg(
         [
@@ -398,7 +334,8 @@ export const menusMixin = {
         c = this.career[k];
       info.replaceChildren(
         h('div.pick-h', {}, h('small', {}, r.group), h('h2', {}, r.name), h('p', {}, r.place)),
-        YOU(o.you, v => (this.set('you', v), cast())),
+        // The whole team has no single "you": there it is about who is on the roster.
+        k === 'team' ? LEAGUE(o.league, v => (this.set('league', v), cast())) : YOU(o.you, v => (this.set('you', v), cast())),
         k === 'player' ? this.slotRow(o, () => (choose1(), cast())) : '',
         h('p.brief', {}, r.goal, CREW[k] ? h('span', {}, ' ' + CREW[k]) : null),
         h(
@@ -455,7 +392,7 @@ export const menusMixin = {
         this.heroOff();
         this.home();
         if (!day) this.playMenu();
-        this.picker({ kind, step: q });
+        this.picker({ kind, step: q, fam });
       });
     };
     const club = (i, w) =>
@@ -491,8 +428,8 @@ export const menusMixin = {
         row('Difficulty', seg(LEVELS, o.level, set('level'))),
         !day ? this.controlRow(o, () => (summary(), cast())) : k === 'player' ? this.slotRow(o, () => (summary(), cast())) : null,
         day ? row('Job shift length', seg(SHIFTS, o.shift, set('shift')), 'For jobs that run on their own clock') : null,
-        LEAGUE(o.league, set('league')),
-        YOU(o.you, set('you')),
+        LEAGUE(o.league, v => (set('league')(v), cast())),
+        (day ? k : o.control === 'one' ? 'player' : 'team') === 'team' ? null : YOU(o.you, v => (set('you')(v), cast())),
         row(
           'Player intros',
           seg(
@@ -510,10 +447,61 @@ export const menusMixin = {
     };
     const draw = () => {
       const G = {};
-      for (const [q, r] of Object.entries(roles)) if (works(r)) (G[r.group] ??= []).push(q);
+      for (const q of FAMILIES.flatMap(c => c.jobs)) if (works(roles[q])) (G[roles[q].group] ??= []).push(q);
       if (step !== 'role') return list.replaceChildren(...forms[step]().filter(Boolean));
-      const did = Object.keys(roles).filter(q => this.career[q]?.shifts).length;
+      const did = Object.keys(roles).filter(q => this.career[q]?.shifts).length,
+        C = crew(),
+        tabs = h(
+          'div.famt',
+          { role: 'group', 'aria-label': 'Crews' },
+          [...FAMILIES, { k: 'every', name: `All ${Object.keys(roles).length}`, icon: '☰' }].map(q =>
+            h(
+              'button' + (q.k === fam ? '.on' : ''),
+              {
+                type: 'button',
+                'aria-pressed': q.k === fam,
+                'aria-label': q.name,
+                onclick: () => {
+                  fam = q.k;
+                  f = 'all';
+                  draw();
+                  const t = crew();
+                  if (t && !t.jobs.includes(k)) choose(t.jobs[0]);
+                  list.querySelector('.famt .on')?.focus({ preventScroll: true });
+                },
+              },
+              h('i', {}, q.icon),
+              q.k === fam || q.k === 'every' ? h('b', {}, q.name) : null,
+            ),
+          ),
+        );
+      requestAnimationFrame(() => {
+        const e = tabs.querySelector('.on');
+        if (e) tabs.scrollLeft = e.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - e.offsetWidth) / 2;
+      });
+      // One crew at a time: a handful of big choices.
+      if (C)
+        return list.replaceChildren(
+          tabs,
+          h('p.did', {}, C.text),
+          h(
+            'div.jobs',
+            {},
+            C.jobs.map(q => {
+              const r = roles[q],
+                c = this.career[q];
+              return (B[q] = h(
+                'button' + (q === k ? '.on' : ''),
+                { type: 'button', onclick: () => choose(q), onfocus: () => choose(q), 'aria-label': r.name },
+                h('i', {}, r.icon),
+                h('span', {}, h('b', {}, r.name), h('small', {}, r.place)),
+                c ? h('em', {}, letter(c.best)) : null,
+              ));
+            }),
+          ),
+        );
       list.replaceChildren(
+        tabs,
         filter,
         did ? h('p.did', {}, `${did} of ${Object.keys(roles).length} jobs tried`) : '',
         ...Object.entries(G).flatMap(([g, L]) => [
@@ -967,20 +955,6 @@ export const menusMixin = {
       body = h('div.plink'),
       foot = h('button.btn', { type: 'button', onclick: () => (L.stop(), this.ui.close()) }, 'Disconnect phones');
     let shown;
-    const qr = text => {
-      const q = qrcode(0, 'M');
-      q.addData(text);
-      q.make();
-      const n = q.getModuleCount(),
-        k = 8,
-        c = h('canvas.qr', { width: (n + 8) * k, height: (n + 8) * k, role: 'img', 'aria-label': 'Code to scan with a phone camera' }),
-        x = c.getContext('2d');
-      x.fillStyle = '#fff';
-      x.fillRect(0, 0, c.width, c.height);
-      x.fillStyle = '#000';
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * k, (i + 4) * k, k, k);
-      return c;
-    };
     const draw = () => {
       if (shown && !body.isConnected) return (L.onchange = null);
       shown = 1;
@@ -1182,6 +1156,10 @@ export const menusMixin = {
             'Right stick on a controller, J L I K, or a drag with the mouse (right button when a job uses the pointer). B locks the mouse so moving it turns your head, click acts and Esc pauses. V, R3 or the eye button looks straight ahead. Pinch or scroll to zoom. Look speed is under Controls.',
           ),
           D(
+            'Play with friends',
+            'Open a lobby and send the code, link or QR code. Up to eight people, anywhere with internet, each pick a player on either team or a job. The game runs on the device that opened the lobby, so it ends if that player leaves.',
+          ),
+          D(
             'Two players',
             'Head to head or on the same team, with a controller each or both on one keyboard: player 2 uses the arrow keys, Enter, slash, full stop and comma.',
           ),
@@ -1195,7 +1173,7 @@ export const menusMixin = {
           ),
           D(
             `Say something${k('say')}`,
-            'Type anything and it shows in a bubble over your head. People nearby may answer, and a good chant can catch on. It stays on this device.',
+            'Type anything and it shows in a bubble over your head. People nearby may answer, and a good chant can catch on. In a lobby your friends see it too; otherwise it stays on this device.',
           ),
           D(
             'Arcade',
@@ -1224,6 +1202,7 @@ export const menusMixin = {
     );
   },
   pauseMenu() {
+    if (this.room) return this.roomPause();
     if (this.pm && this.ui.stack.includes(this.pm)) return;
     const s = this.shift;
     const day = this.mode === 'day';

@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { M, rbox, add, sign, glow, cyl, room, Venue } from './venues.js';
-import { Actor, coachSpec, mascot } from './people.js';
+import { Actor, boss, mascot } from './people.js';
 import { Station, panel, label } from './station.js';
 import { css, FONT } from './arena.js';
 import { teams, logo, nick, city, abbr } from './data.js';
@@ -54,7 +54,7 @@ export class Meeting extends Venue {
     add(g, rbox(0.9, 1.05, 0.5, 0.03), M(0x7a5a3c, 0.5), 3.9, 0.53, -2.9);
     add(g, rbox(0.42, 0.02, 0.3, 0.01), M(0xb8c0cb, 0.3, 0.7), 3.9, 1.07, -2.9);
     add(g, rbox(0.42, 0.28, 0.015, 0.01), glow(0x9fc8ff, 1.2), 3.9, 1.22, -2.74, 0.2);
-    this.coach = this.actor(new Actor(coachSpec(0, 0x1d2533)));
+    this.coach = this.actor(new Actor(boss(0, 0x1d2533, club)));
     this.coach.at(3.25, -3.1, 0.5);
     this.coach.play('talk');
     this.mates = [1, 4, 6, 10].map((s, i) => {
@@ -592,7 +592,7 @@ export class TeamPhoto extends Station {
       H = this.open(v);
     const who = [
       ...[0, 1, 2, 3, 4].map(i => new Actor(userLook(this.app, i))),
-      new Actor(coachSpec(0, 0x1d2533)),
+      new Actor(boss(0, 0x1d2533, club)),
       mascot(K.court, K.accent || K.alt, { ...K, team: abbr(club) }),
     ];
     const at = [

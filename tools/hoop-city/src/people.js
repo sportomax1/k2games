@@ -149,7 +149,11 @@ export function mine(a) {
     s = league.you;
   if (!'fm'.includes(s) || (o.sex || 'm') === s || a.fixed) return a;
   a.dispose();
-  return new Actor(asSex(o, s, 3));
+  // An instrument or a pair of poms goes to whoever wears the uniform.
+  const n = new Actor(asSex(o, s, 3));
+  a.gear?.(n);
+  n.gear = a.gear;
+  return n;
 }
 
 // Costumed mascot: a body suit plus an oversized plush head on the head bone.

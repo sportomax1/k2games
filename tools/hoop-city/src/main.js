@@ -20,6 +20,9 @@ import { showMixin } from './show.js';
 import { dayMixin } from './day.js';
 import { hudMixin } from './hud.js';
 import { menusMixin } from './menus.js';
+import { frontMixin } from './front.js';
+import { lobbyMixin } from './lobby.js';
+import { Mirror } from './mirror.js';
 import { modes } from './modes.js';
 import { panels } from './panels.js';
 import { tvMixin } from './tv.js';
@@ -30,6 +33,7 @@ import { lookMixin } from './look.js';
 import { sayMixin } from './say.js';
 import { quickMixin } from './quick.js';
 import { everyone } from './people.js';
+import { castOf } from './cast.js';
 import { ROOM_RU } from './venues.js';
 import { HALL, SKY } from './ring.js';
 
@@ -139,7 +143,7 @@ class App {
     addEventListener('blur', () => this.autopause());
   }
   autopause() {
-    if (['day', 'event'].includes(this.mode) && this.shift && !this.ui.modal && !navigator.webdriver) this.pauseMenu();
+    if (!this.room && ['day', 'event'].includes(this.mode) && this.shift && !this.ui.modal && !navigator.webdriver) this.pauseMenu();
   }
   toggleMute() {
     const on = !this.opt.sound || !this.opt.vol;
@@ -228,7 +232,7 @@ class App {
     await this.newMatch(k => P(0.7 + k * 0.3));
     this.last = performance.now();
     requestAnimationFrame(t => this.frame(t));
-    this.title();
+    this.invited() || this.title();
     setTimeout(() => {
       document.getElementById('boot').classList.add('off');
       setTimeout(() => document.getElementById('boot')?.remove(), 600);
@@ -250,11 +254,21 @@ class App {
     this.opt.control = role === 'player' && !this.day?.two ? 'one' : 'team';
     if (this.sim) this.sim.o.lock = this.opt.control === 'one' ? this.opt.slot : null;
   }
+  // Which player on the roster is you, so they can have the body you picked.
+  whoAmI(role = this.opt.role) {
+    const me =
+      !this.day?.room && ['player', 'practice'].includes(role) && this.opt.you !== 'any' && !this.day?.two ? [this.sel.mine, this.opt.slot] : null;
+    if (String(me) === String(league.me)) return;
+    league.me = me;
+    applyLeague();
+  }
   keyFor() {
+    this.whoAmI();
     const { home, away, side, venue } = this.cfg;
     return JSON.stringify([
       this.opt.league,
       this.opt.you,
+      String(league.me),
       home,
       away,
       side,
@@ -306,7 +320,8 @@ class App {
     const o = this.opt,
       m = this.match;
     this.clearShift();
-    this.sim = new Sim(
+    const Kind = this.day.room && !this.room?.host ? Mirror : Sim;
+    this.sim = new Kind(
       [0, 1].map(t => ({ roster: m.rosters[t], h: m.heights(t) })),
       {
         format: o.format,
@@ -321,6 +336,8 @@ class App {
         lock: o.control === 'one' ? o.slot : null,
         oppDefense: o.oppDef === 'vary' ? ['man', 'man', '2-3', '3-2', '1-3-1'][Math.floor(Math.random() * 5)] : o.oppDef,
       },
+      undefined,
+      this.room,
     );
     Object.assign(m, {
       rec: [],
@@ -438,9 +455,12 @@ class App {
       else if (S.phase === 'break') sim.nextPeriod();
     }
     if (this.intro && !paused) this.introTick(dt);
-    const run = (home || this.day.live) && !paused && !m.rep && !this.intro && !(this.hold > 0);
+    // A lobby game waits for nobody's menu.
+    const net = !home && this.day.room ? this.room : null;
+    net?.before(dt);
+    const run = net ? this.day.live && !net.waits : (home || this.day.live) && !paused && !m.rep && !this.intro && !(this.hold > 0);
     this.hold = Math.max(0, (this.hold || 0) - dt);
-    if (run && !['break', 'final', 'idle'].includes(S.phase)) {
+    if (run && (net?.mirror || !['break', 'final', 'idle'].includes(S.phase))) {
       this.acc += dt;
       let n = 0;
       while (this.acc >= 1 / 60 && n++ < 4) {
@@ -453,6 +473,7 @@ class App {
         sim.resume();
     }
     const ev = sim.events.splice(0);
+    net?.after(dt, ev);
     for (const e of ev) {
       m.event(e, sim);
       if (!home) {
@@ -492,7 +513,7 @@ class App {
           this.eventDone();
         }
       }
-    } else if (this.day.live && !home && !paused && !this.intro) {
+    } else if (this.day.live && !home && (net || !paused) && !this.intro) {
       this.first();
       if (this.phaseOver()) {
         this.endT = (this.endT || 0) + dt;
@@ -512,11 +533,18 @@ class App {
     if (this.venue) {
       if (!paused) this.venue.update(dt);
       this.tvTick(paused ? 0 : dt, !run);
-    } else m.update(paused ? 0 : dt, sim, { u: this.acc * 60, ring: this.shift?.ring && !this.roving && this.opt.ring && !this.intro, frozen: !run });
+    } else
+      m.update(paused && !net ? 0 : dt, sim, {
+        u: this.acc * 60,
+        ring: this.shift?.ring && !this.roving && this.opt.ring && !this.intro,
+        frozen: !run,
+      });
     this.confetti?.(dt);
     this.audio.crowd(
       this.venue
-        ? 0.06
+        ? this.venue.site
+          ? 0.22
+          : 0.06
         : this.opt.sound
           ? clamp(
               (m.arena.U?.uEx?.value ?? 0.2) * (home ? 0.35 : 0.9) * (0.45 + 0.6 * (m.arena.fill ?? 0.9)) * (this.phase === 'pre' && !home ? 0.5 : 1),
@@ -528,6 +556,11 @@ class App {
     );
     // camera
     const cam = this.stage.camera;
+    if (this.front && !home) {
+      this.front.dispose();
+      this.front = null;
+    }
+    if (cam.view?.enabled && (this.hero || this.preview || this.photo || !this.front)) cam.clearViewOffset();
     if (this.photo) return this.photoCamera(dt);
     if (this.hero) {
       // Role selector: head to toe in the clear space between the list and the details.
@@ -553,6 +586,11 @@ class App {
       cam.fov = port ? 50 : 38;
       cam.updateProjectionMatrix();
       return;
+    }
+    if (this.front) {
+      this.front.rest?.(dt);
+      this.front.tick(dt);
+      return this.front.camera(cam);
     }
     if (home || (!this.shift && !this.intro)) {
       const a = this.time * 0.045 + this.orbit.x,
@@ -583,6 +621,7 @@ class App {
     this.hud();
     this.link.tick(dt);
     this.ui.pinUpdate(cam, V);
+    this.room?.draw(cam);
     const hid = this.inTheWay();
     this.stage.render(this.surface(), dt);
     for (const r of hid) r.visible = true;
@@ -591,7 +630,7 @@ class App {
   // the screen. Portraits and close-ups on purpose are left alone.
   inTheWay() {
     const L = [];
-    if (this.hero || this.photo || this.intro || this.match.rep || (this.mode === 'home' && this.ui.modal)) return L;
+    if (this.hero || this.front || this.photo || this.intro || this.match.rep) return L;
     const c = this.stage.camera.position,
       me = this.act?.me?.root,
       S = this.sim.S,
@@ -613,8 +652,16 @@ class App {
     const p = this.act?.p,
       A = this.match.arena;
     if (this.venue) {
+      if (this.venue.site) {
+        this.stage.focus([this.act?.x || 0, 0, this.act?.z || 0]);
+        return { RU: A.hallRU, y: 0, deck: 1 };
+      }
       this.stage.focus(null);
       return this.venue.group.userData.shine ? { RU: ROOM_RU, y: 0, all: 1 } : null;
+    }
+    if (this.front?.hall) {
+      this.stage.focus([-9, HALL.y, 27]);
+      return { RU: A.hallRU, y: HALL.y, deck: 1 };
     }
     const up = p?.lv === 'hall' || (p?.lv === 'up' && p.o >= SKY.i),
       y = up ? (p.lv === 'hall' ? HALL.y : SKY.y) : 0;
@@ -643,12 +690,26 @@ class App {
   }
 }
 // Object.assign would run the getters, so copy property descriptors instead.
-for (const mixin of [lookMixin, sayMixin, showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin, roveMixin, quickMixin])
+for (const mixin of [
+  lookMixin,
+  sayMixin,
+  showMixin,
+  dayMixin,
+  hudMixin,
+  menusMixin,
+  frontMixin,
+  lobbyMixin,
+  modes,
+  panels,
+  tvMixin,
+  roveMixin,
+  quickMixin,
+])
   Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(mixin));
 
 const app = new App();
 window.hoopCity = app;
-app.ring = { guide, place };
+app.ring = { guide, place, castOf };
 app.start().catch(e => {
   console.error(e);
   const p = document.querySelector('#boot p');

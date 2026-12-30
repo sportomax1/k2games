@@ -6,7 +6,7 @@ import * as T from 'three';
 import { h } from './ui.js';
 import { teams, abbr, nick, city } from './data.js';
 import { Gym, Press, M, rbox } from './venues.js';
-import { Actor, npc, mascot, coachSpec, refSpec, npcSpec } from './people.js';
+import { Actor, npc, mascot, boss, mine, coachSpec, refSpec, npcSpec } from './people.js';
 import { clamp, lerp } from './anim.js';
 import { C } from './sim.js';
 import { Drill } from './drill.js';
@@ -36,24 +36,38 @@ import { Director, JumboLive, TapeLive } from './jobs-booth.js';
 import { Photo } from './jobs-media.js';
 import { Runner, Assist, Hype } from './jobs-team.js';
 import { Sing } from './jobs-sing.js';
-import { Shift, V, pickOne, shuffle, wrap, userLook } from './shift.js';
+import { Shift, V, pickOne, shuffle, wrap, userLook, mySpot, others } from './shift.js';
 
 const LANES = ['steal', 'pass', 'skill', 'shoot'];
 
 export class PlayerLive extends Shift {
+  // Which side is yours, and the one player you are tied to, if any.
+  get T() {
+    return 0;
+  }
+  get lock() {
+    return this.sim.lock;
+  }
   setup() {
-    this.title =
-      this.app.day.two === 'versus' ? 'Head to head' : this.app.day.two ? 'Same team' : this.sim.lock != null ? 'Play your game' : 'Play the team';
+    this.title = this.app.day.room
+      ? 'Play your game'
+      : this.app.day.two === 'versus'
+        ? 'Head to head'
+        : this.app.day.two
+          ? 'Same team'
+          : this.sim.lock != null
+            ? 'Play your game'
+            : 'Play the team';
     this.sim.user.on = true;
     this.ring = true;
-    this.s0 = this.sim.box(0);
+    this.s0 = this.sim.box(this.T);
     this.quality = [];
     this.perfect = 0;
     this.sim.seat();
-    this.o0 = this.sim.box(1);
-    this.margin0 = this.S.score[0] - this.S.score[1];
-    this.me0 = this.sim.lock != null ? this.S.lineup[0][this.sim.lock] : null;
-    this.foe0 = this.sim.lock != null ? this.S.lineup[1][this.sim.lock] : null;
+    this.o0 = this.sim.box(1 - this.T);
+    this.margin0 = this.S.score[this.T] - this.S.score[1 - this.T];
+    this.me0 = this.lock != null ? this.S.lineup[this.T][this.lock % 5] : null;
+    this.foe0 = this.lock != null ? this.S.lineup[1 - this.T][this.lock % 5] : null;
     this.goals = objectives(this.me0 != null ? 'player' : 'team', this.key, this.pos, this.long);
     if (!this.app.opt.tips && !this.app.day.two && !this.app.day.event) this.tips = new Tips(this);
   }
@@ -62,14 +76,14 @@ export class PlayerLive extends Shift {
     return this.app.opt.period / 120;
   }
   get pos() {
-    return this.app.rosters[this.app.sel.mine][this.me0]?.pos;
+    return this.app.rosters[this.T ? this.app.sel.opp : this.app.sel.mine][this.me0]?.pos;
   }
   controls() {
     const S = this.S,
-      o = S.poss === 0,
-      lock = this.sim.lock,
+      o = S.poss === this.T,
+      lock = this.lock,
       mine = S.ball.owner === S.active,
-      ft = S.phase === 'ft' && S.pl[S.ft.p].t === 0 && (lock == null || lock === S.ft.p);
+      ft = S.phase === 'ft' && S.pl[S.ft.p].t === this.T && (lock == null || lock === S.ft.p);
     return {
       stick: true,
       slots: ft
@@ -83,11 +97,11 @@ export class PlayerLive extends Shift {
               : { shoot: 'Block', ...(lock == null ? { pass: 'Switch' } : {}), steal: 'Steal', skill: 'Contest', timeout: 'Tactics' },
       choices:
         this.app.opt.chips && (lock == null || (mine && o))
-          ? S.pl.slice(0, 5).map((p, i) => ({
+          ? S.pl.slice(this.T * 5, this.T * 5 + 5).map((p, i) => ({
               icon: '#' + this.sim.info(p).number,
               label: this.sim.info(p).name.split(' ').pop(),
               sub: `Legs ${Math.round((this.sim.rec(p).energy * 100) / 5) * 5}%`,
-              on: S.active === i,
+              on: S.active === this.T * 5 + i,
             }))
           : [],
     };
@@ -103,20 +117,21 @@ export class PlayerLive extends Shift {
   choice(i) {
     this.sim.cmd('sel', i);
   }
+  // The stick, turned to match the view.
+  steer(inp, src) {
+    V.set(0, 0, -1).applyQuaternion(this.app.stage.camera.quaternion);
+    const a = Math.abs(V.y) > 0.97 ? Math.PI : Math.atan2(V.x, V.z),
+      x = src.move.x,
+      y = -src.move.y;
+    inp.x = Math.sin(a) * y - Math.cos(a) * x;
+    inp.z = Math.cos(a) * y + Math.sin(a) * x;
+    inp.sprint = src.sprint;
+    return inp;
+  }
   update(dt) {
-    const I = this.app.input,
-      c = this.app.stage.camera;
-    V.set(0, 0, -1).applyQuaternion(c.quaternion);
-    const a = Math.abs(V.y) > 0.97 ? Math.PI : Math.atan2(V.x, V.z);
-    const steer = (inp, src) => {
-      const x = src.move.x,
-        y = -src.move.y;
-      inp.x = Math.sin(a) * y - Math.cos(a) * x;
-      inp.z = Math.cos(a) * y + Math.sin(a) * x;
-      inp.sprint = src.sprint;
-    };
-    steer(this.sim.inp, I);
-    if (this.sim.p2) steer(this.sim.inp2, I.p2);
+    const I = this.app.input;
+    this.steer(this.sim.inp, I);
+    if (this.sim.p2) this.steer(this.sim.inp2, I.p2);
     this.tips?.update(dt);
     this.missions(dt);
     const S = this.S,
@@ -169,10 +184,10 @@ export class PlayerLive extends Shift {
   // Two ways to be judged: by your own line, or by what all five did together.
   result() {
     const S = this.S,
-      b = this.sim.box(0),
+      b = this.sim.box(this.T),
       gain = (B, A) => k => B.reduce((n, x) => n + x[k], 0) - A.reduce((n, x) => n + x[k], 0),
       sum = gain(b, this.s0),
-      margin = S.score[0] - S.score[1] - this.margin0,
+      margin = S.score[this.T] - S.score[1 - this.T] - this.margin0,
       q = this.quality.length ? this.quality.reduce((a, x) => a + x, 0) / this.quality.length : 0.5,
       release = ['Release quality', Math.round(q * 100) + '%'];
     if (this.me0 != null) {
@@ -182,7 +197,7 @@ export class PlayerLive extends Shift {
             A.filter(x => x.i === i),
           ),
         me = own(this.me0)(b, this.s0),
-        foe = own(this.foe0)(this.sim.box(1), this.o0),
+        foe = own(this.foe0)(this.sim.box(1 - this.T), this.o0),
         stops = me('stl') + me('blk'),
         missed = me('fga') - me('fgm'),
         value = me('pts') + me('reb') * 1.2 + me('ast') * 1.5 + stops * 3 - me('to') * 1.5 - missed * 0.7;
@@ -208,7 +223,7 @@ export class PlayerLive extends Shift {
     }
     const scorers = b.filter(x => x.pts > (this.s0.find(z => z.i === x.i)?.pts || 0)).length,
       fg = sum('fga') ? sum('fgm') / sum('fga') : 0,
-      stops = sum('blk') + gain(this.sim.box(1), this.o0)('to');
+      stops = sum('blk') + gain(this.sim.box(1 - this.T), this.o0)('to');
     return {
       grade: clamp(
         Math.round(42 + margin * 1.8 + fg * 24 + scorers * 3 + (sum('ast') * 2 + stops * 1.8 - sum('to') * 1.5) / Math.max(0.6, this.long) + q * 8),
@@ -241,6 +256,76 @@ export class PlayerLive extends Shift {
   }
 }
 // First-game coaching: one instruction at a time, cleared by doing it.
+// One player in a lobby game: somebody else may be playing any of the other nine.
+class NetPlayer extends PlayerLive {
+  get T() {
+    return this.app.day.seat > 4 ? 1 : 0;
+  }
+  get lock() {
+    return this.app.day.seat;
+  }
+  setup() {
+    super.setup();
+    this.sim.user.on = false;
+    this.tips?.end();
+    this.tips = null;
+    this.goals = [];
+    this.m.side = this.T;
+    this.S.active = this.lock;
+    this.inp = {};
+    this.c = null;
+  }
+  controls() {
+    const c = super.controls();
+    delete c.slots.timeout;
+    return c;
+  }
+  // The timing bar runs here, from your own press, so the distance to the host does not matter.
+  down(s) {
+    const S = this.S,
+      p = S.pl[this.lock];
+    if (s === 'timeout') return;
+    if (s === 'shoot' && this.c == null) {
+      if (S.phase === 'ft' && S.ft?.p === this.lock && S.ft.st === 'set') this.c = 0;
+      else if (S.phase === 'live' && S.ball.owner === this.lock && !p.shot) this.c = 0;
+      this.ft = S.phase === 'ft';
+      const r = this.sim.R(p);
+      this.len = this.ft ? 0.95 : 0.86 - 0.18 * clamp((r.shotConsistency + r.acceleration - 100) / 100);
+    }
+    this.app.room?.cmd(s, null, S.phase === 'tip' ? S.ph : null);
+  }
+  up(s) {
+    if (s !== 'shoot') return;
+    this.app.room?.cmd('release', null, this.c);
+    this.c = null;
+  }
+  choice(i) {
+    this.app.room?.cmd('sel', i);
+  }
+  update(dt) {
+    const S = this.S,
+      p = S.pl[this.lock];
+    S.active = this.lock;
+    this.app.room?.steer(this.steer(this.inp, this.app.input));
+    if (this.c != null && (this.c += dt / this.len) > 1.15) this.c = null;
+    // Close to the rim it turns into a layup or a dunk, which need no timing.
+    const jump = this.ft || !p.shot || p.shot.kind === 'jump',
+      w = this.sim.window(p) * (this.ft ? 1.15 : 1);
+    if (!this.app.opt.meter) this.app.meter(null);
+    else if (this.c != null && jump && (this.ft || this.sim.rimD(p) > 1.9)) this.app.meter(V.set(p.x, p.y + 1.5, p.z), this.c, 0.78, w);
+    else if (S.phase === 'tip' && S.ph > 0.6 && S.ph < 1.6) this.app.meter(V.set(0, 2.5, 0), S.ph / 1.82, 0.78, 0.09);
+    else this.app.meter(null);
+  }
+  event(e) {
+    if (e.k === 'timing' && e.i === this.lock) super.event({ ...e, u: 0 });
+    else if (e.k === 'covered' && e.p === this.lock) super.event(e);
+  }
+  end() {
+    super.end();
+    this.m.side = 0;
+    this.app.room?.steer({ x: 0, z: 0 });
+  }
+}
 class Tips {
   constructor(s) {
     this.s = s;
@@ -305,7 +390,11 @@ class PlayerPre extends Shift {
     const m = this.m;
     this.app.poseWarmup(true);
     m.ballLock = true;
-    this.d = new Drill(this, m.group, m.arena.hoops[1], 1, { look: userLook(this.app), r: this.app.rosters[this.app.sel.mine][0].r, ball: m.ball });
+    this.d = new Drill(this, m.group, m.arena.hoops[1], 1, {
+      look: userLook(this.app),
+      r: this.app.rosters[this.app.sel.mine][mySpot(this.app)].r,
+      ball: m.ball,
+    });
     this.sp = [
       [5.6, 0],
       [7.4, 4.6],
@@ -452,8 +541,7 @@ class CoachLive extends Shift {
         // One player, face to face from the sideline.
         this.cd = 3;
         this.c.play(w.k === 'cold' ? 'clap' : w.k === 'tired' ? 'point' : 'yell', { hold: 0.8 });
-        const b = this.sim.bench[0][w.p.r];
-        b.energy = Math.min(1, b.energy + 0.1);
+        this.sim.lift(w.p.r, 0.1);
         this.sim.shift(0, 0.035);
         this.told[w.p.r] = this.t;
         this.hit({ cold: `${w.n} shakes it off`, tired: `${w.n} digs in`, talk: `${w.n} locks in` }[w.k], 8);
@@ -461,10 +549,7 @@ class CoachLive extends Shift {
       }
       this.cd = 9;
       this.c.play(pickOne(['clap', 'yell', 'fistpump']));
-      this.S.lineup[0].forEach(r => {
-        const b = this.sim.bench[0][r];
-        b.energy = Math.min(1, b.energy + 0.05);
-      });
+      this.S.lineup[0].forEach(r => this.sim.lift(r, 0.05));
       this.sim.shift(0, 0.05);
       this.m.benchHype = [2, 0];
       this.ui.toast('Bench is up: +5% energy', 'good');
@@ -700,7 +785,7 @@ function interview(app, key, coach) {
     make() {
       const K = this.m.kits[0],
         L = userLook(this.app, top.i);
-      this.star = coach ? new Actor(coachSpec(0, 0x1d2533)) : new Actor({ ...L });
+      this.star = coach ? new Actor(boss(0, 0x1d2533, this.app.sel.mine)) : new Actor({ ...L });
       this.venue(new Press(this.app.sel.mine, K.court, this.star));
     },
   });
@@ -860,7 +945,7 @@ class Practice extends Shift {
     this.n = 0;
     this.ok = 0;
     const L = userLook(this.app),
-      r = this.app.rosters[this.app.sel.mine][0].r;
+      r = this.app.rosters[this.app.sel.mine][mySpot(this.app)].r;
     this.d = new Drill(this, g, v.hoop, 1, { look: L, r, ball: v.ball });
     const D = ['Shooting rack', 'Passing', 'One-on-one defense', 'Free throws'][this.di];
     this.ui.big(
@@ -902,7 +987,7 @@ class Practice extends Shift {
         [11.6, 0.2],
         [9.4, -5.4],
       ].map(([x, z], i) => {
-        const a = new Actor(userLook(this.app, i + 1));
+        const a = new Actor(userLook(this.app, others(this.app)[i]));
         a.at(x, z, Math.atan2(4 - x, -z));
         g.add(a.root);
         v.actors.push(a);
@@ -1695,12 +1780,12 @@ export function press(app, key) {
       const K = this.m.kits[0];
       this.star =
         role === 'coach'
-          ? new Actor(coachSpec(0, 0x1d2533))
+          ? new Actor(boss(0, 0x1d2533, app.sel.mine))
           : role === 'referee'
-            ? new Actor(refSpec(0))
+            ? mine(new Actor(refSpec(0)))
             : ['player', 'team', 'practice'].includes(role)
               ? new Actor(userLook(app))
-              : npc(Object.keys(PRESS).indexOf(role) * 7 + 3, { top: this.m.arena.color });
+              : mine(npc(Object.keys(PRESS).indexOf(role) * 7 + 3, { top: this.m.arena.color }));
       this.venue(new Press(app.sel.mine, K.court, this.star));
     },
   });
@@ -1719,6 +1804,7 @@ const SHOW = {
 let HalfCourt, Shows;
 export const halfShot = () => (HalfCourt ??= halfCourt(Drill));
 export function makeShift(app, role, key) {
+  if (role === 'player' && app.day.room) return new NetPlayer(app, key);
   const live = key.startsWith('live');
   app.lockTo(role);
   switch (role) {

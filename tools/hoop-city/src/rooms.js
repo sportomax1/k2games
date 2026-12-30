@@ -4,7 +4,8 @@ import { Arcade, ARCADE_BOX, ARCADE_BLOCKS, ARCADE_ACTS } from './arcade.js';
 import { LOCKER_FUN } from './lockerfun.js';
 import * as T from 'three';
 import { Actor, coachSpec, npcSpec } from './people.js';
-import { Kitchen, Shop, Gate, Lot, Press, FOOD, M, rbox, add, car, sign, glow, Gym, treeX } from './venues.js';
+import { stand } from './eats.js';
+import { Shop, Gate, Lot, Press, FOOD, M, rbox, add, car, sign, glow, Gym, treeX } from './venues.js';
 import { Locker } from './sets.js';
 import { Office } from './office.js';
 import { AISLES } from './aisles.js';
@@ -76,28 +77,24 @@ export const ROOMS = {
     name: 'the kitchen',
     job: 'concessions',
     staff: ['concessions', 'cfo', 'gm'],
-    make(app, c) {
-      const v = new Kitchen(app.sel.home, c);
+    make(app, c, n) {
+      const v = stand(app.sel.home, c, n > 0 && n < 7 ? n : 0);
       worker(v, 6, c, -1.4, 0.7, Math.PI, 'serve');
       worker(v, 4, c, 1.4, 0.9, Math.PI, 'desk');
       return v;
     },
-    box: [-6, -6.2, 6, 3.6],
+    box: [-3.85, -1, 3.85, 3.6],
     blocks: [
-      [-0.6, -0.45, 7.4, 1],
+      [-0.85, -0.45, 6.9, 1],
       [-4.45, 1.8, 0.9, 3.7],
       [4.45, 1.8, 0.9, 3.7],
       [0, 2.1, 2.7, 0.8],
-      [-4.2, -4.5, 0.6, 0.6],
-      [4.2, -4.5, 0.6, 0.6],
     ],
-    exit: [3, 3.6],
-    cam: { ...cam, cz: -1.8 },
-    acts: [
-      { x: 2.2, z: 0.6, r: 1.2, label: 'Help yourself', bad: 'That was somebody’s order', do: w => w.eat('hotdog') },
-      { x: 0, z: -1.4, r: 1.6, label: 'Buy a snack', do: w => w.buy() },
-    ],
-    off: (x, z) => z > -0.1,
+    doors: [{ x: 3.3, z: -1, s: -1, to: 'hall', label: 'Out to the concourse' }],
+    shallow: 1,
+    cam: { h: 4.2, d: 4.6, f: 52, k: 0.5, cz: 1.4, ahead: 2.6, lim: [-1.7, 1.7], port: 1.35 },
+    acts: [{ x: 2.2, z: 0.6, r: 1.2, label: 'Help yourself', bad: 'That was somebody’s order', do: w => w.eat('hotdog') }],
+    off: () => true,
   },
   store: {
     name: 'the team store',

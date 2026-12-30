@@ -1,6 +1,6 @@
 // The people on the staff doors. They nod at a badge that fits, and turn everybody else away.
 import { ROOMS } from './rooms.js';
-import { FRONTS, SECTIONS } from './ring.js';
+import { FRONTS, SECTIONS, EATS } from './ring.js';
 import { guard, place } from './world.js';
 import { wrap, pickOne } from './shift.js';
 
@@ -106,7 +106,9 @@ export class Doormen {
                   ? place('up', 29.8, 12, 2.4)
                   : place('hall', 23.3, 12.3, 2.2)
                 : n < 8
-                  ? place('hall', 14.5, FRONTS[n], k === 'kitchen' ? 3.9 : 2)
+                  ? k === 'kitchen'
+                    ? place('hall', 17, FRONTS[n], EATS.door - 1.35)
+                    : place('hall', 14.5, FRONTS[n], 2)
                   : place('bowl', -0.95, 12 + (n === 8 ? -1 : 1) * 0.145 * SECTIONS, 2.1));
           return { k, i, p, d: d(p) };
         })

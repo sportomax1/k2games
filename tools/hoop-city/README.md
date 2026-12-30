@@ -12,7 +12,17 @@ the files in `src/`, then rebuild:
   in `post.js`. `match.js` draws players and ball between two simulation steps (`mark`,
   `between`), so motion is even at any screen refresh rate.
 - `look.js`: everything that turns the view: drag, stick, keys, wheel and mouse lock.
-- `menus.js`: title, main menu and its branches (`hub`), game setup (role, matchup, options), settings.
+- `front.js`: the opening reel, "press any button" and the home screen, with a line-up of whatever
+  is highlighted. `menus.js`: the job picker (jobs come in crews, `FAMILIES` in `data.js`), game
+  setup, settings, pause.
+- `lobby.js`: playing with friends, each on their own device. The device that opens the lobby runs
+  the only real simulation; `Room.pack` sends what changed about 20 times a second and
+  `mirror.js` (a `Sim` that plays back that stream, and moves your own player at once) stands in
+  for it on the others. A guest's requests all pass through `Room.from`, which checks them
+  against their job. People in a starting five are `sim.nets`. Jobs away from the court run on
+  each device; positions, talk and good moments are shared so friends see one another.
+  Devices connect directly through PeerJS, as the phone controller does: there is no server of ours,
+  so no public list of lobbies, and a network that blocks both a direct line and the relay fails.
 - `main.js`: app core, options and the frame loop. It mixes in `day.js` (game-day
   timeline and grading), `hud.js`, `menus.js`, `panels.js` (pick settling, box score,
   tactics, team studio), `modes.js` (season, two players, contests, clutch,
@@ -27,7 +37,8 @@ the files in `src/`, then rebuild:
   `hands.js` is drag, drop, hold and draw for mouse, touch, keys and controllers.
 - `ring.js` is the plan of the building (seating bowl, concourse, escalators, upper deck):
   `step` moves somebody through it, `guide` finds the way. `concourse.js` draws it and
-  `rooms.js` lists the rooms behind the doors. The way in is parking lot, security,
+  `rooms.js` lists the rooms behind the doors. The food stands are part of it (`eats.js`): no
+  door, no change of scene. The way in is parking lot, security,
   lower concourse, then escalators or elevators to the upper deck and upper concourse.
   Above that is the private third level (`suites.js`): suites, the owner's suite and the
   press box, by stairs or elevator, for pass holders and the people who work there.
@@ -57,7 +68,7 @@ the files in `src/`, then rebuild:
   `amenities.js`: what you can do at each counter, and the elevator ride. `fun.js`: yard games
   and the fitting room. `courtgames.js`: PIG, HORSE, Around the World, Knockout, 21, shoot around.
 - `life.js`: walkers, lines, restrooms and crowd moments. `crowd.js`: lines and milling people.
-  `chat.js`: talk bubbles and chants. `say.js`: the bubble you type yourself (never leaves the device). `stars.js`: the (made up) celebrities courtside.
+  `chat.js`: talk bubbles and chants. `say.js`: the bubble you type yourself (stays on the device, except in a lobby, where friends see it). `stars.js`: the (made up) celebrities courtside.
 - `records.js`: club records and the attendance they draw. `fantasy.js`: fantasy on the phone.
 - Men, women or coed: `league`, `sexOf` and `asSex` in `data.js`; `mine` and `boss` in `people.js`.
 - `arrive.js`: getting to work, the short walk-in and prep before the first shift of the day.

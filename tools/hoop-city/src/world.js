@@ -10,7 +10,27 @@ import { makeBall } from './arena.js';
 import { V, wrap } from './shift.js';
 import { clamp, lerp } from './anim.js';
 import { Walk, Floor, detour } from './walk.js';
-import { HALL, ringAt, ringOf, ringLen, step, grade, guide, off, near, TIERS, BANKS, SECTIONS, FRONTS, GATE, SKY, LIFTS } from './ring.js';
+import {
+  HALL,
+  ringAt,
+  ringOf,
+  ringLen,
+  step,
+  grade,
+  guide,
+  off,
+  near,
+  TIERS,
+  BANKS,
+  SECTIONS,
+  FRONTS,
+  GATE,
+  SKY,
+  LIFTS,
+  EATS,
+  eatsBy,
+} from './ring.js';
+import { eats, around } from './eats.js';
 import { SHOPS, STANDS, KIOSKS, PLACES, spotAt } from './concourse.js';
 import { ROOMS, BOX, doorsOf, snack } from './rooms.js';
 import { Doormen } from './doormen.js';
@@ -100,6 +120,8 @@ export const mat = (v, x, z, to = 'hall', s1 = 1, i = 0) => {
 const JOB_DOOR = { concessions: 3, store: -3, cfo: 4.4, operations: 2.6, security: 2.6, bartender: 4 };
 export const exitOf = s => {
   if (!s.v || !s.o?.box || s instanceof World) return;
+  // An open stand: out through the gap beside the counter.
+  if (s.v.site) return void Object.assign(s.o, { exitTop: 3.15, exitW: 0.6, exitT: 0.7 });
   if (s.role === 'parking') {
     // Marshals work outside: their way in is through security, like everybody else.
     s.o.exitTop = 0;
@@ -203,13 +225,14 @@ export class World extends Floor {
   doors() {
     SHOPS.forEach((s, n) => {
       const kit = s.to === 'kitchen';
-      this.put('hall', 14.9, FRONTS[n], kit || s.to === 'store' ? 2.55 : 0, {
-        r: 1.5,
+      this.put('hall', kit ? 17.2 : 14.9, FRONTS[n], kit ? EATS.door : s.to === 'store' ? 2.55 : 0, {
+        r: kit ? 1.2 : 1.5,
         y: 2.1,
         to: s.to,
         ...this.men.door(s.to, n),
       });
-      if (kit) this.put('hall', 14.9, FRONTS[n], -1.2, { r: 1.7, y: 1.7, label: () => (this.load ? null : 'Buy a snack'), tap: () => this.buy() });
+      if (kit)
+        this.put('hall', 17.3, FRONTS[n], EATS.line, { r: 1.7, y: 1.7, label: () => (this.load ? null : 'Buy a snack'), tap: () => this.buy() });
     });
     // The two dark tunnels at floor level: the locker room and the media room.
     [-1, 1].forEach((k, i) =>
@@ -438,7 +461,11 @@ export class World extends Floor {
     const R = ROOMS[k],
       D = doorsOf(k),
       at = D.find(d => d.to === src) || D[0],
-      v = (this.rc[k] ??= D.reduce((q, d, i) => mat(q, d.x, d.z, d.to, d.s, i), R.make(this.app, this.m.arena.color)));
+      // Two food stands, each in its own place; every other room there is one of.
+      v = (this.rc[k === 'kitchen' ? k + n : k] ??= D.reduce(
+        (q, d, i) => (q.at ? q : mat(q, d.x, d.z, d.to, d.s, i)),
+        R.make(this.app, this.m.arena.color, n),
+      ));
     if (this.sub) this.play1(null);
     this.pickGame = this.ride1 = null;
     this.app.swapVenue(v, 1);
@@ -514,11 +541,12 @@ export class World extends Floor {
     } else if (p.lv === 'hall') {
       const n = FRONTS.reduce((m, f, i) => (Math.abs(off(c.o, c.u, f)) < Math.abs(off(c.o, c.u, FRONTS[m])) ? i : m), 0),
         to = SHOPS[n].to,
-        d = Math.abs(off(c.o, c.u, FRONTS[n]) - (to === 'kitchen' || to === 'store' ? 2.55 : 0));
+        kit = to === 'kitchen',
+        d = Math.abs(off(c.o, c.u, FRONTS[n]) - (kit ? EATS.door : to === 'store' ? 2.55 : 0));
       if (!to) return;
       if (c.o < 17.4 && d < 2 && !this.men.stops(to)) this.door1 = n;
-      if (c.o > 16.4 || d > 2) this.thru = 0;
-      if (!this.thru && push && c.o < 14.72 && d < 0.95 && out < -1) {
+      if (c.o > (kit ? 18.4 : 16.4) || d > 2) this.thru = 0;
+      if (!this.thru && push && c.o < (kit ? EATS.front + 0.12 : 14.72) && d < 0.95 && out < -1) {
         this.thru = 1;
         this.mine?.(to) ? this.home(to) : this.enter(to, n);
       }
@@ -544,7 +572,9 @@ export class World extends Floor {
           ? place(gate.lv, gate.lv === 'hall' ? 23.3 : SKY.lim - 0.6, gate.i)
           : this.from > 7
             ? place('bowl', -1.2, 12 + (this.from === 8 ? -1 : 1) * 0.145 * SECTIONS)
-            : place('hall', 14.9, FRONTS[this.from], ['kitchen', 'store'].includes(this.room) ? 2.55 : 0),
+            : this.room === 'kitchen'
+              ? place('hall', 17.2, FRONTS[this.from], EATS.door)
+              : place('hall', 14.9, FRONTS[this.from], this.room === 'store' ? 2.55 : 0),
       );
       // Out the door at the same pace, heading away from it.
       const [ax, az] = ringAt(ringOf(this.x, this.z).o + (this.from > 7 || gate ? -1 : 1), ringOf(this.x, this.z).u),
@@ -1045,6 +1075,17 @@ export class World extends Floor {
     });
   }
   // ---- other people on the concourse
+  // The food stands along the lower concourse, built the first time you come near one.
+  eatTick() {
+    const p = this.p;
+    if (this.v || (this.eT = (this.eT || 0) - 1) > 0) return;
+    this.eT = 15;
+    const c = ringOf(p.x, p.z);
+    EATS.n.forEach(n => {
+      const near = p.lv !== 'up' && !(p.lv === 'bowl' && p.o < 11) && Math.abs(off(16, c.u, FRONTS[n])) < 42;
+      if (near || this.m.eats?.[n]) eats(this.m, this.app.sel.home, n).group.visible = near;
+    });
+  }
   walkTick(dt) {
     const sky = this.p.lv === 'up' && this.p.o >= 22,
       want = !this.v && (sky || ['hall', 'ramp'].includes(this.p.lv)),
@@ -1061,11 +1102,11 @@ export class World extends Floor {
           b = new Body(
             this,
             npc(120 + i * 3, i % 3 ? {} : { top: this.m.arena.color }),
-            place(sky ? 'up' : 'hall', dO + 15.4 + ((i * 7) % 5) * 0.9, c.u * SECTIONS, d),
+            place(sky ? 'up' : 'hall', dO + (sky ? 15.4 : 17) + ((i * 7) % 5) * 0.6, c.u * SECTIONS, d),
           );
         b.v = 1.2 + (i % 4) * 0.2;
         b.dir = i % 2 ? -1 : 1;
-        b.o = dO + 15.6 + ((i * 7) % 5) * 0.85;
+        b.o = sky ? 25.6 + ((i * 7) % 5) * 0.85 : 16.95 + ((i * 7) % 5) * 0.6;
         this.walkers.push(b);
       }
       this.walkers.sky = sky;
@@ -1082,7 +1123,9 @@ export class World extends Floor {
         b.go(b.p, 1, dt);
         continue;
       }
-      const [x, z] = ringAt(b.o, c.u + (b.dir * 2.5) / L);
+      // Give the line at a food stand some room.
+      const by = !sky && eatsBy(c.o, c.u, 1.5) != null ? 1.9 : 0,
+        [x, z] = ringAt(b.o + by, c.u + (b.dir * 2.5) / L);
       if (Math.abs(b.p.x - x) + Math.abs(b.p.z - z) > 0.1) b.go({ lv: sky ? 'up' : 'hall', x, z }, b.v, dt);
       // Drift far behind and they come back round from the other side.
       if (me > 34) b.dir *= -1;
@@ -1108,6 +1151,8 @@ export class World extends Floor {
     this.guardTick(dt);
     this.walkTick(dt);
     this.men.tick(dt);
+    this.eatTick();
+    for (const k in this.m.eats) if (this.m.eats[k].group.visible) this.m.eats[k].update(dt);
     this.stalls.tick(dt);
     this.playTick(dt);
     this.ride1?.tick(dt);
@@ -1143,7 +1188,6 @@ export class World extends Floor {
 // ================= AWAY FROM YOUR POST ==============================================
 // Stands in for a job while its owner is wandering. The job waits; coworkers carry on.
 const START = {
-  concessions: 0,
   store: 1,
   player: 2,
   team: 2,
@@ -1184,6 +1228,7 @@ export class Rove extends World {
       const at = q => ({ lv: 'bowl', x: clamp(q.x, -13, 13), z: q.z });
       way = (b.v || b.booth || b.role === 'tickets') && WAYS.find(q => q.to === (b.booth ? 'club' : OUTSIDE[b.role]));
       if (way) p = place(way.lv, way.lv === 'hall' ? 23 : SKY.lim - 0.6, way.i);
+      else if (b.v?.site) p = place('hall', 17.3, FRONTS[b.v.n], EATS.door);
       else if (b.v) p = place('hall', 15.4, FRONTS[START[b.role] ?? 6], 2.55);
       else if (b.role === 'fan') {
         const s = b.seatPick;
@@ -1451,6 +1496,7 @@ export const roveMixin = {
       this.mode === 'day' &&
       !!s &&
       !this.day.two &&
+      !(this.room && s.role === 'player') &&
       !this.day.event &&
       !this.intro &&
       !this.match?.rep &&
@@ -1527,8 +1573,9 @@ export const roveMixin = {
         });
       }
     }
-    this.match.group.visible = !v;
-    this.stage.venue(!!v, Math.max(v?.group.userData.walls?.w || 34, v?.group.userData.walls?.d || 0));
+    this.match.group.visible = !v || !!v.site;
+    around(this.match, v);
+    this.stage.venue(!!v && !v.site, Math.max(v?.group.userData.walls?.w || 34, v?.group.userData.walls?.d || 0));
     this.tvOff();
     if (v) this.tvOn();
     this.lookReset();

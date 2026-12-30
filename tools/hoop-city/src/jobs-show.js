@@ -1217,7 +1217,7 @@ const DEPT = [
     i: '🩺',
     w: 'Ice baths and hydration',
     c: 40,
-    fx: a => a.sim.bench[0].forEach(b => (b.energy = Math.min(1, b.energy + 0.08))),
+    fx: a => a.sim.lift(null, 0.08),
     r: 'Fresher legs',
   },
   { k: 'fans', n: 'Fan crew', i: '📣', w: 'Towels on every seat', c: 30, fx: a => (a.day.crowd = (a.day.crowd || 0) + 0.18), r: 'Louder crowd' },

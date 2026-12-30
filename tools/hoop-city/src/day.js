@@ -1,5 +1,6 @@
 // The game-day timeline: pre-game, first half, halftime, second half, post-game.
 // Briefs each shift, runs it, grades it, and simulates whatever nobody played.
+import { around } from './eats.js';
 import { earn, advice } from './rank.js';
 import { h, css } from './ui.js';
 import { teams, roles, PHASES, PHASE_NAME, abbr, city } from './data.js';
@@ -17,14 +18,15 @@ import { save, TIED } from './store.js';
 
 export const dayMixin = {
   async beginDay(role, at = 'pre', extra = {}) {
+    if (this.room && !extra.room) this.leaveRoom();
     this.borrow(extra.borrow);
     this.opt.role = role;
     save('k2-hoopcity-prefs', this.opt);
-    if (!extra.season) this.fixed = null;
+    if (!extra.season) this.fixed = extra.fixed || null;
     if (!extra.two) this.input.second = null;
     this.ui.clear();
     await this.fade(async () => {
-      this.dropSave();
+      if (!extra.room) this.dropSave();
       this.day = { role, reports: [], picks: [], live: false, crowd: 0, ...extra };
       // Two good records fill the building; two bad ones leave gaps.
       this.day.turnout = turnout(this);
@@ -37,7 +39,7 @@ export const dayMixin = {
       this.ui.root.classList.remove('home');
       this.zoom = this.opt.zoom;
       const i = PHASES.indexOf(at);
-      if (i > 1) {
+      if (i > 1 && !extra.room) {
         this.day.started = 1;
         this.sim.start();
         this.skipSim('live1');
@@ -89,7 +91,8 @@ export const dayMixin = {
     if (k === 'pre') this.poseWarmup();
     else if (k === 'half') this.poseIdle();
     const R = roles[this.day.role];
-    if (k === 'half' && this.opt.halftime === 'off' && R.phases.half && R.group === 'Court') return this.next();
+    if (k === 'half' && this.opt.halftime === 'off' && R.phases.half && ['player', 'team', 'coach', 'referee'].includes(this.day.role))
+      return this.next();
     this.briefing(k);
   },
   timeline(role, now, onPick) {
@@ -330,8 +333,11 @@ export const dayMixin = {
         if (o.isMesh) o.frustumCulled = !o.isSkinnedMesh;
       });
     }
-    if (this.match) this.match.group.visible = !v;
-    this.stage.venue(!!v, Math.max(v?.group.userData.walls?.w || 34, v?.group.userData.walls?.d || 0));
+    if (this.match) {
+      this.match.group.visible = !v || !!v.site;
+      around(this.match, v);
+    }
+    this.stage.venue(!!v && !v.site, Math.max(v?.group.userData.walls?.w || 34, v?.group.userData.walls?.d || 0));
     v ? this.tvOn() : this.tvOff();
     this.lookReset();
   },
@@ -352,6 +358,7 @@ export const dayMixin = {
       this.setCredits(this.credits() + s.tipJar);
     }
     if (r?.lines && s.team) r.lines.push(['Done by coworkers', s.team]);
+    if (this.room) return this.room.done(s, r);
     const role = s.role;
     const k = this.phase;
     const live = k.startsWith('live');
@@ -506,6 +513,7 @@ export const dayMixin = {
   },
   // Leave the current phase, simulating any part of the game nobody played.
   next() {
+    if (this.room) return this.room.done();
     if (this.mode === 'practice') return this.goHome();
     this.clearShift();
     const k = this.phase;
