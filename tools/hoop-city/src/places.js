@@ -1,5 +1,5 @@
-// Rooms for a night out, and the ones nobody sees: the restaurant and its bar, the private
-// suites, the rooftop patio, the loading dock and the elevator car.
+// Rooms for a night out, and the ones nobody sees: the restaurant and its bar,
+// the rooftop patio, the loading dock and the elevator car.
 import * as T from 'three';
 import { Venue, FOOD, M, rbox, add, cyl, sign, glow, room, tiles } from './venues.js';
 import { Actor, npcSpec } from './people.js';
@@ -8,15 +8,14 @@ import { shade } from './human.js';
 import { label, panel } from './station.js';
 import { mill, few, queue } from './crowd.js';
 import { PEGS } from './fun.js';
-import { STARS, star } from './stars.js';
 
 const PI = Math.PI;
-const flat = (g, w, d, m, x, z, y = 0.012) => {
+export const flat = (g, w, d, m, x, z, y = 0.012) => {
   const q = add(g, new T.PlaneGeometry(w, d), m, x, y, z, -PI / 2);
   q.castShadow = false;
   return q;
 };
-const sit = (v, seed, x, z, yaw, act = 'sit', over = {}) => {
+export const sit = (v, seed, x, z, yaw, act = 'sit', over = {}) => {
   const a = v.actor(new Actor({ ...npcSpec(seed), cache: 'sit' + seed, ...over }));
   a.at(x, z, yaw);
   a.a.seated = true;
@@ -24,7 +23,7 @@ const sit = (v, seed, x, z, yaw, act = 'sit', over = {}) => {
   a.play(act);
   return a;
 };
-const stand = (v, seed, x, z, yaw, act, over = {}) => {
+export const stand = (v, seed, x, z, yaw, act, over = {}) => {
   const a = v.actor(new Actor({ ...npcSpec(seed), cache: 'std' + seed, outfit: 'casual', ...over }));
   a.at(x, z, yaw).play(act);
   return a;
@@ -43,7 +42,7 @@ const table = (g, x, z, r = 0.55, top = 0xf2f0ea) => {
   add(g, cyl(0.04, 0.05, 0.74, 14), M(0x20252d, 0.4, 0.6), x, 0.38, z);
   add(g, cyl(0.28, 0.3, 0.03, 24), M(0x20252d, 0.4, 0.6), x, 0.02, z);
 };
-const put = (g, o, x, y, z, s = 1.2) => {
+export const put = (g, o, x, y, z, s = 1.2) => {
   o.position.set(x, y, z);
   o.scale.setScalar(s);
   g.add(o);
@@ -151,54 +150,6 @@ export class Restaurant extends Venue {
   }
 }
 export const REST_BLOCKS = [[-2.5, -5, 8.3, 0.8], [-2.5, -7.4, 8, 0.6], [2.4, 1.5, 0.8, 0.5], ...TABLES.map(([x, z]) => [x, z, 2.3, 1])];
-
-// ---- a private suite -----------------------------------------------------------------
-export class Suite extends Venue {
-  constructor(club, color, app) {
-    super(club);
-    const g = this.group;
-    room(g, 13, 10, 3.6, M(0x3a3430, 0.95), M(0x2b2f38, 0.9), -1);
-    // The glass over the court: the game, wall to wall.
-    const t = app.tvSet(6.6);
-    t.scale.y = 0.62;
-    t.position.set(0, 1.95, -5.9);
-    g.add(t);
-    for (const x of [-3.42, -1.14, 1.14, 3.42]) add(g, rbox(0.07, 2.6, 0.1, 0.02), M(0x14181f, 0.4, 0.6), x, 1.95, -5.84);
-    add(g, rbox(7.2, 0.12, 0.5, 0.03), M(0x8a6238, 0.4), 0, 0.98, -5.6);
-    add(g, rbox(13, 0.3, 0.05, 0.02), M(color, 0.6), 0, 3.4, -5.95);
-    for (let i = 0; i < 5; i++) {
-      const x = -2.8 + i * 1.4;
-      add(g, rbox(0.8, 0.22, 0.7, 0.07), M(0x4a2f1f, 0.5), x, 0.38, -4);
-      add(g, rbox(0.8, 0.7, 0.18, 0.07), M(0x4a2f1f, 0.5), x, 0.7, -3.66);
-      for (const s of [-0.4, 0.4]) add(g, rbox(0.1, 0.3, 0.7, 0.04), M(0x3a2417, 0.5), x + s, 0.55, -4);
-    }
-    // Buffet along the left wall, couch and low table on the right.
-    add(g, rbox(0.9, 0.95, 4.4, 0.03), M(0x23262c, 0.4), -5.7, 0.47, -1.4);
-    add(g, rbox(1, 0.05, 4.5, 0.02), M(0xe9e6df, 0.25), -5.7, 0.97, -1.4);
-    ['nachos', 'burger', 'pretzel', 'hotdog', 'fries', 'popcorn', 'soda'].forEach((k, i) => {
-      put(g, FOOD[k](1), -5.6 + (i % 2) * 0.24, 1, -3.1 + i * 0.58, 1.5);
-    });
-    add(g, rbox(0.95, 0.42, 3, 0.1), M(color, 0.8), 5.3, 0.21, -1);
-    add(g, rbox(0.3, 0.85, 3, 0.1), M(shade(color, 0.85), 0.8), 5.75, 0.5, -1);
-    add(g, rbox(0.8, 0.07, 1.5, 0.03), M(0x8a6238, 0.4), 4, 0.42, -1);
-    for (const x of [-3, 0, 3]) add(g, cyl(0.25, 0.25, 0.04, 28), glow(0xffe0b0, 1.8), x, 3.5, -1.5);
-    sit(this, 81, -2.8, -4.05, PI, 'drink');
-    sit(this, 82, -1.4, -4.05, PI, 'clap');
-    sit(this, 83, 2.8, -4.05, PI, 'phone');
-    this.vip = this.actor(star(4));
-    this.vip.at(3.2, 0.9, -0.9).play('talk');
-    this.vip.name = STARS[4][0];
-    stand(this, 9, -4.4, 0.6, 1.3, 'serve', { top: 0x17191e, bottom: 0x17191e });
-    mill(this, few(app, 2), { box: [-4.5, -2.8, 3.2, 2.2], blocks: SUITE_BLOCKS, seed: 330, acts: ['drink', 'talk', 'clap', 'phone'] });
-  }
-}
-export const SUITE_BLOCKS = [
-  [-5.7, -1.4, 1, 4.5],
-  [5.5, -1, 1.3, 3],
-  [4, -1, 0.8, 1.5],
-  [0, -4, 6.6, 0.9],
-  [3.2, 0.9, 0.4, 0.4],
-];
 
 // ---- the city after dark, for anywhere outside ---------------------------------------
 export function skyline(g, z = -34, w = 110, face = 0) {
@@ -446,7 +397,7 @@ export class Dock extends Venue {
 export const FLOORS = [
   ['1', 'Lower concourse', 'hall'],
   ['2', 'Upper concourse', 'up'],
-  ['S', 'Private suites', 'suite'],
+  ['3', 'Suite level', 'club'],
   ['R', 'Rooftop patio', 'patio'],
 ];
 export class Car extends Venue {

@@ -1,12 +1,12 @@
 // Jobs that use the whole building: maintenance, the intern, and the business office.
 import * as T from 'three';
 import { h } from './ui.js';
-import { Actor, npc, npcSpec, coachSpec } from './people.js';
-import { M, rbox, add, cyl, sign, glow } from './venues.js';
+import { Actor, npc, coachSpec, npcSpec } from './people.js';
+import { M, rbox, add, cyl, glow } from './venues.js';
 import { label } from './station.js';
 import { DEPT, Office } from './office.js';
 import { Walk, Floor } from './walk.js';
-import { World, Body, place, conduct, exitOf } from './world.js';
+import { World, Body, place, conduct, exitOf, VIA, WAYS } from './world.js';
 import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, GATE, SKY } from './ring.js';
 import { PLACES } from './concourse.js';
 import { mop } from './jobs-crew.js';
@@ -318,7 +318,7 @@ const DOOR = {
   dock: ['logistics'],
   control: ['operations', 'maintenance', 'custodian'],
   office: ['cfo', 'marketing', 'gm'],
-  press: ['replay', 'broadcaster'],
+  pressbox: ['jumbotron', 'broadcaster', 'replay'],
   lot: ['parking', 'tickets'],
 };
 // Areas in the bowl: ring depth and section, or a place on the floor.
@@ -335,14 +335,13 @@ const AREA = {
   hype: { x: -8, z: 8.8 },
   dj: { x: 14.8, z: -7.6 },
   band: { o: 1.6, i: 0 },
-  jumbotron: { x: -15.2, z: -3 },
   usher: { o: 12.1, i: 6 },
   vendor: { o: 12.1, i: 0 },
   scout: { x: 5.4, z: 8.8 },
   fan: { o: 3.4, i: 4 },
 };
 const door1 = to => {
-  const q = PLACES.find(p => p.to === to);
+  const q = PLACES.find(p => p.to === (VIA[to] || to));
   return place(q.lv, q.lv === 'hall' ? 23.5 : SKY.lim - 0.2, q.i);
 };
 export class Intern extends World {
@@ -402,7 +401,10 @@ export class Intern extends World {
     this.frozen = 1;
     this.au.ok();
     await this.app.cut(() => {
-      if (this.v && !this.gone) this.step0(place('hall', 23.2, GATE.i));
+      if (this.v && !this.gone) {
+        const w = WAYS.find(q => q.to === (VIA[this.room] || this.room));
+        this.step0(place(w.lv, w.lv === 'hall' ? 23.2 : SKY.lim - 0.6, w.i));
+      }
       this.busy = 0;
       if (this.gone || this.app.shift !== this) return;
       this.away2 = { p: { ...this.p }, yaw: this.me.yaw };
@@ -435,7 +437,7 @@ export class Intern extends World {
     conduct(r, s.trouble);
     const g = Math.round(clamp(r.grade, 0, 100));
     // Finished on foot: carry on from right where you are standing.
-    if (s instanceof Floor && !s.v && Math.abs(s.x) < 16)
+    if (s instanceof Floor && !s.v && !s.booth && Math.abs(s.x) < 16)
       this.away2 = { p: { lv: 'bowl', x: s.x, z: Math.max(-8.4, s.z), row: null }, yaw: s.me.yaw };
     await this.app.cut(() => {
       if (this.app.shift !== s) return;
@@ -482,7 +484,7 @@ export class Intern extends World {
   }
   want() {
     const g = this.goal3;
-    return this.v ? this.toward(g?.to === 'lot' ? 'lot' : 'hall') : g?.s;
+    return this.v ? this.toward(VIA[g?.to] ? g.to : 'hall') : g?.s;
   }
   tick() {
     if (this.lvl !== this.p.lv + !!this.v) this.pins();
@@ -523,7 +525,7 @@ const SHOP = [
   ['gate', -1, 0],
   ['control', 3, 0],
   ['office', 5, 0],
-  ['press', 6, 0],
+  ['pressbox', 22, 0],
   ['lot', -1, 0],
   ['restaurant', 21, 0],
   ['dock', 24, 0],

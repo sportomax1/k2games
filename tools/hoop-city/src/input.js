@@ -62,14 +62,10 @@ export const PRESETS = {
     pass: ['KeyD'],
     steal: ['KeyS'],
     skill: ['KeyA'],
-    up: ['ArrowUp', 'KeyI'],
-    down: ['ArrowDown', 'KeyK'],
-    left: ['ArrowLeft', 'KeyJ'],
-    right: ['ArrowRight', 'KeyL'],
-    lookl: ['Numpad4'],
-    lookr: ['Numpad6'],
-    looku: ['Numpad8'],
-    lookd: ['Numpad2'],
+    up: ['ArrowUp'],
+    down: ['ArrowDown'],
+    left: ['ArrowLeft'],
+    right: ['ArrowRight'],
   },
 };
 export const PADMAPS = { 'Pro (X shoot)': { shoot: 2, pass: 0, steal: 1, skill: 3 }, 'Simple (A shoot)': { shoot: 0, pass: 1, steal: 2, skill: 3 } };
@@ -110,10 +106,10 @@ export class Input {
     this.dead = saved.dead ?? 0.18;
     this.dev = matchMedia('(pointer:coarse)').matches ? 'touch' : 'kb';
     this.held = new Set();
+    this.codes = new Set();
     this.stick = { x: 0, y: 0 };
     this.touch = { x: 0, y: 0, run: false };
-    // The second stick: where you look. Right stick, look keys or the look pad on screen.
-    this.eye = { x: 0, y: 0 };
+    // The second stick: where you look. Right stick or look keys; on touch the right half of the screen drags.
     this.look = [0, 0];
     this.pb = [];
     this.move = { x: 0, y: 0 };
@@ -176,6 +172,7 @@ export class Input {
       }
       if (s) {
         e.preventDefault();
+        this.codes.add(e.code);
         if (!this.held.has(s)) {
           this.held.add(s);
           this.h.down(s);
@@ -188,7 +185,9 @@ export class Input {
         return;
       }
       const s = this.slot(e.code);
-      if (s && this.held.delete(s)) this.h.up(s);
+      this.codes.delete(e.code);
+      // Two keys can do the same thing: let go only when the last one is up.
+      if (s && !this.keys[s].some(c => this.codes.has(c)) && this.held.delete(s)) this.h.up(s);
     });
     addEventListener('blur', () => this.clear());
     addEventListener('gamepadconnected', e => {
@@ -230,11 +229,11 @@ export class Input {
   clear() {
     for (const s of this.held) this.h.up(s);
     this.held.clear();
+    this.codes.clear();
     for (const s of this.p2.held) this.h.up2(s);
     this.p2.held.clear();
     this.touch.x = this.touch.y = 0;
     this.touch.run = false;
-    this.eye.x = this.eye.y = 0;
   }
   isDown(s) {
     return this.held.has(s) || this.held.has('t:' + s);
@@ -331,7 +330,7 @@ export class Input {
     }
     this.move.x = x;
     this.move.y = y;
-    this.look = [rx + k('lookr') - k('lookl') + this.eye.x, ry + k('lookd') - k('looku') + this.eye.y].map(v => Math.max(-1, Math.min(1, v)));
+    this.look = [rx + k('lookr') - k('lookl'), ry + k('lookd') - k('looku')].map(v => Math.max(-1, Math.min(1, v)));
     this.sprint = this.held.has('sprint') || this.touch.run;
   }
   poll2(g) {

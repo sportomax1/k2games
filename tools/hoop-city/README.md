@@ -14,7 +14,10 @@ the files in `src/`, then rebuild:
   tactics, team studio), `modes.js` (season, two players, contests, clutch,
   resume, trophies, photo mode) and `show.js` (intros, commentary, celebrations).
 - `roles.js`: picks the shift for each job and phase, and holds the ones played as
-  part of the match (player, coach, referee, fan, director) and the beat shows.
+  part of the match (player, whole team, coach, referee, fan) and the beat shows.
+  "Player" is one person all night, judged on their own line and a mission for their
+  position; "Whole Team" is all five, judged on the result and on sharing the ball.
+  `makeShift` keeps the simulation in step with that (`lockTo` in `main.js`).
 - `shift.js` is the base for a shift; `station.js` adds hands and timed steps;
   `walk.js` adds a person you walk around (`Walk` in a venue, `Floor` courtside).
   `hands.js` is drag, drop, hold and draw for mouse, touch, keys and controllers.
@@ -22,6 +25,8 @@ the files in `src/`, then rebuild:
   `step` moves somebody through it, `guide` finds the way. `concourse.js` draws it and
   `rooms.js` lists the rooms behind the doors. The way in is parking lot, security,
   lower concourse, then escalators or elevators to the upper deck and upper concourse.
+  Above that is the private third level (`suites.js`): suites, the owner's suite and the
+  press box, by stairs or elevator, for pass holders and the people who work there.
 - `world.js`: walking anywhere. `Rove` stands in for any job while its owner wanders off,
   with whistles, technical fouls, security and what it costs (`conduct`).
 - `doormen.js`: the guards on staff-only doors. `mini.js`: short on-the-spot tasks (mash,
@@ -32,7 +37,7 @@ the files in `src/`, then rebuild:
   `jobs-home.js`: the fan at home. `office.js`: the business office set.
 - `jobs-bar.js`: the bartender. `jobs-supply.js`: logistics. `jobs-clean.js`: the custodian.
   `jobs-scout.js`: the recruiting scout.
-- `places.js`, `plaza.js`: restaurant, suites, gym, patio, dock, elevator car and event plaza.
+- `places.js`, `plaza.js`: restaurant, gym, patio, dock, elevator car and event plaza.
   `amenities.js`: what you can do at each counter, and the elevator ride. `fun.js`: yard games
   and the fitting room. `courtgames.js`: PIG, HORSE, Around the World, Knockout, 21, shoot around.
 - `life.js`: walkers, lines, restrooms and crowd moments. `crowd.js`: lines and milling people.
@@ -43,16 +48,23 @@ the files in `src/`, then rebuild:
 - `jobs-court.js` (player, coach, referee), `jobs-stand.js` (food),
   `jobs-crew.js` (parking, gate, seats, building) and `jobs-show.js` (DJ, mascot,
   camera, studio, GM): the hands-on jobs. `jobs-squad.js`: cheer squad and pep band.
-  `jobs-table.js` (scorekeeper, statistician, jumbotron, replay desk), `jobs-media.js`
+  `jobs-table.js`: the courtside table (scorekeeper, statistician). `jobs-booth.js`: the
+  press box (broadcaster, jumbotron, replay desk). `jobs-media.js`
   (photographer; `photo.js` reads the viewfinder back as a still), `jobs-team.js`
   (team assistant, hype crew, delivery runs) and `jobs-sing.js` (anthem and halftime show).
   `phone.js`: the fan's smartphone. `sets.js`: the rooms they happen in.
+- `film.js`: the team meeting room, film study, and the team photo. `lockerfun.js`: quick
+  games in the locker room.
+- `posters.js`: portraits of the starting five and a team picture, rendered from the real
+  players when a matchup loads, hung on both concourses and in the rooms (`DECOR`).
 - `crew.js`: coworkers. A shift calls `this.mate(look, { find })`; `find` returns the
   steps of the next useful thing to do. `cast.js`: the figure shown for each role in the selector.
 - `tv.js`: keeps the match running and on screen while a job is away from the court.
 - `follow.js`: people and cars that follow you. `contests.js`: three-point and dunk contests.
 - `content.js`: written content. `data.js`: clubs, rosters, looks, and which phase each job works.
-- `input.js`: keyboard, controllers and touch, for one or two players.
+- `input.js`: keyboard, controllers and touch, for one or two players. On touch the left half
+  of the screen is the movement stick and the right half looks around; a quick tap on either
+  walks or uses.
 
 Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 

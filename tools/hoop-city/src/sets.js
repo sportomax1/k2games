@@ -4,7 +4,7 @@ import * as T from 'three';
 import { M, rbox, sign, glow, add, cyl, room, tiles, Venue } from './venues.js';
 import { npc } from './people.js';
 import { css, cv, ctex } from './arena.js';
-import { teams, logo, nick } from './data.js';
+import { teams, logo, nick, rosters } from './data.js';
 import { shade } from './human.js';
 import { panel, label, emoji } from './station.js';
 
@@ -97,7 +97,7 @@ export class Locker extends Venue {
       for (const s of [-0.6, 0.6]) add(g, rbox(0.05, 2.5, 0.62, 0.02), M(0x8c6a48, 0.5), x + s, 1.25, -2.95);
       add(g, rbox(1.2, 0.05, 0.62, 0.015), M(0x8c6a48, 0.5), x, 2.05, -2.95);
       add(g, rbox(1.2, 0.08, 0.7, 0.03), M(0x15191f, 0.7), x, 0.46, -2.85);
-      const j = sign([String([1, 7, 10, 23, 3, 32, 5][i])], 0.55, 0.62, css(color));
+      const j = sign([String(rosters[club][i].number)], 0.55, 0.62, css(color));
       j.position.set(x, 1.5, -3.13);
       g.add(j);
       add(g, rbox(0.9, 0.03, 0.05, 0.01), glow(0xfff0d8, 2.2), x, 2.38, -2.75);

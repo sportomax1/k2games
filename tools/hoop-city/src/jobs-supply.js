@@ -5,7 +5,7 @@ import { h } from './ui.js';
 import { Actor, npcSpec } from './people.js';
 import { castOf } from './cast.js';
 import { World, Body, place } from './world.js';
-import { KIOSKS, STANDS, PLACES } from './concourse.js';
+import { PLACES, KIOSKS, STANDS } from './concourse.js';
 import { GOODS, PALLET, crate, truck } from './places.js';
 import { SKY, FRONTS } from './ring.js';
 import { shuffle } from './shift.js';

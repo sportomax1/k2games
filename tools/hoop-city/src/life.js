@@ -1,7 +1,7 @@
 // The building is never still. Famous faces at courtside, people up and down the aisles,
 // lines at the counters, and moments that invite you to join in.
 import { Actor, npc, npcSpec } from './people.js';
-import { STANDS, KIOSKS, SHOPS, spotAt } from './concourse.js';
+import { spotAt, KIOSKS, SHOPS, STANDS } from './concourse.js';
 import { FRONTS, SKY, HALL, BANKS, SECTIONS } from './ring.js';
 import { Body, place } from './world.js';
 import { snack } from './rooms.js';

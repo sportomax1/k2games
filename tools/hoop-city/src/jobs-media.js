@@ -3,10 +3,10 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { abbr, city } from './data.js';
-import { Actor, npcSpec, mascot } from './people.js';
+import { Actor, mascot, npcSpec } from './people.js';
 import { M, rbox, add, cyl } from './venues.js';
 import { C } from './sim.js';
-import { V, pickOne, wrap } from './shift.js';
+import { V, wrap, pickOne } from './shift.js';
 import { Floor } from './walk.js';
 import { clamp } from './anim.js';
 import { snap, roll } from './photo.js';

@@ -5,6 +5,7 @@ import { mergeBoxes } from './arena.js';
 import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS, SKY, GATE, LIFTS } from './ring.js';
 import { sign, tiles, cyl, glow } from './venues.js';
 import { shade } from './human.js';
+import { gallery, BOX3 } from './suites.js';
 
 const PI = Math.PI;
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
@@ -53,7 +54,7 @@ export const KIOSKS = [
 export const PLACES = [
   { to: 'patio', lv: 'up', i: 0, name: 'ROOFTOP PATIO', c: 0x2f7a55 },
   { to: 'restaurant', lv: 'up', i: 6, name: 'THE BASELINE', sub: 'RESTAURANT & BAR', c: 0x8a3a24 },
-  { to: 'suite', lv: 'up', i: 12, name: 'PRIVATE SUITES', c: 0x8a6a1f },
+  { to: 'club', lv: 'up', i: 12, name: 'STAIRS TO SUITE LEVEL', sub: 'LEVEL 3: PASS HOLDERS ONLY', c: 0x8a6a1f },
   { to: 'gym', lv: 'up', i: 18, name: 'PRACTICE GYM', sub: 'OPEN RUN: EVERYBODY PLAYS', c: 0 },
   { to: 'dock', lv: 'hall', i: 12.3, name: 'LOADING DOCK', c: 0x6b4a1f, staff: 1 },
   { to: 'plaza', lv: 'hall', i: 6.35, name: 'EVENT PLAZA', c: 0x5b3a78 },
@@ -303,7 +304,7 @@ export function concourse(ar, band, low) {
       pl(2.5, 3.1, lam(0x39424f), 0, 1.55, 0);
       for (const s of [-1, 1]) pl(0.86, 2.2, lam(0xb8c0cb), s * 0.44, 1.1, 0.02);
       pl(0.02, 2.2, lam(0x20252d), 0, 1.1, 0.03);
-      const s = sign(['ELEVATOR', up ? '1 · 2 · SUITES · ROOF' : '2 · 1 · SUITES · ROOF'], 2.3, 0.36, '#0f1318', '#ffd34d');
+      const s = sign(['ELEVATOR', up ? '1 · 2 · 3 SUITES · ROOF' : '2 · 1 · 3 SUITES · ROOF'], 2.3, 0.36, '#0f1318', '#ffd34d');
       s.position.set(0, 2.62, 0.03);
       d.add(s);
       g.add(d);
@@ -332,6 +333,14 @@ export function concourse(ar, band, low) {
     rail.frustumCulled = lamp.frustumCulled = false;
     g.add(rail, lamp);
   }
+  // ---- the third level: lit suites all the way round, over the upper concourse, and the press box
+  fl(24, SKY.o, 20.6, new T.MeshLambertMaterial({ color: 0x272d38, side: T.DoubleSide }), 6);
+  band(24, 20.25, 21, new T.MeshLambertMaterial({ color: shade(col, 0.6), side: T.DoubleSide }), 1);
+  band(24.5, 21, 23.2, ar.suites.material, 16);
+  band(24.1, 23.2, 23.6, new T.MeshLambertMaterial({ color: 0x1b2028, side: T.DoubleSide }), 1);
+  ar.booth = gallery(col);
+  ar.booth.position.set(0, BOX3.y, BOX3.z);
+  g.add(ar.booth);
   // One front: a back wall, a canopy, side piers and whatever it sells. Used on both levels.
   const front = (s, up) => {
     const p = spotAt(up ? SKY.o - 0.1 : HALL.o + 0.14, s.i),
@@ -442,7 +451,6 @@ export function concourse(ar, band, low) {
   // ---- escalator up, stairs, escalator down: one bank at each of four places
   const run = RAMP.lo - RAMP.hi,
     rise = RAMP.y1 - HALL.y,
-    len = Math.hypot(run, rise),
     n = 22;
   ar.esc = BANKS.map(i => {
     const lo = spotAt(RAMP.lo, i),

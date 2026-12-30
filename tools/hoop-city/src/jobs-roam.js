@@ -2,7 +2,7 @@
 // and the floor; you walk there and do something with your hands when you arrive.
 import * as T from 'three';
 import { h } from './ui.js';
-import { Actor, npc, npcSpec, coachSpec } from './people.js';
+import { Actor, npc, coachSpec, npcSpec } from './people.js';
 import { castOf } from './cast.js';
 import { M, rbox, add, cyl } from './venues.js';
 import { World, Body, place } from './world.js';

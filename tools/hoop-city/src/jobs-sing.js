@@ -2,7 +2,7 @@
 // melody line with your voice; between phrases of the show, move to the next mark.
 import * as T from 'three';
 import { h } from './ui.js';
-import { Actor, npcSpec, npc } from './people.js';
+import { Actor, npc, npcSpec } from './people.js';
 import { M, add, cyl } from './venues.js';
 import { cv, ctex } from './arena.js';
 import { Floor } from './walk.js';

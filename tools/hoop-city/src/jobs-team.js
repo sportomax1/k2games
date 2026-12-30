@@ -2,7 +2,7 @@
 // ice, tape), the hype crew, and the running-around jobs both share.
 import * as T from 'three';
 import { h } from './ui.js';
-import { Actor, npcSpec, coachSpec } from './people.js';
+import { Actor, coachSpec, npcSpec } from './people.js';
 import { M, rbox, add, cyl, sign, FOOD } from './venues.js';
 import { pickOne, shuffle, V } from './shift.js';
 import { Floor } from './walk.js';

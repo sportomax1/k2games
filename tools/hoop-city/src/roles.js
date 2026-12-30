@@ -4,9 +4,9 @@ import { Beat, AisleRun, Vendor, Owner, MeetGreet, Memories, March } from './job
 import { Maintenance, CFO, Intern } from './jobs-build.js';
 import * as T from 'three';
 import { h } from './ui.js';
-import { teams, abbr, nick, city, look } from './data.js';
+import { teams, abbr, nick, city } from './data.js';
 import { Gym, Press, M, rbox } from './venues.js';
-import { Actor, npc, npcSpec, mascot, coachSpec, refSpec } from './people.js';
+import { Actor, npc, mascot, coachSpec, refSpec, npcSpec } from './people.js';
 import { clamp, lerp } from './anim.js';
 import { C } from './sim.js';
 import { Drill } from './drill.js';
@@ -18,7 +18,8 @@ import { Custodian } from './jobs-clean.js';
 import { Scout } from './jobs-scout.js';
 import { Moments } from './life.js';
 import { Mini } from './mini.js';
-import { PRESS } from './content.js';
+import { PRESS, objectives } from './content.js';
+import { FilmRoom, TeamPhoto } from './film.js';
 import { Cheer, BandLive, shows, CHEER_PADS, BAND_PADS } from './jobs-squad.js';
 import { ParkingIn, ParkingOut, GateShift, Patrol, Usher, BoxOffice, ControlRoom, FloorCrew } from './jobs-crew.js';
 import { Concessions } from './jobs-stand.js';
@@ -29,7 +30,8 @@ import { FanPre, halfCourt, DJLive, MascotLive, Trampoline, CamOp, Studio, Stars
 import { Recovery, Autographs, Board, Handshakes, RefCheck, ReplayRoom } from './jobs-court.js';
 import { keyName } from './input.js';
 import { Phone } from './phone.js';
-import { ClockTest, ClockLive, StatsLive, JumboLive, TapeLive } from './jobs-table.js';
+import { ClockTest, ClockLive, StatsLive } from './jobs-table.js';
+import { Director, JumboLive, TapeLive } from './jobs-booth.js';
 import { Photo } from './jobs-media.js';
 import { Runner, Assist, Hype } from './jobs-team.js';
 import { Sing } from './jobs-sing.js';
@@ -40,15 +42,26 @@ const LANES = ['steal', 'pass', 'skill', 'shoot'];
 export class PlayerLive extends Shift {
   setup() {
     this.title =
-      this.app.day.two === 'versus' ? 'Head to head' : this.app.day.two ? 'Same team' : this.sim.lock != null ? 'Play as one' : 'Play the team';
+      this.app.day.two === 'versus' ? 'Head to head' : this.app.day.two ? 'Same team' : this.sim.lock != null ? 'Play your game' : 'Play the team';
     this.sim.user.on = true;
     this.ring = true;
     this.s0 = this.sim.box(0);
     this.quality = [];
     this.perfect = 0;
     this.sim.seat();
+    this.o0 = this.sim.box(1);
+    this.margin0 = this.S.score[0] - this.S.score[1];
     this.me0 = this.sim.lock != null ? this.S.lineup[0][this.sim.lock] : null;
+    this.foe0 = this.sim.lock != null ? this.S.lineup[1][this.sim.lock] : null;
+    this.goals = objectives(this.me0 != null ? 'player' : 'team', this.key, this.pos, this.long);
     if (!this.app.opt.tips && !this.app.day.two && !this.app.day.event) this.tips = new Tips(this);
+  }
+  // How much longer than the usual two-minute period this game runs.
+  get long() {
+    return this.app.opt.period / 120;
+  }
+  get pos() {
+    return this.app.rosters[this.app.sel.mine][this.me0]?.pos;
   }
   controls() {
     const S = this.S,
@@ -101,6 +114,7 @@ export class PlayerLive extends Shift {
     steer(this.sim.inp, I);
     if (this.sim.p2) steer(this.sim.inp2, I.p2);
     this.tips?.update(dt);
+    this.missions(dt);
     const S = this.S,
       hs = this.sim.humans;
     hs.forEach(u => {
@@ -148,30 +162,78 @@ export class PlayerLive extends Shift {
     this.app.meter(null);
     this.app.meter(null, 0, 0.78, 0.08, 1);
   }
+  // Two ways to be judged: by your own line, or by what all five did together.
   result() {
-    const b = this.sim.box(0),
-      S = this.S,
-      sum = k => b.reduce((a, x) => a + x[k], 0) - this.s0.reduce((a, x) => a + x[k], 0),
-      d = S.score[0] - S.score[1],
+    const S = this.S,
+      b = this.sim.box(0),
+      gain = (B, A) => k => B.reduce((n, x) => n + x[k], 0) - A.reduce((n, x) => n + x[k], 0),
+      sum = gain(b, this.s0),
+      margin = S.score[0] - S.score[1] - this.margin0,
+      q = this.quality.length ? this.quality.reduce((a, x) => a + x, 0) / this.quality.length : 0.5,
+      release = ['Release quality', Math.round(q * 100) + '%'];
+    if (this.me0 != null) {
+      const own = i => (B, A) =>
+          gain(
+            B.filter(x => x.i === i),
+            A.filter(x => x.i === i),
+          ),
+        me = own(this.me0)(b, this.s0),
+        foe = own(this.foe0)(this.sim.box(1), this.o0),
+        stops = me('stl') + me('blk'),
+        missed = me('fga') - me('fgm'),
+        value = me('pts') + me('reb') * 1.2 + me('ast') * 1.5 + stops * 3 - me('to') * 1.5 - missed * 0.7;
+      return {
+        // Mostly your box score, then your matchup. The team result is only a nudge.
+        grade: clamp(
+          Math.round(44 + (value * 3 + (me('pts') - foe('pts')) * 1.4) / Math.max(0.6, this.long) + q * 10 + clamp(margin, -8, 8) * 0.7),
+          5,
+          100,
+        ),
+        lines: [
+          ['Player', b.find(x => x.i === this.me0).p.name],
+          ['Your points', me('pts')],
+          ['Your rebounds', me('reb')],
+          ['Your assists', me('ast')],
+          ['Your threes', me('tpm')],
+          ['Steals and blocks', stops],
+          ['Steals minus turnovers', me('stl') - me('to')],
+          ['Beat your matchup by', me('pts') - foe('pts')],
+          release,
+        ],
+      };
+    }
+    const scorers = b.filter(x => x.pts > (this.s0.find(z => z.i === x.i)?.pts || 0)).length,
       fg = sum('fga') ? sum('fgm') / sum('fga') : 0,
-      q = this.quality.length ? this.quality.reduce((a, x) => a + x, 0) / this.quality.length : 0.5;
+      stops = sum('blk') + gain(this.sim.box(1), this.o0)('to');
     return {
-      grade: clamp(Math.round(52 + d * 1.6 + fg * 30 + q * 14 + sum('stl') * 2 + sum('blk') * 2 - sum('to') * 1.5), 5, 100),
+      grade: clamp(
+        Math.round(42 + margin * 1.8 + fg * 24 + scorers * 3 + (sum('ast') * 2 + stops * 1.8 - sum('to') * 1.5) / Math.max(0.6, this.long) + q * 8),
+        5,
+        100,
+      ),
       lines: [
-        ...(this.sim.lock != null && this.me0 != null
-          ? (() => {
-              const a = b.find(x => x.i === this.me0),
-                z = this.s0.find(x => x.i === this.me0);
-              return [[a.p.name, `${a.pts - z.pts} pts, ${a.reb - z.reb} reb, ${a.ast - z.ast} ast`]];
-            })()
-          : []),
+        ['Won the half by', margin],
         ['Points', sum('pts')],
-        ['Field goals', `${sum('fgm')}/${sum('fga')}`],
+        ['Players who scored', scorers],
         ['Assists', sum('ast')],
+        ['Stops', stops],
         ['Rebounds', sum('reb')],
-        ['Release quality', Math.round(q * 100) + '%'],
+        ['Field goals', `${sum('fgm')}/${sum('fga')}`],
+        release,
       ],
     };
+  }
+  // Say so the moment a mission is done, not only in the report.
+  missions(dt) {
+    if ((this.mT = (this.mT ?? 2) - dt) > 0 || this.app.day.event || this.app.day.two) return;
+    this.mT = 1;
+    const r = this.result();
+    for (const g of this.goals)
+      if (!g.said && g.climbs && g.test(r, this)) {
+        g.said = 1;
+        this.ui.toast(`Mission done: ${g.t}`, 'good');
+        this.au.ok();
+      }
   }
 }
 // First-game coaching: one instruction at a time, cleared by doing it.
@@ -187,7 +249,7 @@ class Tips {
       k = x => (I.dev === 'touch' ? { shoot: 'the Shoot button', pass: 'Pass', steal: 'Steal' }[x] : I.hint(x)),
       mv =
         I.dev === 'touch'
-          ? 'your left thumb'
+          ? 'your thumb, anywhere on the left half'
           : I.dev === 'pad'
             ? 'the left stick'
             : [I.keys.up, I.keys.left, I.keys.down, I.keys.right].map(q => keyName(q[0])).join(' ');
@@ -546,7 +608,6 @@ class Cards extends Shift {
 function interview(app, key, coach) {
   const S = app.sim.S,
     w = S.score[0] > S.score[1],
-    pre = key === 'pre',
     half = key === 'half',
     b = app.sim.box(0),
     top = [...b].sort((x, y) => y.pts - x.pts)[0],
@@ -1461,157 +1522,6 @@ class RhythmShow extends Shift {
     };
   }
 }
-class Director extends Shift {
-  setup() {
-    this.title = 'Direct the show';
-    this.tape = true;
-    this.goal = 'Cut to the feed that tells the story. Replays win awards.';
-    const st = this.app.stage,
-      q = this.app.q;
-    this.cams = [0, 1, 2, 3].map(() => {
-      const c = new T.PerspectiveCamera(40, 16 / 9, 0.1, 150);
-      c.layers.enable(0);
-      return c;
-    });
-    this.names = ['Wide', 'Close-up', 'Rim', 'Bench & crowd'];
-    this.on = 0;
-    this.sm = this.cams.map(() => ({ p: new T.Vector3(0, 8, 16), l: new T.Vector3() }));
-    const [w, hh] = q === 'high' ? [384, 216] : [256, 144];
-    this.rt = this.cams.map(() => new T.WebGLRenderTarget(w, hh, { type: T.HalfFloatType, samples: q === 'low' ? 0 : 2 }));
-    st.feeds = this.cams.map((c, i) => ({ camera: c, target: this.rt[i], every: q === 'high' ? 4 : 8, phase: i * (q === 'high' ? 1 : 2) }));
-    this.lay = h(
-      'div.feeds',
-      {},
-      this.names.map((n, i) =>
-        h('button.feed', { type: 'button', tabindex: '-1', onpointerdown: () => this.choice(i) }, h('span', {}, `${i + 1} ${n}`)),
-      ),
-    );
-    this.ui.hud.append(this.lay);
-    this.air = 0;
-    this.score = 0;
-    this.time = 0;
-    this.cutT = 0;
-    this.hi = 0;
-    this.cuts = 0;
-  }
-  want() {
-    const S = this.S;
-    if (this.hi > 0) return 'replay';
-    if (S.phase === 'dead' || S.phase === 'ft') return S.phase === 'ft' ? 2 : 1;
-    if (['timeout', 'break', 'idle', 'final'].includes(S.phase)) return 3;
-    if (S.ball.mode === 'shot' || (this.m.ball.position.y > 2.6 && Math.abs(this.m.ball.position.x) > 10)) return 2;
-    return 0;
-  }
-  controls() {
-    return { slots: { shoot: 'Replay', pass: 'Stats', skill: 'Next feed' } };
-  }
-  choice(i) {
-    if (i > 3 || i === this.on) return;
-    this.on = i;
-    this.cuts++;
-    if (this.cutT < 1.1) this.ui.toast('Too quick: let it breathe', '');
-    this.cutT = 0;
-    this.m.cutTo = 1;
-    this.au.click();
-  }
-  down(s) {
-    if (s === 'skill') return this.choice((this.on + 1) % 4);
-    if (s === 'shoot') {
-      if (this.m.rep) return this.m.endReplay();
-      if (this.hi > 0) {
-        this.hit('Replay on the money', 20);
-        this.hi = 0;
-      } else if (this.S.phase === 'live') return this.miss('Live play! No replay now');
-      this.m.replay(4.5);
-    }
-    if (s === 'pass') {
-      const b = this.sim.potg();
-      this.ui.big(`${b.p.name}`, `${b.pts} PTS · ${b.reb} REB · ${b.ast} AST`, 2600);
-      this.S.phase !== 'live' ? this.hit('Good time for a graphic', 8) : this.ui.toast('Covering live play', 'bad');
-    }
-  }
-  event(e) {
-    if ((e.k === 'score' && (e.kind === 'dunk' || e.pts === 3)) || e.k === 'block' || e.k === 'ankle') {
-      this.hi = 5.5;
-      this.ui.toast('Producer: that’s a replay!', '');
-    }
-  }
-  update(dt) {
-    this.hi -= dt;
-    this.cutT += dt;
-    const b = this.m.ball.position,
-      S = this.S,
-      own = S.pl[S.ball.owner >= 0 ? S.ball.owner : (S.lastPass?.to ?? 0)],
-      hx = (b.x > 0 ? 1 : -1) * C.RX,
-      tb = Math.floor(this.app.time / 6) % 2;
-    const P = [
-      [[b.x * 0.6, 7.4, 18], [b.x * 0.82, 0.8, -0.6], 34],
-      [[own.x + (own.x > 0 ? -3.6 : 3.6), 1.75, own.z + 4.4], [own.x, 1.45, own.z], 30],
-      [[hx * 0.86, 3.9, 5.2], [hx * 0.98, 2.4, -0.2], 48],
-      [tb ? [-3.2, 2, -5.2] : [6, 3.4, 4], tb ? [-7, 1.1, -9.4] : [9, 3.6, 16], 44],
-    ];
-    const e = 1 - Math.exp(-dt * 4);
-    P.forEach(([p, l, f], i) => {
-      const s = this.sm[i];
-      if (this.t < 0.2) {
-        s.p.set(...p);
-        s.l.set(...l);
-      }
-      s.p.lerp(V.set(...p), e);
-      s.l.lerp(V.set(...l), e);
-      const c = this.cams[i];
-      c.position.copy(s.p);
-      c.lookAt(s.l);
-      c.fov = f;
-      c.updateProjectionMatrix();
-      c.updateMatrixWorld();
-    });
-    if (this.S.phase !== 'break' || this.t > 1) {
-      this.time += dt;
-      const w = this.want();
-      if (this.m.rep || w === this.on || w === 'replay') this.score += dt;
-      else if (w === 0 && this.on === 1) this.score += dt * 0.6;
-      else this.score += dt * 0.15;
-    }
-    const tl = [...this.lay.children];
-    this.app.stage.tiles = tl.map((el, i) => {
-      const r = el.getBoundingClientRect();
-      el.classList.toggle('air', this.on === i && !this.m.rep);
-      el.classList.toggle('want', this.want() === i && this.on !== i);
-      return { tex: this.rt[i].texture, x: r.x + 2, y: r.y + 2, w: r.width - 4, h: r.height - 4 };
-    });
-  }
-  camera(dt) {
-    const c = this.app.stage.camera;
-    if (this.m.rep) return this.m.camera(c, dt, this.sim);
-    const s = this.cams[this.on];
-    c.position.copy(s.position);
-    c.quaternion.copy(s.quaternion);
-    c.fov = s.fov * (innerHeight > innerWidth ? 1.35 : 1);
-    c.updateProjectionMatrix();
-  }
-  status() {
-    return `Story score ${Math.round((100 * this.score) / Math.max(1, this.time))}%`;
-  }
-  end() {
-    this.app.stage.feeds = [];
-    this.app.stage.tiles = [];
-    this.rt.forEach(r => r.dispose());
-    this.lay.remove();
-    this.m.cutTo = 1;
-  }
-  result() {
-    const s = this.score / Math.max(1, this.time);
-    return {
-      grade: clamp(Math.round(s * 88 + this.good * 4 - this.bad * 3), 0, 100),
-      lines: [
-        ['Right feed on air', Math.round(s * 100) + '%'],
-        ['Cuts', this.cuts],
-        ['Replays & graphics', this.good],
-      ],
-    };
-  }
-}
 
 export class Watch extends Shift {
   // spectator fallback: free camera on the live game
@@ -1633,7 +1543,7 @@ export class Watch extends Shift {
 export function press(app, key) {
   const role = app.day.role,
     post = key !== 'pre';
-  if (post && ['player', 'coach'].includes(role)) return interview(app, key, role === 'coach');
+  if (post && ['player', 'team', 'coach'].includes(role)) return interview(app, key, role === 'coach');
   const [qs, reps] = PRESS[role],
     Q = (q, ...a) => ({
       q,
@@ -1680,7 +1590,7 @@ export function press(app, key) {
           ? new Actor(coachSpec(0, 0x1d2533))
           : role === 'referee'
             ? new Actor(refSpec(0))
-            : ['player', 'practice'].includes(role)
+            : ['player', 'team', 'practice'].includes(role)
               ? new Actor(userLook(app))
               : npc(Object.keys(PRESS).indexOf(role) * 7 + 3, { top: this.m.arena.color });
       this.venue(new Press(app.sel.mine, K.court, this.star));
@@ -1701,7 +1611,10 @@ const SHOW = {
 let HalfCourt, Shows;
 export function makeShift(app, role, key) {
   const live = key.startsWith('live');
+  app.lockTo(role);
   switch (role) {
+    case 'team':
+      return live ? new PlayerLive(app, key) : new (key === 'post' ? TeamPhoto : FilmRoom)(app, key);
     case 'player':
       return live ? new PlayerLive(app, key) : new { pre: PlayerPre, half: Recovery, post: Autographs }[key](app, key);
     case 'coach':

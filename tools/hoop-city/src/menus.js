@@ -1,9 +1,10 @@
 // Menus: home, roles, matchup, settings, controls, help and pause.
+import { objectives } from './content.js';
 import { recordText, turnout, crowdWord } from './records.js';
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
-import { teams, roles, PHASES, PHASE_NAME, nick, logo } from './data.js';
+import { teams, roles, hoops, PHASES, PHASE_NAME, nick, logo } from './data.js';
 import { letter } from './shift.js';
-import { SLOTS, SLOT_NAMES, PRESETS, PADMAPS, keyName } from './input.js';
+import { SLOT_NAMES, PRESETS, PADMAPS, keyName, SLOTS } from './input.js';
 import { CAMS } from './match.js';
 import { save } from './store.js';
 import { Gym } from './venues.js';
@@ -22,6 +23,8 @@ const SHIFTS = [
 ];
 // Who else is on shift with you.
 const CREW = {
+  player: 'Stay in your lane: call for the ball, take your matchup, fill the box score.',
+  team: 'You make every pass, stop and shot. Graded on the result and on how well you share.',
   concessions: 'In the kitchen, a coworker takes orders alongside you.',
   vendor: 'A second vendor works the other side.',
   bartender: 'Another bartender takes orders at the far end.',
@@ -82,6 +85,26 @@ const YOU = (v, fn) =>
   );
 export const menusMixin = {
   // Run the whole team, switching as you go, or live one player's game.
+  // Which of the starting five you are.
+  slotRow(o, after) {
+    const box = h('div.ctl.five');
+    const draw = () =>
+      box.replaceChildren(
+        ...this.rosters[this.sel.mine]
+          .slice(0, 5)
+          .map((p, i) =>
+            h(
+              'button' + (i === o.slot ? '.on' : ''),
+              { type: 'button', 'aria-pressed': i === o.slot, onclick: () => (this.set('slot', i), draw(), after?.()) },
+              h('i', {}, '#' + p.number),
+              h('b', {}, p.name.split(' ').pop()),
+              h('small', {}, p.pos),
+            ),
+          ),
+      );
+    draw();
+    return box;
+  },
   controlRow(o, after) {
     const box = h('div.ctl');
     const draw = () =>
@@ -301,13 +324,18 @@ export const menusMixin = {
     const works = r => f === 'all' || (f === 'live' ? r.phases.live1 : r.phases[f]);
     const cast = () => {
       this.hero?.who?.dispose();
-      const who = castOf(this, kind === 'quick' ? 'player' : k);
+      const who = castOf(this, kind === 'quick' ? (o.control === 'one' ? 'player' : 'team') : k);
       who.a.at(0, 0, 0.1);
       this.hero.v.group.add(who.a.root);
       if (who.prop) this.hero.v.group.add(who.prop);
       this.hero.who = this.preview = who;
     };
+    // Tonight's missions for the two court roles. A player's depend on the position.
+    let miss = null;
+    const choose1 = () =>
+      miss?.replaceChildren(...objectives(k, 'live1', this.rosters[this.sel.mine][o.slot]?.pos, o.period / 120).map(g => h('li', {}, g.t)));
     const choose = q => {
+      if (q !== k) miss = null;
       if (q === k && info.firstChild) return;
       B[k]?.classList.remove('on');
       k = q;
@@ -317,11 +345,14 @@ export const menusMixin = {
       info.replaceChildren(
         h('div.pick-h', {}, h('small', {}, r.group), h('h2', {}, r.name), h('p', {}, r.place)),
         YOU(o.you, v => (this.set('you', v), cast())),
+        k === 'player' ? this.slotRow(o, () => (choose1(), cast())) : '',
         h('p.brief', {}, r.goal, CREW[k] ? h('span', {}, ' ' + CREW[k]) : null),
         h('div.pick-s', {}, h('span', {}, 'Best grade ', h('b', {}, c ? letter(c.best) : 'None yet')), h('span', {}, 'Award ', h('b', {}, r.award))),
+        hoops(k) ? (miss = h('ul.goals')) : '',
         h('h3', {}, pick ? 'Your shifts' : 'Shifts: pick one to jump straight in'),
         this.timeline(k, null, pick || k === 'practice' ? null : p => this.beginDay(k, p)),
       );
+      choose1();
       if (!pick) {
         o.role = k;
         save('k2-hoopcity-prefs', o);
@@ -334,7 +365,7 @@ export const menusMixin = {
       type: 'button',
       onclick: () => {
         if (pick) return (pick(k), close());
-        if (!day) return this.beginDay('player', 'live1', { quick: 1 });
+        if (!day) return this.beginDay(o.control === 'one' ? 'player' : 'team', 'live1', { quick: 1 });
         k === 'practice' ? this.practice() : this.beginDay(k, 'pre');
       },
     });
@@ -398,7 +429,7 @@ export const menusMixin = {
       options: () => [
         row('Period length', range(30, 1200, 30, o.period, set('period'), mins)),
         row('Difficulty', seg(LEVELS, o.level, set('level'))),
-        !day || k === 'player' ? this.controlRow(o, summary) : null,
+        !day ? this.controlRow(o, () => (summary(), cast())) : k === 'player' ? this.slotRow(o, () => (summary(), cast())) : null,
         day ? row('Job shift length', seg(SHIFTS, o.shift, set('shift')), 'For jobs that run on their own clock') : null,
         LEAGUE(o.league, set('league')),
         YOU(o.you, set('you')),
@@ -718,7 +749,7 @@ export const menusMixin = {
           ),
           'For court roles',
         ),
-        this.controlRow(o),
+        hoops(this.day?.role) && !this.day.event ? (this.day.role === 'player' ? this.slotRow(o) : null) : this.controlRow(o),
         tg('arrive', 'Arrival and prep', 'Start each job by getting to work and getting ready'),
         tg('shotClock', 'Shot clock'),
         tg('backcourt', 'Backcourt rule'),
@@ -869,6 +900,18 @@ export const menusMixin = {
           ),
           'Automatic follows whatever you used last',
         ),
+        row(
+          'Look speed',
+          range(
+            0.4,
+            2,
+            0.1,
+            this.opt.look,
+            v => this.set('look', v),
+            v => Math.round(v * 100) + '%',
+          ),
+          'Dragging, right stick and look keys',
+        ),
         h('h3', {}, 'Keyboard'),
         row(
           'Preset',
@@ -971,10 +1014,14 @@ export const menusMixin = {
             'Two makes in a row heats you up, three sets the ball on fire and widens the green until you miss. Two misses and you go cold, three and you are ice cold until one drops.',
           ),
           D('Free throws and tip-off', 'Same timing as a jump shot: release or tap in the green.'),
+          D(
+            'Touch',
+            'The left half of the screen moves you: put your thumb down anywhere. The right half is your eyes: drag anywhere to turn and tilt. Tap a person, a door or the floor to go there.',
+          ),
           D('Everyone else', 'Labeled buttons change with the job. Numbers 1 to 5 or the D-pad pick options, and you can tap objects in the scene.'),
           D(
             'Look around',
-            'Right stick on a controller, the eye pad on a touch screen, J L I K or a right-button drag at a desk. V, R3 or a tap on the eye looks straight ahead. Pinch or scroll to zoom.',
+            'Right stick on a controller, J L I K, or a drag with the mouse (right button at a desk). V, R3 or the eye button looks straight ahead. Pinch or scroll to zoom. Look speed is under Controls.',
           ),
           D(
             'Two players',
@@ -1008,7 +1055,7 @@ export const menusMixin = {
     const day = this.mode === 'day';
     const event = this.day.event;
     const live = this.day.live;
-    const court = s && ['player', 'coach'].includes(s.role) && live;
+    const court = s && ['player', 'team', 'coach'].includes(s.role) && live;
     const item = (label, onclick, cls = '') => h('button.btn' + cls, { type: 'button', onclick }, label);
     const then = fn => () => {
       this.ui.clear();

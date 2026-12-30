@@ -113,10 +113,10 @@ export const dayMixin = {
     const touch = I.dev === 'touch';
     const pad = I.dev === 'pad';
     const key = s => {
-      if (s === 'move') return touch ? 'Left thumb' : pad ? 'Left stick' : ['up', 'left', 'down', 'right'].map(q => keyName(I.keys[q][0])).join('');
+      if (s === 'move') return touch ? 'Left half' : pad ? 'Left stick' : ['up', 'left', 'down', 'right'].map(q => keyName(I.keys[q][0])).join('');
       if (s === 'num') return touch ? 'Tap' : pad ? 'D-pad' : '1–5';
       if (s === 'look')
-        return pad ? 'Right stick' : touch ? 'Eye pad' : ['looku', 'lookl', 'lookd', 'lookr'].map(q => keyName(I.keys[q][0])).join('');
+        return pad ? 'Right stick' : touch ? 'Right half' : ['looku', 'lookl', 'lookd', 'lookr'].map(q => keyName(I.keys[q][0])).join('');
       if (s === 'drag') return pad ? 'Stick, A' : 'Drag';
       if (s === 'tap') return pad ? 'D-pad' : touch ? 'Tap' : 'Click';
       if (s === 'sprint' && touch) return 'Push past edge';
@@ -161,7 +161,12 @@ export const dayMixin = {
     let body;
     if (on) {
       const text = BRIEF[role]?.[k] || BRIEF[role]?.[live ? 'live' : 'all'] || R.goal;
-      const goals = objectives(role === 'player' && k === 'half' ? 'interview' : role, k);
+      const goals = objectives(
+        role === 'player' && k === 'half' ? 'interview' : role,
+        k,
+        this.rosters[this.sel.mine][this.opt.slot]?.pos,
+        this.opt.period / 120,
+      );
       body = [
         h('p.brief', {}, text),
         h(
@@ -179,7 +184,7 @@ export const dayMixin = {
           ),
           h('div', {}, h('h3', {}, 'Controls'), this.controlHints(role, k)),
         ),
-        role === 'player' && live && !this.day.two ? this.controlRow(this.opt) : null,
+        role === 'player' && live ? this.slotRow(this.opt) : null,
       ];
     } else {
       const others = Object.entries(roles).filter(([r, q]) => r !== role && q.phases[k] && (r !== 'practice' || k === 'pre'));
@@ -315,6 +320,7 @@ export const dayMixin = {
     }
     if (v) {
       this.venue = v;
+      this.match?.posters?.dress(v);
       this.stage.scene.add(v.group);
       v.group.traverse(o => {
         if (o.isMesh) o.frustumCulled = !o.isSkinnedMesh;
@@ -376,7 +382,10 @@ export const dayMixin = {
     const goals =
       role === 'watch'
         ? []
-        : objectives(role === 'player' && ['half', 'post'].includes(k) ? 'interview' : role, k).map(g => ({ t: g.t, ok: !!g.test(r, s) }));
+        : objectives(role === 'player' && ['half', 'post'].includes(k) ? 'interview' : role, k, s.pos, this.opt.period / 120).map(g => ({
+            t: g.t,
+            ok: !!g.test(r, s),
+          }));
     // An objective pays once per phase, so repeating a shift earns nothing extra.
     const paid = (this.day.paid ??= {});
     const fresh = goals.filter(g => g.ok && !paid[k + role + g.t]);
@@ -486,7 +495,7 @@ export const dayMixin = {
         return;
       }
       const luck = (this.sim.seed >>> (i % 9)) % 24;
-      const bonus = win && ['player', 'coach', 'gm', 'fan'].includes(r) ? 9 : 0;
+      const bonus = win && ['player', 'team', 'coach', 'gm', 'fan'].includes(r) ? 9 : 0;
       out[r] = { g: Math.round(clamp(64 + luck + bonus + this.day.fill * 6, 40, 96)) };
     });
     return out;

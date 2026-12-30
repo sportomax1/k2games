@@ -78,6 +78,7 @@ export function tiles(a, b, n = 8, size = 512) {
   return ctex(c, true);
 }
 export const room = (g, w, d, h, floor, wall, z0 = 0) => {
+  g.userData.walls = { w, d, h, z: z0 };
   const f = add(g, new T.PlaneGeometry(w, d), floor, 0, 0, z0, -PI / 2);
   f.castShadow = false;
   const wl = add(g, new T.PlaneGeometry(w, h), wall, 0, h / 2, z0 - d / 2);
@@ -1031,6 +1032,7 @@ export class Gym extends Venue {
     f.castShadow = false;
     const wall = M(0xb9bec6, 0.9),
       H = 9;
+    g.userData.walls = { w: 34, d: 21, h: H, z: 0 };
     const wm = (w, x, z, ry) => {
       const q = add(g, new T.PlaneGeometry(w, H), wall, x, H / 2, z, 0, ry);
       q.castShadow = false;

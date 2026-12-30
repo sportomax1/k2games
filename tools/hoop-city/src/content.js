@@ -6,6 +6,10 @@ export const PRESS = {
     ['What will you focus on tonight?', 'What made the difference out there?'],
     ['“Good shots and good passes.”', '“My own highlights.”', '“No plan. We’ll see.”'],
   ],
+  team: [
+    ['How do you all fit together tonight?', 'What did the group do well out there?'],
+    ['“We share it and we guard.”', '“Give it to the star.”', '“We should probably meet first.”'],
+  ],
   coach: [
     ['What is your plan for this matchup?', 'How did the game plan hold up?'],
     ['“Adjust as we go and keep legs fresh.”', '“One tactic, whatever the score.”', '“The players will figure it out.”'],
@@ -153,19 +157,52 @@ const clean = n => ({ t: `No more than ${n} mistakes`, test: (r, s) => s.bad <= 
 const handled = (n, what = 'Get %n right') => ({ t: what.replace('%n', n), test: (r, s) => s.good >= n });
 const streak = n => ({ t: `${n} in a row`, test: (r, s) => s.best >= n });
 const grade = (n, l) => ({ t: `Earn ${/^[AF]/.test(l) ? 'an' : 'a'} ${l} or better`, test: r => r.grade >= n });
-const line = (name, n, t) => ({ t, test: r => parseFloat((r.lines || []).find(l => l[0] === name)?.[1]) >= n });
-export function objectives(role, key) {
+// climbs: worth calling out as soon as it happens, because it cannot slip away much.
+const line = (name, n, t) => ({
+  t,
+  climbs: n > 0 && !/^(Won|Beat|Steals minus|Release|In tune)/.test(name),
+  test: r => parseFloat((r.lines || []).find(l => l[0] === name)?.[1]) >= n,
+});
+// What a player is asked for depends on the position. The numbers suit a two-minute period and
+// grow with longer ones.
+const some = (name, n, one, many) => line(name, n, n > 1 ? `${n} ${many}` : one);
+const MISSION = (pos, k) => {
+  const n = x => Math.max(1, Math.round(x * k)),
+    pts = x => line('Your points', n(x), `${n(x)} points of your own`),
+    ast = x => some('Your assists', n(x), 'An assist of your own', 'assists of your own'),
+    reb = x => some('Your rebounds', n(x), 'A rebound of your own', 'rebounds of your own'),
+    stop = x => some('Steals and blocks', n(x), 'A steal or a block', 'steals or blocks'),
+    foe = line('Beat your matchup by', 1, 'Outscore your matchup');
+  return {
+    PG: [ast(2), pts(4), line('Steals minus turnovers', 0, 'Win the ball as often as you lose it')],
+    SG: [pts(5), some('Your threes', n(1), 'A three of your own', 'threes of your own'), foe],
+    SF: [pts(4), reb(1), foe],
+    PF: [reb(2), pts(4), stop(1)],
+    C: [reb(2), stop(1), foe],
+  }[pos || 'SF'];
+};
+export function objectives(role, key, pos, k = 1) {
   const live = key.startsWith('live');
   switch (role) {
     case 'player':
-      if (live)
-        return [
-          line('Points', 12, 'Your team scores 12 in the half'),
-          line('Assists', 3, '3 assists'),
-          line('Release quality', 75, '75% release quality'),
-        ];
+      if (live) return MISSION(pos, k);
       if (key === 'pre') return [handled(8, 'Make %n warm-up shots'), grade(84, 'B+')];
       break;
+    case 'team':
+      if (live)
+        return [
+          line('Won the half by', 1, 'Win the half'),
+          line('Players who scored', k > 1.4 ? 4 : 3, `${k > 1.4 ? 4 : 3} different scorers`),
+          some('Assists', Math.max(1, Math.round(2 * k)), 'An assist', 'assists as a team'),
+          some('Stops', Math.max(1, Math.round(2 * k)), 'A stop on defense', 'stops on defense'),
+        ];
+      if (key === 'post')
+        return [handled(2, 'Take %n photos with nearly everybody ready'), line('Perfect photos', 1, 'One photo with all seven posing')];
+      return [
+        line('Good reads', key === 'pre' ? 5 : 4, `${key === 'pre' ? 5 : 4} good reads`),
+        streak(3),
+        { t: 'Break the huddle loudly', test: (r, s) => !!s.loud },
+      ];
     case 'coach':
       if (live)
         return [
@@ -333,6 +370,23 @@ export const CONTROLS = {
     half: DRAG('Move ice, water and tape to where it hurts'),
     post: DRAG('Trace the signature'),
   },
+  team: {
+    live: [
+      ['move', 'Move'],
+      ['sprint', 'Sprint'],
+      ['shoot', 'Hold and release to shoot, tap to block'],
+      ['pass', 'Pass, or switch player on defense'],
+      ['steal', 'Pump fake, or reach in'],
+      ['skill', 'Crossover, or contest'],
+      ['timeout', 'Tactics'],
+    ],
+    pre: [['num', 'Watch the clip, then pick the player']],
+    half: [['num', 'Watch the clip, then pick the player']],
+    post: [
+      ['shoot', 'Get somebody to pose'],
+      ['pass', 'Take the photo'],
+    ],
+  },
   coach: {
     live: [
       ['move', 'Walk the sideline'],
@@ -398,12 +452,7 @@ export const CONTROLS = {
   },
   band: { live: [...WALK('Bring in or quiet a section'), ['pass', 'Fanfare']], post: ROAM, all: BEAT },
   broadcaster: {
-    live: [
-      ['tap', 'Cut to a feed'],
-      ['skill', 'Next feed'],
-      ['shoot', 'Replay'],
-      ['pass', 'Stats graphic'],
-    ],
+    live: [['num', 'Cut to a feed'], ['skill', 'Next feed'], ...WALK('Use the desk you are at')],
     pre: [...WALK('Hold to record'), ['pass', 'Zoom']],
     all: DRAG('Draw on the screen, move clips'),
   },
@@ -505,9 +554,15 @@ export const CONTROLS = {
 export const BRIEF = {
   player: {
     pre: 'Get shots up from the marked spots. A hot hand carries momentum into tip-off, then the starting five is introduced.',
-    live: 'You control the highlighted player. Hold and release to shoot, pass to the open teammate, and defend.',
+    live: 'You are one player for the whole half. Get open and call for the ball, take your matchup, and complete the missions for your position.',
     half: 'Your star is sore. Put ice, water, tape and towels where they are needed. The whole team starts the third fresher.',
     post: 'Fans are waiting along the tunnel. Sign everything they hand you before they have to go.',
+  },
+  team: {
+    pre: 'Film before the game. Watch how they play, then find the open player, the lazy defender, or the ball. Every good read carries into tip-off.',
+    live: 'You are all five. Control moves with the ball and to the best defender. Share it: scorers, assists and stops all count.',
+    half: 'Back to the meeting room for the first-half tape. Find the mistakes, then break the huddle.',
+    post: 'Seven people, one picture. Get everybody posing at once and press the shutter. The best one becomes the new team poster.',
   },
   coach: {
     pre: 'Work the board: match up defenders, draw two plays and clip up a defense. It all carries into tip-off.',
@@ -550,7 +605,7 @@ export const BRIEF = {
   },
   broadcaster: {
     pre: 'Shoulder a camera and get the shots the director calls for. The viewfinder shows what you are pointing at.',
-    live: 'Watch four live feeds and cut to the one that tells the story. Roll replays on big plays, only when play has stopped.',
+    live: 'You run the show from the press box. Watch four live feeds and cut to the one that tells the story. Between cuts, get to the replay desk after a big play, and to graphics or the commentators when play stops.',
     half: 'Draw on the replay: circle the player, trace the play.',
     post: 'Put the night’s clips in order, then draw up the big play.',
   },
@@ -632,10 +687,10 @@ export const BRIEF = {
     all: 'Everybody wants the numbers. Grab sheets from a printer and get them round the building.',
   },
   jumbotron: {
-    all: 'Four desks: player cards, replays, fan cam and noise. Read the game, get to the right desk and put it on the board. The small picture shows what the building sees.',
+    all: 'Four desks up in the press box: player cards, replays, fan cam and noise. Read the game, get to the right desk and put it on the board. The small picture shows what the building sees.',
   },
   replay: {
-    live: 'Press the moment something big happens to mark it. At the next stop, take the tape to the playout desk, or to the officials after a foul, and find the exact frame.',
+    live: 'From the press box you see everything. Press the moment something big happens to mark it. At the next stop, take the tape to the playout desk, or to the officials after a foul, and find the exact frame.',
     half: 'Draw on the replay: circle the player, trace the play.',
     post: 'Five close calls went to review. Scrub to the deciding frame, then rule.',
   },

@@ -17,6 +17,7 @@ export const save = (k, v) => {
 // Jobs whose live shift lasts as long as the half instead of a fixed time.
 export const TIED = [
   'player',
+  'team',
   'coach',
   'referee',
   'fan',

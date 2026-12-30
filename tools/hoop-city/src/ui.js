@@ -145,52 +145,16 @@ export class UI {
     this.pad = h('div.stick', {}, this.knob);
     this.zone = h('div.zone', {}, this.pad);
     this.btns = h('div.btns');
-    this.eyeK = h('i', {}, '👁');
-    this.eyeP = h('div.look', { 'aria-label': 'Look around. Tap to look straight ahead' }, this.eyeK);
-    this.touch.append(this.zone, this.btns, this.eyeP);
-    // The look pad: drag to turn and tilt, tap to look the way you are facing.
-    {
-      let id = null,
-        ox = 0,
-        oy = 0,
-        t0 = 0,
-        far = 0;
-      const E = () => this.app.input.eye;
-      this.eyeP.addEventListener('pointerdown', e => {
-        if (id != null) return;
-        id = e.pointerId;
-        this.eyeP.setPointerCapture(id);
-        [ox, oy, t0, far] = [e.clientX, e.clientY, performance.now(), 0];
-        this.eyeP.classList.add('on');
-        e.preventDefault();
-      });
-      this.eyeP.addEventListener('pointermove', e => {
-        if (e.pointerId !== id) return;
-        let x = (e.clientX - ox) / 38,
-          y = (e.clientY - oy) / 38;
-        const m = Math.hypot(x, y);
-        far = Math.max(far, m);
-        if (m > 1) {
-          x /= m;
-          y /= m;
-        }
-        E().x = m < 0.16 ? 0 : x;
-        E().y = m < 0.16 ? 0 : y;
-        this.eyeK.style.transform = `translate(${x * 24}px,${y * 24}px)`;
-      });
-      const end = e => {
-        if (e.pointerId !== id) return;
-        id = null;
-        E().x = E().y = 0;
-        this.eyeK.style.transform = '';
-        this.eyeP.classList.remove('on');
-        if (far < 0.25 && performance.now() - t0 < 350) this.app.lookAhead?.();
-      };
-      for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) this.eyeP.addEventListener(k, end);
-    }
+    // The right half of the screen is the view: main.js turns it with a plain drag. This looks ahead.
+    this.eyeB = h('button.look', { type: 'button', tabindex: '-1', 'aria-label': 'Look straight ahead', onclick: () => this.app.lookAhead() }, '👁');
+    // The movement half lies under every label and button.
+    this.root.prepend(this.zone);
+    this.touch.append(this.btns, this.eyeB);
     let id = null,
       ox = 0,
-      oy = 0;
+      oy = 0,
+      t0 = 0,
+      far = 0;
     const T = () => this.app.input.touch;
     this.zone.addEventListener('pointerdown', e => {
       if (id != null) return;
@@ -198,6 +162,8 @@ export class UI {
       this.zone.setPointerCapture(id);
       ox = e.clientX;
       oy = e.clientY;
+      t0 = performance.now();
+      far = 0;
       const r = this.zone.getBoundingClientRect();
       this.pad.style.left = ox - r.x + 'px';
       this.pad.style.top = oy - r.y + 'px';
@@ -209,6 +175,7 @@ export class UI {
       let x = (e.clientX - ox) / 52,
         y = (e.clientY - oy) / 52;
       const m = Math.hypot(x, y);
+      far = Math.max(far, m);
       T().run = m > 1.35;
       if (m > 1) {
         x /= m;
@@ -227,6 +194,8 @@ export class UI {
       this.knob.style.transform = '';
       this.pad.classList.remove('on', 'run');
       this.pad.style.left = this.pad.style.top = '';
+      // A quick tap is a tap on whatever is under the thumb, not a step.
+      if (e.type === 'pointerup' && far < 0.2 && performance.now() - t0 < 300) this.app.tap(ox, oy);
     };
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) this.zone.addEventListener(k, end);
   }
@@ -246,8 +215,8 @@ export class UI {
       R.toggle('sticky', stick);
       this.btns.replaceChildren();
       this.zone.style.display = stick ? '' : 'none';
-      this.eyeP.style.display = eye ? '' : 'none';
-      if (!eye) I.eye.x = I.eye.y = 0;
+      this.eyeB.style.display = eye ? '' : 'none';
+      this.eye = eye;
       for (const [s, l] of Object.entries(slots)) {
         const b = h(
           'button.act.' + s + (big.includes(s) ? '' : '.small'),

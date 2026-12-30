@@ -1,6 +1,6 @@
 // One figure for each job, dressed and posed for the role selector.
 import * as T from 'three';
-import { Actor, npcSpec, mascot, coachSpec, refSpec, boss, mine } from './people.js';
+import { Actor, mascot, coachSpec, refSpec, boss, mine, npcSpec } from './people.js';
 import { FOOD, M, rbox, add } from './venues.js';
 import { userLook } from './shift.js';
 import { cheerer, bander, jam } from './jobs-squad.js';
@@ -75,7 +75,8 @@ export function castOf(app, role) {
   const K = app.match.kits[app.match.homeT],
     dark = { bottom: 0x20242c };
   const [a0, act, prop] = {
-    player: () => [new Actor(userLook(app)), 'carry', ball()],
+    player: () => [new Actor(userLook(app, app.opt.slot)), 'carry', ball()],
+    team: () => [new Actor(userLook(app)), 'carry', ball()],
     practice: () => [new Actor(userLook(app, 1)), 'triple', ball()],
     coach: () => [new Actor(boss(0, 0x1d2533, app.sel.mine)), 'carry', board()],
     referee: () => [new Actor(refSpec(0)), 'whistle'],
@@ -112,8 +113,15 @@ export function castOf(app, role) {
     gm: () => [new Actor(coachSpec(1, 0x2a3346)), 'carry', board()],
     operations: () => [staff(2, { top: 0x2f7a55, cap: 0x2f7a55, ...dark }), 'carry', mop()],
   }[role]();
-  const a = ['player', 'practice'].includes(role) ? a0 : mine(a0);
+  const a = ['player', 'team', 'practice'].includes(role) ? a0 : mine(a0);
   if (role === 'fan' && app.day?.paint) facePaint(a.h, app.day.paint);
+  // The team turns up together.
+  const mates = role === 'team' ? [1, 2, 3, 4].map(i => new Actor(userLook(app, i))) : [];
+  mates.forEach((q, i) => {
+    q.at([-0.95, 0.95, -1.75, 1.75][i], i > 1 ? -1 : -0.55, [0.2, -0.2, 0.3, -0.3][i]);
+    q.play(['fold', 'hips', 'hips', 'fold'][i], {}, true);
+    a.root.add(q.root);
+  });
   let t = 0;
   return {
     a,
@@ -130,6 +138,7 @@ export function castOf(app, role) {
         a.a.opt.b = t * 1.9;
       }
       a.update(dt);
+      mates.forEach(q => q.update(dt));
       if (prop && role === 'singer') {
         a.root.updateMatrixWorld(true);
         a.h.b.handR.getWorldPosition(prop.position).y += 0.05;
@@ -137,6 +146,7 @@ export function castOf(app, role) {
     },
     dispose() {
       prop?.removeFromParent();
+      mates.forEach(q => q.dispose());
       a.dispose();
     },
   };

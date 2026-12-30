@@ -2,7 +2,7 @@
 // samples, throw towels into the stands and walk sponsors to their seats.
 import * as T from 'three';
 import { h } from './ui.js';
-import { Actor, npc, npcSpec, coachSpec } from './people.js';
+import { Actor, npc, coachSpec, npcSpec } from './people.js';
 import { M, rbox, add, cyl, sign } from './venues.js';
 import { World, Body, place } from './world.js';
 import { ringOf, SECTIONS, BANKS, PORTS } from './ring.js';

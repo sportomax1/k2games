@@ -1,10 +1,11 @@
 // Playground games in the practice gym: shoot around, PIG, HORSE, Around the World,
 // Knockout and 21, against whoever is in there. The same Drill does the shooting for you
 // and for them.
+import { npcSpec } from './people.js';
+import { hoops } from './data.js';
 import * as T from 'three';
 import { Drill } from './drill.js';
 import { Shift, userLook, pickOne } from './shift.js';
-import { npcSpec } from './people.js';
 import { makeBall } from './arena.js';
 import { Gym } from './venues.js';
 import { C } from './sim.js';
@@ -100,7 +101,7 @@ export class CourtGame {
     g.add(this.ball);
     const base = userLook(app),
       mine = w.me?.h.o,
-      look = mine && !mine.uniform && w.role !== 'player' && mine.outfit !== 'uni' ? { ...mine, cache: null } : base,
+      look = mine && !mine.uniform && !hoops(w.role) && mine.outfit !== 'uni' ? { ...mine, cache: null } : base,
       r = { ...app.rosters[app.sel.mine][0].r };
     // Not everybody in the building is a pro.
     if (look !== base) Object.assign(r, { shotConsistency: 64, threePointer: 68, midrange: 74, freeThrow: 76 });

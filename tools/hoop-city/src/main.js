@@ -4,13 +4,14 @@ import { wrap } from './shift.js';
 import { loadAssets } from './assets.js';
 import { Stage } from './render.js';
 import { Chat } from './chat.js';
+import { Posters } from './posters.js';
 import { Life } from './life.js';
 import { Match } from './match.js';
 import { Sim } from './sim.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { UI, css, h } from './ui.js';
-import { teams, rosters, custom, league, applyLeague, typed } from './data.js';
+import { teams, rosters, custom, league, applyLeague, typed, hoops } from './data.js';
 import { clamp, lerp } from './anim.js';
 import { load, save } from './store.js';
 import { showMixin } from './show.js';
@@ -66,6 +67,7 @@ const DEF = {
   tips: false,
   replay: true,
   haptics: true,
+  look: 1,
   picks: true,
   halftime: 'report',
   home: 4,
@@ -217,6 +219,12 @@ class App {
     const { home, away, side } = this.cfg;
     return { home, away, side, mine: side ? away : home, opp: side ? home : away };
   }
+  // As the player you are one person all night; as the team you are whoever has the ball.
+  lockTo(role) {
+    if (!hoops(role)) return;
+    this.opt.control = role === 'player' && !this.day?.two ? 'one' : 'team';
+    if (this.sim) this.sim.o.lock = this.opt.control === 'one' ? this.opt.slot : null;
+  }
   keyFor() {
     const { home, away, side, venue } = this.cfg;
     return JSON.stringify([
@@ -259,6 +267,7 @@ class App {
     this.match = m;
     this.stage.scene.add(m.group);
     m.life = new Life(this, m);
+    m.posters = new Posters(this, m);
     this.newSim();
     this.applyOpt();
     this.tint();
@@ -387,6 +396,11 @@ class App {
     this.orbit.x = Math.abs(wrap(x - this.orbit.x)) < 0.12 ? 0 : x;
     this.orbit.y = 0;
   }
+  // A tap on the scene: use what is there, or walk to it.
+  tap(x, y) {
+    const H = this.ui.modal || this.intro || this.photo ? null : this.act?.hands;
+    if (H?.down(x, y, 'touch')) H.up();
+  }
   gestures() {
     const c = this.stage.r.domElement,
       P = new Map();
@@ -394,15 +408,23 @@ class App {
     const kind = e => (e.pointerType === 'mouse' ? 'mouse' : 'touch');
     // While a job uses its hands, presses go there first and only then to the camera.
     const hands = () => (this.ui.modal || this.intro || this.photo ? null : this.act?.hands);
-    let hid = null;
+    let hid = null,
+      eye = null;
+    // On touch a drag on the right half turns the view; a tap still goes to the job.
     const lift = e => {
+      if (e.pointerId === eye?.id) {
+        if (e.type === 'pointerup' && eye.far < 9 && performance.now() - eye.t < 300) this.tap(eye.x, eye.y);
+        eye = null;
+      }
       if (e.pointerId !== hid) return;
       hid = null;
       this.act?.hands?.up();
     };
     c.addEventListener('pointerdown', e => {
       this.audio.start();
-      const turn = e.pointerType === 'mouse' && e.button === 2;
+      const look = e.pointerType !== 'mouse' && this.ui.eye && !this.ui.modal && !this.intro,
+        turn = look || e.button === 2;
+      if (look && !eye) eye = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), far: 0 };
       if (hid == null && !turn && hands()?.down(e.clientX, e.clientY, kind(e))) {
         hid = e.pointerId;
         try {
@@ -432,9 +454,12 @@ class App {
         dy = e.clientY - q[1];
       q[0] = e.clientX;
       q[1] = e.clientY;
+      if (e.pointerId === eye?.id) eye.far = Math.max(eye.far, Math.hypot(e.clientX - eye.x, e.clientY - eye.y));
       if (P.size === 1) {
-        this.orbit.x = this.free ? wrap(this.orbit.x - dx * 0.006) : clamp(this.orbit.x - dx * 0.004, -3.2, 3.2);
-        this.orbit.y = clamp(this.orbit.y + dy * 0.003, -0.6, 0.9);
+        // Half a phone screen is enough to look right behind you.
+        const v = this.opt.look * (e.pointerId === eye?.id ? 1.6 : 1);
+        this.orbit.x = this.free ? wrap(this.orbit.x - dx * 0.006 * v) : clamp(this.orbit.x - dx * 0.004 * v, -3.2, 3.2);
+        this.orbit.y = clamp(this.orbit.y + dy * 0.003 * v, -0.6, 0.9);
       } else if (P.size === 2) {
         const [a, b] = [...P.values()],
           d = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -456,7 +481,8 @@ class App {
   // ---- frame ------------------------------------------------------------------------
   frame(now) {
     requestAnimationFrame(t => this.frame(t));
-    const raw = Math.min(0.25, (now - this.last) / 1000);
+    // The first frame can be stamped earlier than the clock we started from.
+    const raw = clamp((now - this.last) / 1000, 0, 0.25);
     this.last = now;
     if (this.building || !this.match) return;
     this.tick(Math.min(0.05, raw));
@@ -509,7 +535,7 @@ class App {
     this.poseTick(dt);
     this.preview?.update(dt);
     if (this.cup) this.cup.rotation.y += dt * 0.5;
-    const look = this.input.look;
+    const look = this.input.look.map(v => v * this.opt.look);
     if (paused || this.photo || this.mode === 'practice' || home);
     else if (this.free) {
       this.orbit.x = wrap(this.orbit.x - look[0] * dt * 2.7);

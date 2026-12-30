@@ -246,7 +246,7 @@ export const showMixin = {
       if (
         this.opt.replay &&
         this.shift &&
-        ['player', 'watch', 'coach'].includes(this.shift.role) &&
+        ['player', 'team', 'watch', 'coach'].includes(this.shift.role) &&
         ((e.kind === 'dunk' && Math.random() < 0.7) || (e.pts === 3 && S.clock < 12))
       )
         setTimeout(() => {

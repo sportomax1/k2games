@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { abbr, nick } from './data.js';
-import { Actor, npc, npcSpec, mascot, coachSpec } from './people.js';
+import { Actor, npc, mascot, coachSpec, npcSpec } from './people.js';
 import { M, rbox, add, cyl, glow, sign } from './venues.js';
 import { C } from './sim.js';
 import { V, pickOne, shuffle, userLook, wrap } from './shift.js';

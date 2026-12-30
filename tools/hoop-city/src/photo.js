@@ -8,8 +8,7 @@ export const roll = app => {
   if (!ROLLS.has(app.day)) ROLLS.set(app.day, []);
   return ROLLS.get(app.day);
 };
-export function snap(app, W = 384) {
-  const rt = app.tvRt;
+export function snap(app, W = 384, rt = app.tvRt) {
   if (!rt) return null;
   const { width: w, height: hh } = rt,
     buf = new Uint16Array(w * hh * 4),

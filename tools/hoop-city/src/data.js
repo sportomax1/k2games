@@ -635,6 +635,8 @@ function baseLook(teamIdx, i, pos) {
 // phases: when the job exists during a game day. Each entry is a shift.
 export const PHASES = ['pre', 'live1', 'half', 'live2', 'post'];
 export const PHASE_NAME = { pre: 'Pre-game', live1: 'First half', half: 'Halftime', live2: 'Second half', post: 'Post-game' };
+// Out on the court with the ball: as one player, or as all five.
+export const hoops = r => r === 'player' || r === 'team';
 export const roles = {
   intern: {
     name: 'Intern',
@@ -650,9 +652,18 @@ export const roles = {
     place: 'On the court',
     group: 'Court',
     icon: '⛹️',
-    goal: 'Run the floor, defend and win.',
+    goal: 'Be one player all night. Your numbers, your matchup, your missions.',
     award: 'Game MVP',
     phases: { pre: 'Warm-up & intros', live1: 'Play', half: 'Locker-room recovery', live2: 'Play', post: 'Autograph line' },
+  },
+  team: {
+    name: 'Whole Team',
+    place: 'On the court, all five',
+    group: 'Court',
+    icon: '🏀',
+    goal: 'Control everybody and switch as you go. Share the ball and win as a group.',
+    award: 'Team of the night',
+    phases: { pre: 'Film session', live1: 'Play the team', half: 'Halftime film', live2: 'Play the team', post: 'Team photo' },
   },
   coach: {
     name: 'Coach',
@@ -693,7 +704,7 @@ export const roles = {
   },
   clock: {
     name: 'Scorekeeper',
-    place: 'Scorer’s table',
+    place: 'Courtside, scorer’s table',
     group: 'Bench & table',
     icon: '⏱️',
     goal: 'Run the clocks and put every basket on the board.',
@@ -702,7 +713,7 @@ export const roles = {
   },
   stats: {
     name: 'Statistician',
-    place: 'Scorer’s table',
+    place: 'Courtside, scorer’s table',
     group: 'Bench & table',
     icon: '📊',
     goal: 'Log every play: who did it, and what it was.',
@@ -729,7 +740,7 @@ export const roles = {
   },
   dj: {
     name: 'Arena DJ',
-    place: 'Sound booth',
+    place: 'Courtside, sound booth',
     group: 'Crowd & show',
     icon: '🎧',
     goal: 'Pull the right record at the right moment.',
@@ -783,7 +794,7 @@ export const roles = {
   },
   broadcaster: {
     name: 'Broadcaster',
-    place: 'Production truck',
+    place: 'Press box, level 3',
     group: 'Media',
     icon: '🎥',
     goal: 'Cut the live feeds like a pro director.',
@@ -792,7 +803,7 @@ export const roles = {
   },
   photographer: {
     name: 'Photographer',
-    place: 'Baseline',
+    place: 'Courtside, baseline',
     group: 'Media',
     icon: '📷',
     goal: 'Frame the play and catch the exact moment.',
@@ -801,7 +812,7 @@ export const roles = {
   },
   replay: {
     name: 'Replay Operator',
-    place: 'Replay desk',
+    place: 'Press box, level 3',
     group: 'Media',
     icon: '⏪',
     goal: 'Mark the big plays, then find the perfect frame.',
@@ -810,7 +821,7 @@ export const roles = {
   },
   jumbotron: {
     name: 'Jumbotron Operator',
-    place: 'Video board desk',
+    place: 'Press box, level 3',
     group: 'Media',
     icon: '📺',
     goal: 'The right thing on the big screen at the right time.',

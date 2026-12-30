@@ -3,9 +3,9 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { Actor, npc, npcSpec } from './people.js';
-import { M, rbox, add, cyl } from './venues.js';
+import { M, add, cyl } from './venues.js';
 import { Walk, detour } from './walk.js';
-import { Restaurant, REST_BLOCKS, STOOLS, TAPS } from './places.js';
+import { Restaurant, STOOLS, TAPS, REST_BLOCKS } from './places.js';
 import { V, pickOne } from './shift.js';
 
 const DRINK = [

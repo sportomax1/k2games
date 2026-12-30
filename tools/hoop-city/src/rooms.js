@@ -1,18 +1,21 @@
 // The rooms behind the doors: every workplace in the building, open to visitors.
 // box: where you can walk. start and exit are inside the room. staff: roles that belong there.
+import { LOCKER_FUN } from './lockerfun.js';
 import * as T from 'three';
-import { Actor, npcSpec, coachSpec } from './people.js';
+import { Actor, coachSpec, npcSpec } from './people.js';
 import { Kitchen, Shop, Gate, Lot, Press, FOOD, M, rbox, add, car, sign, glow, Gym, treeX } from './venues.js';
 import { Locker } from './sets.js';
 import { Office } from './office.js';
 import { AISLES } from './aisles.js';
 import { Control } from './jobs-crew.js';
 import { userLook } from './shift.js';
-import { Restaurant, Suite, Patio, Dock, Car, REST_BLOCKS, SUITE_BLOCKS, PATIO_BLOCKS, DOCK_BLOCKS, LANES } from './places.js';
+import { Restaurant, Patio, Dock, Car, PATIO_BLOCKS, DOCK_BLOCKS, LANES, REST_BLOCKS } from './places.js';
+import { Suite, Club, PressBox, SUITE_BLOCKS, CLUB_BLOCKS, PRESSBOX_BLOCKS, CLUB_DOORS } from './suites.js';
 import { Plaza, PLAZA_BLOCKS } from './plaza.js';
 import { Regular } from './courtgames.js';
 import { orderFood, drink, tryOn, yard, tower, court, pep } from './amenities.js';
 import { mill, few, queue } from './crowd.js';
+import { Meeting, Clip, MEETING_BLOCKS } from './film.js';
 
 // The middle window of the box office.
 export const BOX = { x: 8.6, z: -20.3 };
@@ -30,6 +33,43 @@ export const doorsOf = k => {
     ...(R.tunnel ? [{ x: R.tunnel, z: R.box[3], s: 1, to: 'court', label: 'Out to the court' }] : []),
   ]);
 };
+// Who has business on the third level.
+const LEVEL3 = [
+  ...['broadcaster', 'replay', 'jumbotron', 'photographer', 'scout', 'stats', 'player', 'team', 'coach'],
+  ...['gm', 'cfo', 'marketing', 'bartender', 'concessions', 'vendor', 'logistics', 'custodian', 'usher'],
+];
+const suite = (name, k) => ({
+  name,
+  make: (app, c) => new Suite(app.sel.home, c, app, k),
+  box: [-5.9, -5, 5.9, 3],
+  blocks: SUITE_BLOCKS,
+  doors: [{ x: 3, z: 3, s: 1, to: 'club', label: 'Back to the hallway' }],
+  cam: { h: 3.4, d: 5.2, f: 50, k: 0.35, cz: -1.2, ahead: 1.8, ly: 1.2, lim: [-3, 3], port: 1.4 },
+  acts: [
+    { x: 0, z: -3.2, r: 1.5, label: 'Watch from the glass', do: w => w.happy('You can see every seat in the house from here') },
+    {
+      x: -4.7,
+      z: -1.4,
+      r: 1.5,
+      label: 'Help yourself to the buffet',
+      do: w => w.load || w.eat(['nachos', 'pretzel', 'burger'][Math.floor(Math.random() * 3)]),
+    },
+    {
+      x: 3.2,
+      z: 1.7,
+      r: 1.2,
+      label: w => `Chat with ${w.v.vip?.name}`,
+      do: w => (w.v.vip.play('wave'), w.happy('“The nachos? Eight out of ten”')),
+    },
+    {
+      x: 4.4,
+      z: 0.9,
+      r: 0.9,
+      label: 'Toast the home team',
+      do: w => (w.act('drink', 1.4), w.v.actors.forEach(a => a.a.seated || a.play('drink')), w.happy('Cheers all round')),
+    },
+  ],
+});
 export const ROOMS = {
   kitchen: {
     name: 'the kitchen',
@@ -157,8 +197,8 @@ export const ROOMS = {
   },
   press: {
     name: 'the media room',
-    job: 'broadcaster',
-    staff: ['broadcaster', 'photographer', 'player', 'coach', 'gm', 'replay', 'jumbotron'],
+    job: 'photographer',
+    staff: ['broadcaster', 'player', 'team', 'coach', 'gm', 'replay', 'jumbotron'],
     make: (app, c) => new Press(app.sel.home, c, new Actor(coachSpec(1, 0x1d2533))),
     box: [-5.4, -2.9, 5.4, 4],
     blocks: [
@@ -176,7 +216,7 @@ export const ROOMS = {
   locker: {
     name: 'the locker room',
     job: 'player',
-    staff: ['player', 'coach', 'assistant', 'gm', 'mascot'],
+    staff: ['player', 'team', 'coach', 'assistant', 'gm', 'mascot'],
     make(app, c) {
       const v = new Locker(app.sel.home, c, new Actor(userLook(app, 6 % app.rosters[app.sel.mine].length, app.sel.mine)));
       worker(v, 4, 0x1f5f8a, 3.4, -1.6, -1, 'talk');
@@ -189,8 +229,14 @@ export const ROOMS = {
     ],
     exit: [4.2, 2.9],
     tunnel: -4,
+    doors: [
+      { x: 4.2, z: 2.9, s: 1, to: 'hall', label: 'Out to the concourse' },
+      { x: 0.4, z: 2.9, s: 1, to: 'meeting', label: 'Into the meeting room' },
+      { x: -4, z: 2.9, s: 1, to: 'court', label: 'Out to the court' },
+    ],
     cam: { ...cam, h: 3.7, d: 4.6, cz: 0 },
     acts: [
+      ...LOCKER_FUN,
       {
         x: 1.6,
         z: -0.6,
@@ -203,7 +249,6 @@ export const ROOMS = {
         },
       },
       { x: -1.6, z: 0.7, r: 1, label: 'Take a sports drink', do: w => w.eat('soda') },
-      { x: 1.7, z: 0.9, r: 1, label: 'Lace up your shoes', do: w => (w.act('crouchwork', 1.3), w.happy('Double knots')) },
       { x: -3.9, z: -1.3, r: 1.1, label: 'Stretch', do: w => (w.act('toetouch', 1.6), w.happy('Loose')) },
       {
         x: 3.9,
@@ -213,6 +258,27 @@ export const ROOMS = {
         do: w => (w.v.actors.forEach(a => a.a.seated || a.play('dance2')), w.happy('The room is bouncing')),
       },
       { x: -0.4, z: -2, r: 1, label: 'Draw up a play', do: pep },
+    ],
+  },
+  meeting: {
+    name: 'the team meeting room',
+    job: 'team',
+    staff: ['player', 'team', 'coach', 'assistant', 'gm', 'scout', 'mascot'],
+    make: (app, c) => new Meeting(app, app.sel.home, c),
+    box: [-5.6, -3.9, 5.6, 4.2],
+    blocks: MEETING_BLOCKS,
+    doors: [{ x: -4.4, z: 4.2, s: 1, to: 'locker', label: 'Back to the locker room' }],
+    cam: { h: 4, d: 5.4, f: 50, k: 0.45, cz: 0, ahead: 1.6, ly: 1.2, lim: [-3, 3], port: 1.4 },
+    acts: [
+      { x: 0, z: -2.2, r: 1.5, label: 'Study a clip', do: w => w.play1(new Clip(w, ok => ok && w.staffOf('meeting') && w.sim.shift(0, 0.02))) },
+      {
+        x: 0,
+        z: 0.4,
+        r: 1.1,
+        label: 'Slap hands down the row',
+        do: w => (w.act('highfive', 0.8), w.v.mates.forEach(a => a.play('clap')), w.happy('Everybody is locked in')),
+      },
+      { x: 3.1, z: -2, r: 1, label: 'Ask coach for a tip', do: w => (w.v.coach.play('point'), w.happy('“Watch the weak side”')) },
     ],
   },
   lot: {
@@ -368,39 +434,45 @@ Object.assign(ROOMS, {
       { x: 2.4, z: 2.4, r: 1, label: 'Talk to the host', do: w => w.happy('“Bar stools are first come, first served”') },
     ],
   },
-  suite: {
-    name: 'a private suite',
-    make: (app, c) => new Suite(app.sel.home, c, app),
-    box: [-5.9, -5, 5.9, 3],
-    blocks: SUITE_BLOCKS,
+  // The third level: private, and everything on it is behind this hallway.
+  club: {
+    name: 'the suite level',
+    shallow: 1,
+    staff: LEVEL3,
+    make: (app, c) => new Club(app.sel.home, c, app),
+    box: [-7, -4.9, 7, 3.4],
+    blocks: CLUB_BLOCKS,
     doors: [
-      { x: 3, z: 3, s: 1, to: 'hall', label: 'Out to the concourse' },
-      { x: -3, z: 3, s: 1, to: 'car', label: 'Take the elevator' },
+      { x: 3, z: 3.4, s: 1, to: 'hall', label: 'Down to the upper concourse' },
+      { x: -3, z: 3.4, s: 1, to: 'car', label: 'Take the elevator' },
+      ...CLUB_DOORS.map(([x, to]) => ({
+        x,
+        z: -4.9,
+        s: -1,
+        to,
+        label: { suite: 'Into Suite 301', owner: 'Into the owner’s suite', pressbox: 'Into the press box' }[to],
+      })),
     ],
-    cam: { h: 3.4, d: 5.2, f: 50, k: 0.35, cz: -1.2, ahead: 1.8, ly: 1.2, lim: [-3, 3], port: 1.4 },
+    cam: { h: 3.6, d: 5.4, f: 50, k: 0.35, cz: -1.4, ahead: 1.8, ly: 1.2, lim: [-4.5, 4.5], port: 1.4 },
     acts: [
-      { x: 0, z: -3.2, r: 1.5, label: 'Watch from the glass', do: w => w.happy('You can see every seat in the house from here') },
-      {
-        x: -4.7,
-        z: -1.4,
-        r: 1.5,
-        label: 'Help yourself to the buffet',
-        do: w => w.load || w.eat(['nachos', 'pretzel', 'burger'][Math.floor(Math.random() * 3)]),
-      },
-      {
-        x: 3.2,
-        z: 1.7,
-        r: 1.2,
-        label: w => `Chat with ${w.v.vip?.name}`,
-        do: w => (w.v.vip.play('wave'), w.happy('“The nachos? Eight out of ten”')),
-      },
-      {
-        x: 4.4,
-        z: 0.9,
-        r: 0.9,
-        label: 'Toast the home team',
-        do: w => (w.act('drink', 1.4), w.v.actors.forEach(a => a.a.seated || a.play('drink')), w.happy('Cheers all round')),
-      },
+      { x: 0, z: 1.5, r: 1.3, label: 'Talk to the host', do: w => w.happy('“Suite 301 on the left, press box on the right”') },
+      { x: -2.5, z: -4, r: 1, label: 'Check the score', do: w => w.happy('You can hear the building through the floor') },
+    ],
+  },
+  suite: suite('Suite 301', 0),
+  owner: suite('the owner’s suite', 1),
+  pressbox: {
+    name: 'the press box',
+    job: 'broadcaster',
+    staff: ['replay', 'jumbotron', 'photographer', 'scout', 'gm', 'marketing', 'stats'],
+    make: (app, c) => new PressBox(app.sel.home, c, app),
+    box: [-6, -0.6, 6, 2.6],
+    blocks: PRESSBOX_BLOCKS,
+    doors: [{ x: 4.6, z: 2.6, s: 1, to: 'club', label: 'Back to the hallway' }],
+    cam: { h: 3.4, d: 4.8, f: 52, k: 0.3, cz: 0, ahead: 2.4, ly: 1.3, lim: [-3.4, 3.4], port: 1.4 },
+    acts: [
+      { x: 0, z: 0, r: 1.2, label: 'Look down at the court', do: w => w.happy('The best seat in the house, and nobody up here is allowed to cheer') },
+      { x: -3.2, z: 0.4, r: 1, label: 'Say hello on the air', bad: 'You are live on air', do: w => w.happy('“And we have a visitor in the booth!”') },
     ],
   },
   gym: {

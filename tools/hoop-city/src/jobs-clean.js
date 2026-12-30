@@ -1,5 +1,6 @@
 // The custodian. Litter you sweep up as you walk, spills to mop, bins to empty and sort,
 // restrooms to check. After the final whistle: the stands, row by row.
+import { KIOSKS, STANDS } from './concourse.js';
 import * as T from 'three';
 import { h } from './ui.js';
 import { Actor, npcSpec } from './people.js';
@@ -9,7 +10,6 @@ import { mop } from './jobs-crew.js';
 import { rest } from './crew.js';
 import { shuffle } from './shift.js';
 import { castOf } from './cast.js';
-import { KIOSKS, STANDS } from './concourse.js';
 import { BANKS, SECTIONS, SKY, ringOf } from './ring.js';
 
 const LOOS = [...KIOSKS.map(s => ['hall', 22.5, s]), ...STANDS.map(s => ['up', SKY.lim - 0.5, s])].filter(q => q[2].k === 'wc');

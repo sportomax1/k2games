@@ -6,7 +6,6 @@ export const BONES = {}; // name -> index, filled on first use
 const LO = -1.3,
   SPAN = 3.6;
 const v1 = new T.Vector3(),
-  v2 = new T.Vector3(),
   q1 = new T.Quaternion(),
   DOWN = new T.Vector3(0, -1, 0);
 const PARENT = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
@@ -202,7 +201,7 @@ function geometry(key, B, index) {
 }
 
 // ---- materials -------------------------------------------------------------
-let clothN, noiseT;
+let clothN;
 function heightNormal(size, h, k) {
   const c = document.createElement('canvas');
   c.width = c.height = size;

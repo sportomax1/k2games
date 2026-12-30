@@ -108,6 +108,7 @@ export class Mini {
       this.dot.style.left = 50 + clamp(this.x, -1, 1) * 46 + '%';
       this.dot.className = Math.abs(this.x) < 0.36 ? 'ok' : '';
       if (Math.abs(this.x) < 0.36) this.p += dt / (g.hold || 3);
+      g.move?.(this.x);
       if (Math.abs(this.x) > 1) return this.end(false);
       this.time.style.width = clamp(this.p) * 100 + '%';
       if (this.p >= 1) return this.end(true);

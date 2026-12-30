@@ -2,7 +2,7 @@
 // gear and get ready, on foot through the building. Skippable, and worth a small bonus.
 import { Actor, npcSpec } from './people.js';
 import { castOf } from './cast.js';
-import { World, place } from './world.js';
+import { World, place, VIA } from './world.js';
 import { ROOMS } from './rooms.js';
 import { roles } from './data.js';
 import { GATE } from './ring.js';
@@ -20,6 +20,11 @@ const R = {
     [LOCKER, 'Hold to put your uniform on', 'Game face', 'serve', 1, 1],
     ['locker:-1.7,-0.2', 'Hold to tape your ankles', 'Taped and ready', 'crouchwork', 1],
     ['-8,-6.4', 'Hold to stretch', 'Loose', 'toetouch', 1],
+  ],
+  team: [
+    [LOCKER, 'Hold to put your uniform on', 'Everybody in the same colors', 'serve', 1, 1],
+    ['locker:0,-0.1', 'Slap hands down the bench', '“Together tonight”', 'highfive'],
+    ['meeting:0,-2.4', 'Take your seat for film', 'Lights down', 'talk'],
   ],
   coach: [
     ['locker:0,-0.1', 'Give a word to the team', '“Defense first tonight”', 'talk'],
@@ -75,20 +80,20 @@ const R = {
     ['-3,3', 'Hold for a mic check', 'One, two, one, two', 'mic', 1],
   ],
   broadcaster: [
-    ['press:0,-0.4', 'Hold to go over your notes', 'You know every name', 'phone', 1, 1],
-    ['press:3.6,-1.6', 'Hold for a mic check', 'Sounds good in the truck', 'mic', 1],
+    ['pressbox:-3.2,0.6', 'Say hi to the commentators', '“Big one tonight”', 'highfive', 0, 1],
+    ['pressbox:0,0.4', 'Hold to go over your notes', 'You know every name', 'desk', 1],
   ],
   replay: [
-    ['press:0,-0.4', 'Hold to test the feeds', 'Eight angles, all live', 'phone', 1, 1],
-    ['press:3.6,-1.6', 'Check in with the truck', '“We see you”', 'point'],
+    ['pressbox:0,0.4', 'Hold to test the feeds', 'Eight angles, all live', 'desk', 1, 1],
+    ['pressbox:4.4,0.6', 'Check in with the director', '“We see you”', 'point'],
   ],
   photographer: [
     ['press:3.6,-1.6', 'Collect your vest', 'Baseline access', 'serve', 0, 1],
     ['14.8,4', 'Hold to test the light', 'Exposure is set', 'phone', 1],
   ],
   jumbotron: [
-    ['press:0,-0.4', 'Pick up the run sheet', 'Every promo, to the second', 'serve', 0, 1],
-    ['-14.6,-3', 'Hold to test the screen', 'Every pixel is on', 'phone', 1],
+    ['pressbox:4.4,0.6', 'Pick up the run sheet', 'Every promo, to the second', 'serve', 0, 1],
+    ['pressbox:0,0.4', 'Hold to test the big screen', 'Every pixel is on', 'desk', 1],
   ],
   concessions: [
     ['kitchen:-3,-4.9', 'Hold to wash your hands', 'Twenty seconds, both sides', 'desk', 1],
@@ -293,6 +298,10 @@ export class Arrive extends World {
             : s.label.replace(/^Hold to (.)/, (_, c) => c.toUpperCase()).replace(/^Hold for a (.)/, (_, c) => c.toUpperCase()),
       s ? `Getting ready: ${this.i + 1} of ${this.steps.length}` : '',
     );
+  }
+  floor1() {
+    const s = this.steps[this.i];
+    return !s ? -1 : VIA[s.rm] === 'club' ? 2 : s.s.lv === 'up' || s.rm === 'restaurant' ? 1 : 0;
   }
   second() {
     return super.second() || 'Skip to work';

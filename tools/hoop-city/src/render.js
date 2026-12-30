@@ -154,7 +154,6 @@ export class Stage {
     this.r.setRenderTarget(this.ref);
     this.r.setClearColor(0, 1);
     this.r.clear();
-    const tm = this.r.toneMapping;
     this.r.render(this.scene, v);
     this.r.clippingPlanes = [];
     this.r.shadowMap.autoUpdate = sh;

@@ -10,15 +10,6 @@ import { clamp } from './anim.js';
 const last = p => p.name.split(' ').pop();
 const btn = (label, onclick, cls = '') => h('button.btn' + cls, { type: 'button', onclick }, label);
 const kv = (a, b, cls = '') => h('div.kv' + cls, {}, h('span', {}, a), h('span', {}, String(b)));
-const STATS = [
-  ['pts', 'Points'],
-  ['reb', 'Rebounds'],
-  ['ast', 'Assists'],
-  ['stl', 'Steals'],
-  ['blk', 'Blocks'],
-];
-const EVENTS = { basket: 'field goal', rebound: 'rebound', steal: 'steal', block: 'block' };
-
 export const panels = {
   // ---- picks made on the fan's phone (phone.js); they settle here ----------------------
   // "Next play" picks settle the moment the play happens.

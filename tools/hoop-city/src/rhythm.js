@@ -1,6 +1,6 @@
 // The pads that fall in time with the music.
 import { h } from './ui.js';
-import { clamp, lerp } from './anim.js';
+import { lerp } from './anim.js';
 
 // ---- falling-note rhythm lane shared by DJ sets, mascot shows and fan cam ------
 export class Rhythm {

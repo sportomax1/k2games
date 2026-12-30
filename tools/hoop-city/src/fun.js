@@ -51,8 +51,14 @@ export const PEGS = [
   [0, -0.8, 3],
   [0, 0.55, 1],
 ];
+const roll = () => {
+  const g = new T.Group();
+  add(g, new T.CylinderGeometry(0.075, 0.075, 0.3, 24).rotateZ(Math.PI / 2), M(0xf4f4f0, 1), 0, 0.08, 0);
+  return g;
+};
+const NAME = { bags: 'Bag', rings: 'Ring', towels: 'Towel' };
 export class YardToss {
-  // o: { x, z, tz, kind: 'bags' | 'rings' }
+  // o: { x, z, tz, kind: 'bags' | 'rings' | 'towels' }
   constructor(w, o, done) {
     Object.assign(this, { w, o, done, n: 0, me: 0, them: 0, aim: 0, c: -1, L: [], wait: 0.6, turn: 0 });
     this.max = o.kind === 'bags' ? 5 : 6;
@@ -74,7 +80,7 @@ export class YardToss {
     const bags = this.o.kind === 'bags';
     this.w.task(
       bags ? `You ${this.me}, them ${this.them}` : `${this.me} points`,
-      this.turn ? 'Their throw' : `${bags ? 'Bag' : 'Ring'} ${Math.min(this.n + 1, this.max)} of ${this.max}: aim left and right`,
+      this.turn ? 'Their throw' : `${NAME[this.o.kind]} ${Math.min(this.n + 1, this.max)} of ${this.max}: aim left and right`,
     );
   }
   controls() {
@@ -97,7 +103,7 @@ export class YardToss {
   }
   fly(who, x, z) {
     const o = this.o,
-      m = (o.kind === 'bags' ? bag : ring)(who ? 0x7a2f8a : this.w.m.arena.color);
+      m = { bags: bag, rings: ring, towels: roll }[o.kind](who ? 0x7a2f8a : this.w.m.arena.color);
     this.w.v.group.add(m);
     this.L.push(m);
     this.f = { m, t: 0, who, a: [o.x + (who ? 1.3 : 0.1), 1.1, o.z - 0.3], b: [x, 0.3, z] };
@@ -120,6 +126,10 @@ export class YardToss {
       } else if (on) pt = 1;
       if (pt === 1) y = 0.2 + (0.6 - end) * 0.16;
       f.m.position.set(x, y, o.tz + (on ? end : dz));
+    } else if (o.kind === 'towels') {
+      // Into the laundry cart, or onto the floor.
+      if (Math.abs(dx) < 0.42 && Math.abs(dz) < 0.4) pt = 2;
+      f.m.position.set(pt ? clamp(x, o.x - 0.25, o.x + 0.25) : x, pt ? 0.5 + this.L.length * 0.03 : 0, pt ? clamp(z, o.tz - 0.18, o.tz + 0.18) : z);
     } else {
       const p = PEGS.find(q => Math.hypot(q[0] - dx, q[1] - dz) < 0.2);
       if (p) {
@@ -140,7 +150,9 @@ export class YardToss {
             ? 'In the hole! Three'
             : 'Back peg! Three'
           : pt
-            ? `${pt} on the board`
+            ? o.kind === 'towels'
+              ? 'In the cart!'
+              : `${pt} on the board`
             : 'Off target',
       pt && !f.who ? 'good' : '',
     );

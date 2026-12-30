@@ -569,7 +569,6 @@ export class Match {
       f = 38,
       k = 3.2;
     const m = this.rep ? 'Replay' : o.mode || this.camMode,
-      d = sim.dir(this.rep ? S.poss : S.poss),
       u = S.pl[S.active];
     if (m === 'Replay') {
       const r = this.rep,
@@ -665,6 +664,7 @@ export class Match {
     }
   }
   dispose() {
+    this.posters?.dispose();
     this.arena.dispose();
     this.men.forEach(m => m.h.dispose());
     this.refs.concat(this.staff).forEach(s => s.dispose());

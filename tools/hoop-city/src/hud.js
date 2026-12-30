@@ -2,7 +2,7 @@
 // tags, shot meters, lower thirds, and the camera and replay buttons.
 import * as T from 'three';
 import { h, css } from './ui.js';
-import { roles, abbr } from './data.js';
+import { roles, abbr, hoops } from './data.js';
 import { CAMS } from './match.js';
 import { clamp } from './anim.js';
 import { TIED } from './store.js';
@@ -155,10 +155,10 @@ export const hudMixin = {
     this.bSkip.style.display = s && !this.day.live && (this.mode === 'practice' || (this.mode === 'day' && s.role !== 'press')) ? '' : 'none';
     this.bWalk.style.display = s && (this.roving || s.internOf || this.canRove()) ? '' : 'none';
     this.bWalk.classList.toggle('on', !!this.roving);
-    this.bCam.style.display = live && ['player', 'watch'].includes(s?.role) ? '' : 'none';
-    this.bRep.style.display = live && ['player', 'watch', 'fan'].includes(s?.role) ? '' : 'none';
-    this.bTac.style.display = live && ['player', 'coach'].includes(s?.role) ? '' : 'none';
-    const playing = s?.role === 'player' && live && !this.intro && !this.roving;
+    this.bCam.style.display = live && ['player', 'team', 'watch'].includes(s?.role) ? '' : 'none';
+    this.bRep.style.display = live && ['player', 'team', 'watch', 'fan'].includes(s?.role) ? '' : 'none';
+    this.bTac.style.display = live && ['player', 'team', 'coach'].includes(s?.role) ? '' : 'none';
+    const playing = hoops(s?.role) && live && !this.intro && !this.roving;
     const two = playing && this.sim.p2;
     this.playerPlate(this.plate, playing ? S.active : -1);
     this.playerPlate(this.plate2, two ? S.active2 : -1);
@@ -197,7 +197,7 @@ export const hudMixin = {
             'hype',
             'photographer',
           ].includes(s?.role) &&
-          (tg === 'all' || i === S.ball.owner || (s?.role === 'player' && i === S.active) || (two && i === S.active2));
+          (tg === 'all' || i === S.ball.owner || (hoops(s?.role) && i === S.active) || (two && i === S.active2));
       if (!show) {
         if (e.style.display !== 'none') e.style.display = 'none';
         continue;
@@ -209,7 +209,7 @@ export const hudMixin = {
       }
       const n = (HEAT[this.sim.heat(p)]?.icon || '') + this.sim.info(p).name.split(' ').pop();
       if (e.textContent !== n) e.textContent = n;
-      e.className = s?.role === 'player' && i === S.active ? 'me' : two && i === S.active2 ? 'me two' : '';
+      e.className = hoops(s?.role) && i === S.active ? 'me' : two && i === S.active2 ? 'me two' : '';
       e.style.display = '';
       e.style.transform = `translate(-50%,-100%) translate(${(V.x * 0.5 + 0.5) * W}px,${(0.5 - V.y * 0.5) * HH}px)`;
     }
@@ -256,7 +256,7 @@ export const hudMixin = {
     return Math.max(0, s.dur - s.t);
   },
   cycleCam() {
-    if (!['player', 'watch'].includes(this.shift?.role)) return;
+    if (!['player', 'team', 'watch'].includes(this.shift?.role)) return;
     if (this.day.two) return this.ui.toast('Two players share the broadcast camera');
     const m = this.match;
     this.orbit.x = this.orbit.y = 0;

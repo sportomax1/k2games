@@ -67,6 +67,8 @@ export const modes = {
       this.sim.S = { ...this.sim.S, ...s.S };
       this.sim.bench = s.bench;
       this.day = { ...s.day };
+      // Saved before the two court roles were split.
+      if (this.day.role === 'player' && this.opt.control === 'team') this.day.role = 'team';
       this.mode = 'day';
       this.ui.root.classList.remove('home');
       this.zoom = this.opt.zoom;
@@ -390,7 +392,7 @@ export const modes = {
           () => {
             if (o.dev === 'pad' && !pads()) return this.ui.toast('No controller found. Press a button on it first.', 'bad');
             this.input.second = o.dev;
-            this.beginDay('player', 'live1', { two: o.mode, quick: 1 });
+            this.beginDay('team', 'live1', { two: o.mode, quick: 1 });
           },
           '.cta',
         ),

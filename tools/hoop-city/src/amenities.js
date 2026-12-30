@@ -307,6 +307,7 @@ export const pep = w => {
 };
 
 // ---- the elevator ---------------------------------------------------------------------
+const PASS = 20;
 export class Ride {
   constructor(w, from) {
     Object.assign(this, { w, at: from, to: from, t: 0 });
@@ -320,13 +321,23 @@ export class Ride {
           icon: k,
           label,
           on: i === this.at,
-          sub: i === this.at ? 'You are here' : this.w.floor1?.() === i ? 'Go here' : undefined,
+          sub:
+            i === this.at ? 'You are here' : this.w.floor1() === i ? 'Go here' : this.w.men.stops(FLOORS[i][2]) ? `Pass: ${PASS} credits` : undefined,
         }));
   }
   pick(i) {
     if (this.go || !FLOORS[i]) return;
-    const w = this.w;
-    w.au.click();
+    const w = this.w,
+      room = FLOORS[i][2];
+    if (w.men.stops(room)) {
+      // The button for the private floor wants a pass. The front desk sells them for the night.
+      if (w.app.credits() < PASS) return (w.au.bad(), w.ui.toast(`Level 3 is private. A suite pass is ${PASS} credits`, 'bad'));
+      w.app.setCredits(w.app.credits() - PASS);
+      w.app.day.suite = 1;
+      w.men.pass[room] = 2;
+      w.au.cash();
+      w.ui.toast('Suite pass for the night. Enjoy level 3', 'good');
+    } else w.au.click();
     this.to = i;
     this.go = 1;
     this.t = 0;
