@@ -1,5 +1,6 @@
 // Every job in the building. A shift is one phase of one job: it owns its
 // camera, prompts and scoring, and reports a 0-100 grade when it ends.
+import { Beat, AisleRun, Vendor, Owner, MeetGreet, Memories, March } from './jobs-roam.js';
 import { Maintenance, CFO, Intern } from './jobs-build.js';
 import * as T from 'three';
 import { h } from './ui.js';
@@ -2087,15 +2088,14 @@ export function press(app, key) {
 }
 const SHOW = {
   dj: { pre: ['Intro set', 'house', 118, 'WELCOME'], half: ['Halftime set', 'hype', 112, 'HALFTIME'] },
-  mascot: { pre: ['Welcome show', 'hype', 108, 'HERE COMES HOOPY'], half: ['Halftime show', 'house', 120, 'HALFTIME SHOW'] },
+  mascot: { half: ['Halftime show', 'house', 120, 'HALFTIME SHOW'] },
   cheer: { half: ['Halftime routine', 'hype', 116, 'CHEER SQUAD', CHEER_PADS] },
   band: {
     pre: ['Sound check', 'band', 112, 'WELCOME', BAND_PADS],
     half: ['Halftime march', 'band', 118, 'THE BAND', BAND_PADS],
-    post: ['Victory march', 'band', 124, 'GOOD NIGHT', BAND_PADS],
   },
   hype: { half: ['Fan dance-off', 'hype', 118, 'DANCE-OFF'] },
-  fan: { half: ['Fan cam', 'house', 116, 'FAN CAM'], post: ['Post-game party', 'hype', 112, 'THANK YOU FANS'] },
+  fan: { half: ['Fan cam', 'house', 116, 'FAN CAM'] },
 };
 let HalfCourt, Shows;
 export function makeShift(app, role, key) {
@@ -2112,6 +2112,7 @@ export function makeShift(app, role, key) {
     case 'fan':
       if (live) return new FanLive(app, key);
       if (key === 'pre') return new FanPre(app, key);
+      if (key === 'post') return new Memories(app, key);
       if (key === 'half') return new (HalfCourt ??= halfCourt(Drill))(app, key);
       break;
     case 'dj':
@@ -2119,12 +2120,13 @@ export function makeShift(app, role, key) {
       break;
     case 'mascot':
       if (live) return new MascotLive(app, key);
+      if (key === 'pre') return new MeetGreet(app, key);
       if (key === 'half') return new Trampoline(app, key);
       break;
     case 'broadcaster':
       return live ? new Director(app, key) : key === 'pre' ? new CamOp(app, key) : new Studio(app, key);
     case 'concessions':
-      return new Concessions(app, key);
+      return key === 'live1' ? new Vendor(app, key) : new Concessions(app, key);
     case 'parking':
       return key === 'post' ? new ParkingOut(app, key) : new ParkingIn(app, key);
     case 'maintenance':
@@ -2142,7 +2144,7 @@ export function makeShift(app, role, key) {
     case 'tickets':
       return new BoxOffice(app, key);
     case 'usher':
-      return new Usher(app, key);
+      return key === 'live1' ? new AisleRun(app, key) : new Usher(app, key);
     case 'clock':
       return live ? new ClockLive(app, key) : new ClockTest(app, key);
     case 'stats':
@@ -2168,14 +2170,15 @@ export function makeShift(app, role, key) {
         })(app, key);
       break;
     case 'security':
-      return key === 'pre' ? new GateShift(app, key) : new Patrol(app, key);
+      return key === 'pre' ? new GateShift(app, key) : key === 'live1' ? new Beat(app, key) : new Patrol(app, key);
     case 'gm':
-      return live ? new CamOp(app, key) : key === 'post' ? new Stars(app, key) : new Rounds(app, key);
+      return live ? new CamOp(app, key) : key === 'post' ? new Stars(app, key) : key === 'half' ? new Owner(app, key) : new Rounds(app, key);
     case 'operations':
       return live || key === 'pre' ? new ControlRoom(app, key) : new FloorCrew(app, key);
   }
   if (role === 'cheer' && key !== 'half') return new Cheer(app, key);
   if (role === 'band' && live) return new BandLive(app, key);
+  if (role === 'band' && key === 'post') return new March(app, key);
   const [title, style, bpm, bigText, labels] = SHOW[role][key];
   if (labels)
     return new (Shows ??= shows(RhythmShow))[role](app, key, { who: role, title, style, bpm, bigText, labels, goal: 'Hit the pads on the beat.' });

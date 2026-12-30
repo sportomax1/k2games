@@ -21,13 +21,13 @@ const SHIFTS = [
 ];
 // Who else is on shift with you.
 const CREW = {
-  concessions: 'A coworker takes orders alongside you.',
+  concessions: 'In the kitchen, a coworker takes orders alongside you.',
   store: 'A clerk restocks, and covers the register when you step away.',
   marketing: 'An assistant takes the jobs you are not heading for.',
   couch: 'Your friends are on the couch. They want snacks.',
   parking: 'A second marshal covers the lanes you are not in.',
   tickets: 'Another usher takes the next group round.',
-  security: 'Your partner takes whatever you are not heading for.',
+  security: 'At the gate and courtside, your partner takes whatever you are not heading for.',
   operations: 'You have a colleague at the desks and a floor crew.',
   cheer: 'Four squad members follow you, eight at halftime.',
   band: 'Seven bandmates follow your lead.',
@@ -40,7 +40,7 @@ const CREW = {
   hype: 'Two crewmates throw shirts at each end.',
   singer: 'A color guard before the game, dancers at halftime.',
   photographer: 'A second shooter covers the far baseline.',
-  usher: 'Another usher walks groups round with you.',
+  usher: 'Down in the bowl, another usher walks groups round with you.',
 };
 const GROUPS = { game: 'Game rules', picture: 'Picture', screen: 'On screen', sound: 'Sound and feel' };
 
@@ -934,7 +934,10 @@ export const menusMixin = {
           ),
           D('Free throws and tip-off', 'Same timing as a jump shot: release or tap in the green.'),
           D('Everyone else', 'Labeled buttons change with the job. Numbers 1 to 5 or the D-pad pick options, and you can tap objects in the scene.'),
-          D('Look around', 'Drag or use the right stick to look, pinch or scroll to zoom.'),
+          D(
+            'Look around',
+            'Right stick on a controller, the eye pad on a touch screen, J L I K or a right-button drag at a desk. V, R3 or a tap on the eye looks straight ahead. Pinch or scroll to zoom.',
+          ),
           D(
             'Two players',
             'Head to head or on the same team, with a controller each or both on one keyboard: player 2 uses the arrow keys, Enter, slash, full stop and comma.',

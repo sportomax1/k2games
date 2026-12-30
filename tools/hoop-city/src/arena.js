@@ -4,7 +4,7 @@ import { pack } from './assets.js';
 import { Human, shade } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
 import { teams, logo, nick, abbr, city } from './data.js';
-import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, off, near } from './ring.js';
+import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, SKY, off, near } from './ring.js';
 import { concourse } from './concourse.js';
 
 export const COURT = { L: 14.3256, W: 7.62, RIMX: 12.7254, RIMY: 3.05, R3: 7.239, C3: 6.7056, FT: 8.5344, KEY: 2.4384, BOARD: 13.105 };
@@ -638,7 +638,9 @@ export class Arena {
     this.suites = band(13, 5.6, 7.9, new T.MeshBasicMaterial({ map: ctex(c, true), color: 0x9a9a9a }), 12, PORTS, PORT_W + 0.1);
     band(12.98, 5.2, 5.7, new T.MeshLambertMaterial({ color: 0x1b2028 }), 1, PORTS, PORT_W + 0.1);
     band(12.99, 7.6, 7.95, new T.MeshLambertMaterial({ color: 0x1b2028 }), 1);
-    band(24.4, 15, 25, new T.MeshLambertMaterial({ color: 0x0d1016, side: T.DoubleSide }), 1);
+    // The back wall of the building stands behind the upper concourse.
+    band(SKY.o, SKY.y, 25, new T.MeshLambertMaterial({ color: 0x2f3a4b, emissive: 0x161d29, side: T.DoubleSide }), 1);
+    band(23.6, 15.8, SKY.y, new T.MeshLambertMaterial({ color: 0x343b47, side: T.DoubleSide }), 1);
     [this.ledC, this.ledX] = cv(2048, 64);
     this.ledT = ctex(this.ledC, true);
     this.ledM = new T.MeshBasicMaterial({ map: this.ledT, toneMapped: true });

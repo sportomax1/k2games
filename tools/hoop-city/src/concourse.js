@@ -2,27 +2,53 @@
 // concourse with its shops and offices, and the escalators to the upper deck.
 import * as T from 'three';
 import { mergeBoxes } from './arena.js';
-import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS } from './ring.js';
+import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS, SKY, GATE, LIFTS } from './ring.js';
 import { sign, tiles, cyl, glow } from './venues.js';
 import { shade } from './human.js';
 
 const PI = Math.PI;
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
 // What stands along the concourse wall. `to` names the room behind the door (see rooms.js).
+// `play` is something to do right there.
 export const SHOPS = [
   { to: 'kitchen', name: 'HOOP CITY EATS', c: 0xb9382c },
   { to: 'store', name: 'TEAM STORE', c: 0 },
-  { to: 'gate', name: 'MAIN ENTRANCE', c: 0x2b4f86 },
+  { to: 'locker', name: 'PLAYERS ONLY', c: 0x2b4f86, staff: 1 },
   { to: 'control', name: 'BUILDING CONTROL', c: 0x2f7a55, staff: 1 },
   { to: 'kitchen', name: 'CORNER GRILL', c: 0xc9792b },
   { to: 'office', name: 'FRONT OFFICE', c: 0x3a3f58, staff: 1 },
   { to: 'press', name: 'MEDIA ROOM', c: 0x5b3a78, staff: 1 },
-  { to: 'lot', name: 'PARKING LOT', c: 0x4a5563 },
+  { play: 'hoops', name: 'HOOP SHOT ARCADE', c: 0x7a2f8a },
+];
+// The stands of the upper concourse, against its outer wall.
+export const STANDS = [
+  { i: 1.5, k: 'grill', name: 'SKYLINE GRILL', c: 0xb9382c, label: 'Buy a snack' },
+  { i: 4.5, k: 'hoops', name: 'HOOP SHOT', c: 0x7a2f8a, label: 'Hold to shoot' },
+  { i: 7.5, k: 'photo', name: 'PHOTO WALL', c: 0xd6336c, label: 'Strike a pose' },
+  { i: 10.5, k: 'scoops', name: 'SCOOPS', c: 0x2f8fa8, label: 'Buy ice cream' },
+  { i: 13.5, k: 'grill', name: 'TOP ROW TACOS', c: 0xc9792b, label: 'Buy a snack' },
+  { i: 16.5, k: 'wheel', name: 'LUCKY SPIN', c: 0x2f7a55, label: 'Hold to spin the wheel' },
+  { i: 19.5, k: 'champs', name: 'HALL OF CHAMPIONS', c: 0x8a6a1f, label: 'Look at the trophies' },
+  { i: 22.5, k: 'hoops', name: 'HOOP SHOT', c: 0x7a2f8a, label: 'Hold to shoot' },
 ];
 export const spotAt = (o, i, d = 0) => {
   const [x, z, a] = ringAt(o, i / SECTIONS + d / ringLen(o));
   return { x, z, a };
 };
+const box0 = (w, h, d, x, y, z) => new T.BoxGeometry(w, h, d).translate(x, y, z);
+// Two shooting machines: a ramp, a backboard and a rim each.
+const arcade = (box, lam, col) =>
+  [-1.5, 1.5].flatMap(x => {
+    const rim = new T.Mesh(new T.TorusGeometry(0.2, 0.022, 10, 36).rotateX(PI / 2), new T.MeshBasicMaterial({ color: 0xff6a1f }));
+    rim.position.set(x, 1.95, 0.55);
+    return [
+      new T.Mesh(box(1.5, 0.75, 1, x, 0.37, 0.75), lam(0x20252d)),
+      new T.Mesh(box(1.5, 0.06, 1, x, 0.78, 0.75), lam(shade(col, 0.9))),
+      new T.Mesh(box(1.1, 0.8, 0.05, x, 2.2, 0.3), lam(0xf2f4f7)),
+      new T.Mesh(box(0.42, 0.3, 0.06, x, 2.12, 0.31), lam(shade(col, 0.9))),
+      rim,
+    ];
+  });
 export function concourse(ar, band, low) {
   const g = new T.Group(),
     lam = (c, o) => new T.MeshLambertMaterial({ color: c, ...o }),
@@ -172,6 +198,8 @@ export function concourse(ar, band, low) {
       }
       f.add(...L, new T.Mesh(box(4.9, 0.6, 0.6, -1.1, 0.3, 0.6), lam(0x8d6844)));
       door(2.55);
+    } else if (s.play) {
+      f.add(...arcade(box, lam, col));
     } else {
       door(-0.62, 1.2, -1);
       door(0.62, 1.2, 1);
@@ -184,10 +212,145 @@ export function concourse(ar, band, low) {
     inn.add(f);
     return { ...s, i: FRONTS[n], g: f };
   });
+  // ---- the main entrance, in the glass. Flat and facing in, so it never blocks a camera behind it.
+  {
+    const p = spotAt(GATE.o + 0.12, GATE.i),
+      d = new T.Group(),
+      face = (w, h, m, x, y, z = 0) => {
+        const q = new T.Mesh(new T.PlaneGeometry(w, h), m);
+        q.position.set(x, y, z);
+        d.add(q);
+        return q;
+      };
+    d.position.set(p.x, HALL.y, p.z);
+    d.rotation.y = p.a;
+    face(5.4, 3.5, lam(shade(col, 0.7)), 0, 1.75);
+    for (const s of [-1, 1]) {
+      face(1.45, 2.4, new T.MeshBasicMaterial({ color: 0xcfe2f2 }), s * 0.76, 1.2, 0.02);
+      const leaf = face(1.42, 2.4, lam(0x5b7387), s * 0.76, 1.2, 0.05);
+      (ar.leaves ??= []).push({ n: 'gate', leaf, x: s * 0.76, d: s * 1.35, k: 0 });
+    }
+    const a = sign(['MAIN ENTRANCE'], 4.8, 0.5, '#11151c', '#ffffff'),
+      b = sign(['SECURITY  ·  PARKING LOT'], 4.8, 0.32, '#1d7a45', '#ffffff');
+    a.position.set(0, 3.08, 0.04);
+    b.position.set(0, 2.63, 0.04);
+    d.add(a, b);
+    g.add(d);
+  }
+  // ---- elevators: one shaft, a pair of doors on each concourse
+  for (const i of LIFTS)
+    for (const [o, y, up] of [
+      [HALL.o + 0.12, HALL.y, 1],
+      [SKY.o - 0.5, SKY.y, 0],
+    ]) {
+      const p = spotAt(o, i),
+        d = new T.Group();
+      d.position.set(p.x, y, p.z);
+      d.rotation.y = p.a;
+      const pl = (w, h, m, x, yy, z) => d.add(new T.Mesh(new T.PlaneGeometry(w, h).translate(x, yy, z), m));
+      pl(2.5, 3.1, lam(0x39424f), 0, 1.55, 0);
+      for (const s of [-1, 1]) pl(0.86, 2.2, lam(0xb8c0cb), s * 0.44, 1.1, 0.02);
+      pl(0.02, 2.2, lam(0x20252d), 0, 1.1, 0.03);
+      const s = sign([up ? '▲ UPPER CONCOURSE' : '▼ LOWER CONCOURSE'], 2.3, 0.36, '#0f1318', '#ffd34d');
+      s.position.set(0, 2.62, 0.03);
+      d.add(s);
+      g.add(d);
+    }
+  // ---- the upper concourse: floor, a rail behind the last row, lights and stands
+  fl(SKY.i, SKY.o + 0.1, SKY.y - 0.005, lam(0xffffff, { map: tile, side: T.DoubleSide }), 6);
+  fl(25, 25.25, SKY.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
+  {
+    const R1 = SECTIONS * 8,
+      rail = new T.InstancedMesh(
+        mergeBoxes([box0(0.96, 0.06, 0.06, 0, 0.98, 0), box0(0.96, 0.03, 0.03, 0, 0.55, 0), box0(0.05, 0.98, 0.05, 0, 0.49, 0)]),
+        lam(0xaab3bf),
+        R1,
+      ),
+      lamp = new T.InstancedMesh(new T.BoxGeometry(2.2, 0.06, 0.3), glow(0xffe9c4, 1.6), 72);
+    for (let i = 0; i < R1; i++) {
+      const u = ((i + 0.5) / R1) * SECTIONS,
+        gap = Math.abs(u - Math.round(u)) < 0.1,
+        [x, z, a] = ringAt(SKY.i - 0.02, u / SECTIONS);
+      put(rail, i, x, SKY.y, z, a, gap ? new T.Vector3(0.001, 0.001, 0.001) : new T.Vector3(ringLen(SKY.i) / R1, 1, 1));
+    }
+    for (let i = 0; i < 72; i++) {
+      const [x, z, a] = ringAt(27.6, i / 72);
+      put(lamp, i, x, 20.4, z, a);
+    }
+    rail.frustumCulled = lamp.frustumCulled = false;
+    g.add(rail, lamp);
+  }
+  ar.stands = STANDS.map(s => {
+    const p = spotAt(SKY.o - 0.1, s.i),
+      f = new T.Group(),
+      b = (w, h, d, x, y, z, m) => f.add(new T.Mesh(box0(w, h, d, x, y, z), m));
+    f.position.set(p.x, SKY.y, p.z);
+    f.rotation.y = p.a;
+    b(6.6, 3.3, 0.1, 0, 1.65, 0, lam(shade(s.c, 0.55)));
+    b(6.9, 0.7, 1.3, 0, 3.15, 0.6, lam(s.c));
+    for (const x of [-3.3, 3.3]) b(0.25, 2.9, 1.2, x, 1.45, 0.6, lam(s.c));
+    b(6.2, 0.05, 0.12, 0, 2.76, 1.15, glow(0xfff0d0, 2));
+    const t = sign([s.name], 5.4, 0.5, css(shade(s.c, 0.75)), '#ffffff');
+    t.position.set(0, 3.15, 1.27);
+    f.add(t);
+    if (s.k === 'hoops') f.add(...arcade(box0, lam, col));
+    else if (s.k === 'photo') {
+      const w = sign(['HOOP CITY', 'I WAS HERE'], 4.6, 1.9, css(col), '#ffffff');
+      w.position.set(0, 1.45, 0.08);
+      f.add(w);
+    } else if (s.k === 'champs') {
+      b(5.6, 0.9, 0.6, 0, 0.45, 0.5, lam(0x20252d));
+      for (let k = 0; k < 5; k++) {
+        const c = new T.Mesh(
+          new T.LatheGeometry(
+            [
+              [0.12, 0],
+              [0.12, 0.05],
+              [0.03, 0.1],
+              [0.03, 0.22],
+              [0.1, 0.34],
+              [0.15, 0.5],
+              [0.13, 0.52],
+              [0.0, 0.4],
+            ].map(q => new T.Vector2(...q)),
+            32,
+          ),
+          new T.MeshStandardMaterial({ color: 0xe0b23a, metalness: 0.9, roughness: 0.22, emissive: 0x4a3200 }),
+        );
+        c.position.set(-2.1 + k * 1.05, 0.92, 0.5);
+        f.add(c);
+      }
+    } else if (s.k === 'wheel') {
+      const w = (f.wheel = new T.Group());
+      for (let k = 0; k < 10; k++)
+        w.add(
+          new T.Mesh(
+            new T.CircleGeometry(1, 12, (k * PI) / 5, PI / 5),
+            new T.MeshBasicMaterial({ color: [0xe0453a, 0xf2f3f5, 0xf2b53a, 0x3a6fd0, 0x2f9a5a][k % 5] }),
+          ),
+        );
+      w.position.set(0, 1.5, 0.3);
+      f.add(w, new T.Mesh(new T.ConeGeometry(0.1, 0.25, 16).rotateZ(PI).translate(0, 2.55, 0.34), lam(0xffffff)));
+    } else {
+      b(5.6, 1.02, 0.6, 0, 0.51, 0.95, lam(s.c));
+      b(5.75, 0.06, 0.75, 0, 1.05, 0.95, lam(0xe7e9ec));
+      const m = sign(
+        s.k === 'scoops' ? ['VANILLA  CHOCOLATE', 'STRAWBERRY  MINT'] : ['BURGERS  NACHOS', 'HOT DOGS  SODA'],
+        4.2,
+        0.72,
+        '#11151c',
+        '#ffe9b8',
+      );
+      m.position.set(0, 1.95, 0.08);
+      f.add(m);
+    }
+    g.add(f);
+    return { ...s, g: f };
+  });
   // ---- benches, planters and bins round the outside
   const bench = [],
     pot = [];
-  for (let i = 0; i < 24; i++) if (!BANKS.includes(i)) (i % 2 ? bench : pot).push(spotAt(21.6, i + 0.1));
+  for (let i = 0; i < 24; i++) if (!BANKS.includes(i) && i !== 7) (i % 2 ? bench : pot).push(spotAt(21.6, i + 0.1));
   const im = (geo, mat, L, y) => {
     const m = new T.InstancedMesh(geo, mat, L.length);
     L.forEach((p, i) => put(m, i, p.x, y, p.z, p.a));

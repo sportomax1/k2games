@@ -3,7 +3,7 @@
 //   bowl  the court, the apron, the lower rows and the walkway above them
 //   hall  the concourse behind the suites
 //   ramp  one of the escalator and stair banks between the hall and the upper deck
-//   up    the upper deck
+//   up    the upper deck, and the upper concourse behind its last row
 const PI = Math.PI;
 export const A = 13,
   B = 6,
@@ -85,6 +85,11 @@ export const PORTS = [0, 3, 6, 9, 12, 15, 18, 21]; // aisles that lead out to th
 export const BANKS = [2, 8, 14, 20]; // aisles above which the escalators come up
 export const RAMP = { lo: 23, hi: 15, y1: 9.9, w: 1.8 };
 export const PORT_W = 1.3;
+// The upper concourse: from behind the last row out to its own ring of stands.
+export const SKY = { y: 16.5, i: 23.62, o: 32, lim: 30.2 };
+// The way in from outside, through the glass of the lower concourse. Then the elevators.
+export const GATE = { o: 24.2, i: 7.15, w: 1.5 };
+export const LIFTS = [3.55, 9.55, 15.55, 21.55];
 const wrap = d => d - Math.round(d);
 const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 // Metres along the ring from section line i, positive counter-clockwise.
@@ -218,7 +223,17 @@ export function step(p, nx, nz, blocks = TABLES) {
       else if (was.o > 15.5) u = was.u;
       else o = 15.4;
     }
-    p.row = seats(p, 1, was, cl(o, 13.45, 23.4), u, a, dr, dt);
+    if (was.o >= SKY.i || (o > 23.5 && p.row == null && Math.abs(off(o, u, a)) < 0.6)) {
+      // Out on the upper concourse. Steps lead back down at every aisle; a rail runs between them.
+      p.row = null;
+      if (o < SKY.i) {
+        if (Math.abs(off(o, u, a)) < 0.6) o = Math.min(o, SKY.i - 0.02);
+        else o = SKY.i;
+      }
+      free(p, Math.min(o, SKY.lim), u);
+      return grade(p);
+    }
+    p.row = seats(p, 1, was, cl(o, 13.45, 23.6), u, a, dr, dt);
   }
   return grade(p);
 }
@@ -251,6 +266,7 @@ export function grade(p) {
     const t = TIERS[p.lv === 'up' ? 1 : 0],
       k = (o - t.o) / t.d;
     if (p.lv === 'bowl' && o >= TOP) p.y = HALL.y;
+    else if (p.lv === 'up' && o >= SKY.i) p.y = SKY.y;
     else if (k < 0) p.y = p.lv === 'up' ? t.y : Math.max(0, cl((o + 0.4) / 0.4, 0, 1) * t.y);
     else p.y = t.y + (p.row != null ? p.row : cl(k - 0.5, 0, t.rows - 1)) * t.h;
   }
@@ -273,7 +289,18 @@ export function guide(p, q) {
     bank = near(q.lv === 'up' ? t.u : c.u, BANKS);
   if (p.lv === 'ramp') return q.lv === 'up' ? at(RAMP.hi - 0.3, p.bank, -1.2) : at(RAMP.lo + 0.4, p.bank, 1.2);
   if (p.lv === 'up') {
-    const lane = 15.2;
+    const lane = 15.2,
+      sky = t.o >= SKY.i && q.lv === 'up';
+    if (c.o >= SKY.i - 0.05) {
+      if (sky) return Math.abs(wrap(t.u - c.u)) * ringLen(26) < 5 ? [q.x, q.z] : round(26.2, t.u, [q.x, q.z], 3);
+      return climb(p, c, 23, at);
+    }
+    if (sky) {
+      // Off the top of an escalator, the next aisle along is the way up.
+      const a = aisle(c.u);
+      if (c.o < 15.8 && BANKS.includes(a)) return round(lane, (a + 1) / SECTIONS, at(16, a + 1));
+      return climb(p, c, 24.4, at);
+    }
     if (q.lv !== 'up') {
       if (Math.abs(c.o - lane) > 0.3) return climb(p, c, lane, at);
       return round(lane, bank / SECTIONS + 1.2 / ringLen(lane), at(17, bank, 1.2));

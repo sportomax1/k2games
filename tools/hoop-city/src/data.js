@@ -657,7 +657,7 @@ export const roles = {
     icon: '🙌',
     goal: 'Cheer, call it right, catch a shirt.',
     award: 'Superfan',
-    phases: { pre: 'Courtside rounds', live1: 'Cheer', half: 'Half-court challenge', live2: 'Cheer', post: 'Celebrate' },
+    phases: { pre: 'Courtside rounds', live1: 'Cheer', half: 'Half-court challenge', live2: 'Cheer', post: 'One last lap' },
   },
   couch: {
     name: 'Fan at Home',
@@ -684,7 +684,7 @@ export const roles = {
     icon: '🐻',
     goal: 'Dance, slap hands, fly off a trampoline.',
     award: 'Spirit Award',
-    phases: { pre: 'Welcome show', live1: 'Work the floor', half: 'Trampoline dunks', live2: 'Work the floor' },
+    phases: { pre: 'Meet and greet', live1: 'Work the floor', half: 'Trampoline dunks', live2: 'Work the floor' },
   },
   cheer: {
     name: 'Cheerleader',
@@ -765,7 +765,7 @@ export const roles = {
     icon: '🌭',
     goal: 'Cook, pour and serve before they walk.',
     award: 'Order Ace',
-    phases: { pre: 'Doors open', live1: 'Steady trade', half: 'Halftime rush', live2: 'Last call' },
+    phases: { pre: 'Doors open', live1: 'Work the stands', half: 'Halftime rush', live2: 'Last call' },
   },
   maintenance: {
     name: 'Maintenance',
@@ -805,21 +805,21 @@ export const roles = {
   },
   usher: {
     name: 'Usher',
-    place: 'Courtside sections',
+    place: 'Both decks and concourses',
     group: 'Arena crew',
     icon: '🔦',
     goal: 'Lead fans to their seats and sort out mix-ups.',
     award: 'Best Seat Award',
-    phases: { pre: 'Doors open', live1: 'Late arrivals', half: 'Back to your seats', live2: 'Aisle watch' },
+    phases: { pre: 'Doors open', live1: 'Every aisle', half: 'Back to your seats', live2: 'Aisle watch' },
   },
   security: {
     name: 'Security',
-    place: 'Entry gate',
+    place: 'Gate and the whole building',
     group: 'Arena crew',
     icon: '🛡️',
     goal: 'Check guests, carry, lead and calm.',
     award: 'Safe Arena Award',
-    phases: { pre: 'Gate screening', live1: 'Floor patrol', live2: 'Floor patrol', post: 'Safe exit' },
+    phases: { pre: 'Gate screening', live1: 'Walk the beat', live2: 'Floor patrol', post: 'Safe exit' },
   },
   gm: {
     name: 'General Manager',

@@ -1,5 +1,5 @@
 // One set of action slots for every role, fed by keyboard, gamepad and touch.
-export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam'];
+export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam', 'ahead'];
 export const SLOT_NAMES = {
   shoot: 'Shoot / main action',
   pass: 'Pass / second action',
@@ -11,10 +11,15 @@ export const SLOT_NAMES = {
   camera: 'Change camera',
   pause: 'Pause',
   roam: 'Leave or return to your post',
+  ahead: 'Look straight ahead',
   up: 'Move up',
   down: 'Move down',
   left: 'Move left',
   right: 'Move right',
+  lookl: 'Look left',
+  lookr: 'Look right',
+  looku: 'Look up',
+  lookd: 'Look down',
 };
 const base = {
   shoot: ['Space'],
@@ -27,10 +32,15 @@ const base = {
   camera: ['KeyC'],
   pause: ['Escape', 'KeyP'],
   roam: ['KeyG'],
+  ahead: ['KeyV'],
   up: ['KeyW', 'ArrowUp'],
   down: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
+  lookl: ['KeyJ', 'Numpad4'],
+  lookr: ['KeyL', 'Numpad6'],
+  looku: ['KeyI', 'Numpad8'],
+  lookd: ['KeyK', 'Numpad2'],
 };
 export const PRESETS = {
   WASD: base,
@@ -56,10 +66,14 @@ export const PRESETS = {
     down: ['ArrowDown', 'KeyK'],
     left: ['ArrowLeft', 'KeyJ'],
     right: ['ArrowRight', 'KeyL'],
+    lookl: ['Numpad4'],
+    lookr: ['Numpad6'],
+    looku: ['Numpad8'],
+    lookd: ['Numpad2'],
   },
 };
 export const PADMAPS = { 'Pro (X shoot)': { shoot: 2, pass: 0, steal: 1, skill: 3 }, 'Simple (A shoot)': { shoot: 0, pass: 1, steal: 2, skill: 3 } };
-const PADREST = { switch: 4, sprint: 7, timeout: 6, camera: 8, pause: 9, roam: 10 };
+const PADREST = { switch: 4, sprint: 7, timeout: 6, camera: 8, pause: 9, roam: 10, ahead: 11 };
 export const keyName = c =>
   c
     .replace(/^Key|^Digit/, '')
@@ -84,8 +98,8 @@ const KB2 = {
   ShiftRight: 'sprint',
   Quote: 'switch',
 };
-const XB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3'],
-  PS = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3'];
+const XB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3'],
+  PS = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3'];
 
 export class Input {
   // h: {down(slot), up(slot), choice(n), nav(dx,dy), accept(), back(), modal()}
@@ -98,6 +112,9 @@ export class Input {
     this.held = new Set();
     this.stick = { x: 0, y: 0 };
     this.touch = { x: 0, y: 0, run: false };
+    // The second stick: where you look. Right stick, look keys or the look pad on screen.
+    this.eye = { x: 0, y: 0 };
+    this.look = [0, 0];
     this.pb = [];
     this.move = { x: 0, y: 0 };
     this.capture = null;
@@ -153,7 +170,7 @@ export class Input {
         return;
       }
       const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-      if (n) {
+      if (n && !(s && e.code[0] === 'N')) {
         this.h.choice(+n[1] - 1);
         return;
       }
@@ -217,6 +234,7 @@ export class Input {
     this.p2.held.clear();
     this.touch.x = this.touch.y = 0;
     this.touch.run = false;
+    this.eye.x = this.eye.y = 0;
   }
   isDown(s) {
     return this.held.has(s) || this.held.has('t:' + s);
@@ -243,7 +261,9 @@ export class Input {
       gp = this.h.modal() ? pads.find(g => g.buttons.some(b => b.pressed) || Math.abs(g.axes[1]) > 0.5) || pads[0] : pads.find(g => g !== pad2);
     this.poll2(pad2);
     let gx = 0,
-      gy = 0;
+      gy = 0,
+      rx = 0,
+      ry = 0;
     if (gp) {
       // A different controller taking over must not fire the buttons it is already holding.
       if (gp.index !== this.padIdx) {
@@ -262,8 +282,8 @@ export class Input {
         gx = x * k;
         gy = y * k;
       }
-      this.look = [gp.axes[2] || 0, gp.axes[3] || 0].map(v => (Math.abs(v) < 0.2 ? 0 : v));
-      if (B.some(Boolean) || m > 0.5) this.setDev('pad');
+      [rx, ry] = [gp.axes[2] || 0, gp.axes[3] || 0].map(v => (Math.abs(v) < 0.2 ? 0 : v));
+      if (B.some(Boolean) || m > 0.5 || rx || ry) this.setDev('pad');
       if (this.h.modal()) {
         this.rep = (this.rep || 0) - dt;
         const dx = (B[15] ? 1 : 0) - (B[14] ? 1 : 0) || (Math.abs(gx) > 0.6 ? Math.sign(gx) : 0),
@@ -311,6 +331,7 @@ export class Input {
     }
     this.move.x = x;
     this.move.y = y;
+    this.look = [rx + k('lookr') - k('lookl') + this.eye.x, ry + k('lookd') - k('looku') + this.eye.y].map(v => Math.max(-1, Math.min(1, v)));
     this.sprint = this.held.has('sprint') || this.touch.run;
   }
   poll2(g) {

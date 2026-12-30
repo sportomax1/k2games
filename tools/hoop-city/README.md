@@ -20,9 +20,13 @@ the files in `src/`, then rebuild:
   `hands.js` is drag, drop, hold and draw for mouse, touch, keys and controllers.
 - `ring.js` is the plan of the building (seating bowl, concourse, escalators, upper deck):
   `step` moves somebody through it, `guide` finds the way. `concourse.js` draws it and
-  `rooms.js` lists the rooms behind the doors.
+  `rooms.js` lists the rooms behind the doors. The way in is parking lot, security,
+  lower concourse, then escalators or elevators to the upper deck and upper concourse.
 - `world.js`: walking anywhere. `Rove` stands in for any job while its owner wanders off,
   with whistles, technical fouls, security and what it costs (`conduct`).
+- `doormen.js`: the guards on staff-only doors. `mini.js`: short on-the-spot tasks (mash,
+  sequence, balance, find with the look stick, read and decide). `jobs-roam.js`: jobs that
+  take calls all over the building and use them.
 - `jobs-build.js`: maintenance, the intern (short stints of other jobs) and the CFO.
 - `jobs-store.js`: the team store (`aisles.js` is its floor plan). `jobs-promo.js`: marketing.
   `jobs-home.js`: the fan at home. `office.js`: the business office set.

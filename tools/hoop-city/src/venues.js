@@ -674,7 +674,7 @@ export class Lot extends Venue {
       [16, -9],
       [-16, 9],
       [16, 9],
-      [0, -9],
+      [6.4, -16.5],
     ];
     for (const [px, pz] of lamps) {
       add(g, cyl(0.09, 0.14, 8, 14), M(0x59616c, 0.4, 0.7), px, 4, pz);

@@ -12,6 +12,8 @@ const R = new T.Raycaster();
 const P = new T.Vector2();
 const FLOOR = new T.Plane(new T.Vector3(0, 1, 0), 0);
 const OUT = new T.Vector3();
+const CP = new T.Vector3();
+const CL = new T.Vector3();
 
 // Next point on the way round furniture: the best corner of whatever blocks the straight line.
 export function detour(blocks, fx, fz, x, z, box) {
@@ -159,8 +161,38 @@ export class Walk extends Station {
   }
   // Stick to world directions. Seen from the far side of the court, left and right swap over.
   stick(I) {
-    const fl = this.o.flip ? -1 : 1;
-    return [I.move.x * fl, I.move.y * fl];
+    const a = this.app.orbit.x + this.base0(),
+      c = Math.cos(a),
+      s = Math.sin(a);
+    return [I.move.x * c + I.move.y * s, -I.move.x * s + I.move.y * c];
+  }
+  // Which way the camera looks before you turn it.
+  base0() {
+    return this.o.flip ? Math.PI : 0;
+  }
+  // Turn a camera around the person it follows. The further you turn, the closer it comes
+  // in behind the shoulder, so any corner of a room can be looked at.
+  swing(p, l) {
+    const o = this.app.orbit;
+    if (!o.x && !o.y) return;
+    const y0 = this.o.y || 0,
+      f = this.o.flip ? -1 : 1,
+      k = Math.min(1, Math.abs(wrap(o.x)) / 0.8),
+      K = k * k * (3 - 2 * k),
+      z = this.app.zoom,
+      c = Math.cos(o.x),
+      s = Math.sin(o.x),
+      w = this.o.wide ? 1.5 : 1,
+      a = [lerp(p.x - this.x, 0, K), lerp(p.y - y0, 2.5 * z * w, K), lerp(p.z - this.z, 4.1 * z * w * f, K)],
+      b = [lerp(l.x - this.x, 0, K), lerp(l.y - y0, 1.35, K), lerp(l.z - this.z, -2.4 * f, K)],
+      B = this.o.box;
+    p.set(this.x + a[0] * c + a[2] * s, y0 + Math.max(0.5, a[1] + o.y * 2.6), this.z - a[0] * s + a[2] * c);
+    l.set(this.x + b[0] * c + b[2] * s, y0 + b[1] - o.y * 1.9, this.z - b[0] * s + b[2] * c);
+    if (this.v && K > 0) {
+      const m = this.o.wide ? 5 : 0.9;
+      p.x = lerp(p.x, clamp(p.x, B[0] - m, B[2] + m), K);
+      p.z = Math.max(p.z, B[1] - m);
+    }
   }
   sx(s) {
     return typeof s.x === 'function' ? s.x() : s.x;
@@ -189,6 +221,7 @@ export class Walk extends Station {
     const q = this.second?.();
     return {
       stick: true,
+      eye: true,
       slots: {
         ...(l ? { shoot: l } : this.idleAct && !this.at ? { shoot: this.idleAct() } : {}),
         ...(q ? { pass: q } : {}),
@@ -254,9 +287,17 @@ export class Walk extends Station {
       }
     }
     this.bound?.();
+    if (o.exitTop != null) {
+      const go = this.z <= o.box[1] + 0.05 && Math.abs(this.x - o.exitTop) < 1.4 && this.stick(this.app.input)[1] < -0.5 && !this.work;
+      this.outT = go ? (this.outT || 0) + dt : 0;
+      if (this.outT > 0.3) {
+        this.outT = 0;
+        this.app.rove?.();
+      }
+    }
     // Out of the door of an indoor job.
     if (o.exit != null) {
-      const go = this.z >= o.box[3] - 0.05 && Math.abs(this.x - o.exit) < 1.1 && this.app.input.move.y > 0.5 && !this.work;
+      const go = this.z >= o.box[3] - 0.05 && Math.abs(this.x - o.exit) < 1.1 && this.stick(this.app.input)[1] > 0.5 && !this.work;
       this.outT = go ? (this.outT || 0) + dt : 0;
       if (this.outT > 0.3) {
         this.outT = 0;
@@ -379,23 +420,21 @@ export class Walk extends Station {
     const tx = clamp(this.x, ...lim),
       tz = lerp(this.z, c.cz ?? this.z, c.k ?? 0.35);
     if (!this.v) {
-      return this.m.camera(cam, dt, this.sim, {
-        mode: 'Custom',
-        pose: [
-          [tx * (c.sx ?? 1), c.h * zoom + (o.y || 0), o.flip ? Math.max(-13.5, tz - c.d * zoom) : tz + c.d * zoom],
-          [tx, (c.ly ?? 0.9) + (o.y || 0), tz - (c.ahead ?? 0.6) * (o.flip ? -1 : 1)],
-          c.f,
-          5,
-        ],
-      });
+      CP.set(tx * (c.sx ?? 1), c.h * zoom + (o.y || 0), o.flip ? Math.max(-13.5, tz - c.d * zoom) : tz + c.d * zoom);
+      CL.set(tx, (c.ly ?? 0.9) + (o.y || 0), tz - (c.ahead ?? 0.6) * (o.flip ? -1 : 1));
+      this.swing(CP, CL);
+      return this.m.camera(cam, dt, this.sim, { mode: 'Custom', pose: [CP.toArray(), CL.toArray(), c.f, this.app.orbit.x ? 8 : 5] });
     }
     const s = (this.cs ??= { x: tx, z: tz }),
       e = 1 - Math.exp(-dt * 5);
     s.x += (tx - s.x) * e;
     s.z += (tz - s.z) * e;
     const k = port ? c.port || 1.3 : 1;
-    cam.position.set(s.x, c.h * zoom * k, s.z + c.d * zoom * k);
-    cam.lookAt(s.x, c.ly ?? 0.9, s.z - (c.ahead ?? 0.6));
+    CP.set(s.x, c.h * zoom * k, s.z + c.d * zoom * k);
+    CL.set(s.x, c.ly ?? 0.9, s.z - (c.ahead ?? 0.6));
+    this.swing(CP, CL);
+    cam.position.copy(CP);
+    cam.lookAt(CL);
     cam.fov = port ? Math.min(74, c.f * 1.3) : c.f;
     cam.updateProjectionMatrix();
   }

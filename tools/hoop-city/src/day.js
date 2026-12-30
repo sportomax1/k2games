@@ -105,7 +105,8 @@ export const dayMixin = {
     const key = s => {
       if (s === 'move') return touch ? 'Left thumb' : pad ? 'Left stick' : ['up', 'left', 'down', 'right'].map(q => keyName(I.keys[q][0])).join('');
       if (s === 'num') return touch ? 'Tap' : pad ? 'D-pad' : '1–5';
-      if (s === 'look') return pad ? 'Right stick' : 'Drag';
+      if (s === 'look')
+        return pad ? 'Right stick' : touch ? 'Eye pad' : ['looku', 'lookl', 'lookd', 'lookr'].map(q => keyName(I.keys[q][0])).join('');
       if (s === 'drag') return pad ? 'Stick, A' : 'Drag';
       if (s === 'tap') return pad ? 'D-pad' : touch ? 'Tap' : 'Click';
       if (s === 'sprint' && touch) return 'Push past edge';

@@ -7,7 +7,7 @@ import { label } from './station.js';
 import { DEPT, Office } from './office.js';
 import { Walk, Floor } from './walk.js';
 import { World, Body, place, conduct, exitOf } from './world.js';
-import { ringOf, SECTIONS, BANKS, PORTS, FRONTS } from './ring.js';
+import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, GATE } from './ring.js';
 import { mop } from './jobs-crew.js';
 import { pickOne, letter, shuffle } from './shift.js';
 import { clamp } from './anim.js';
@@ -370,7 +370,7 @@ export class Intern extends World {
       this.areas.push({ r, s });
     }
     SHOP.forEach(([to, n, side]) => {
-      const p = place('hall', 14.9, FRONTS[n], side);
+      const p = n < 0 ? place('hall', 23.5, GATE.i) : place('hall', 14.9, FRONTS[n], side);
       for (const r of DOOR[to].filter(ok)) this.areas.push({ r, to, s: { lv: 'hall', x: p.x, z: p.z, gy: p.y, y: 2.1, r: 1.5 } });
     });
     this.pins();
@@ -392,6 +392,7 @@ export class Intern extends World {
     this.frozen = 1;
     this.au.ok();
     await this.app.cut(() => {
+      if (this.v && !this.gone) this.step0(place('hall', 23.2, GATE.i));
       this.busy = 0;
       if (this.gone || this.app.shift !== this) return;
       this.away2 = { p: { ...this.p }, yaw: this.me.yaw };
@@ -470,7 +471,8 @@ export class Intern extends World {
     );
   }
   want() {
-    return this.v ? null : this.goal3?.s;
+    const g = this.goal3;
+    return this.v ? (g?.to === 'lot' ? this.toward('lot') : this.toward('hall')) : g?.s;
   }
   tick() {
     if (this.lvl !== this.p.lv + !!this.v) this.pins();
@@ -508,11 +510,11 @@ export class Intern extends World {
 const SHOP = [
   ['kitchen', 0, 2.55],
   ['store', 1, 2.55],
-  ['gate', 2, 0],
+  ['gate', -1, 0],
   ['control', 3, 0],
   ['office', 5, 0],
   ['press', 6, 0],
-  ['lot', 7, 0],
+  ['lot', -1, 0],
 ];
 
 // ================= CFO ==============================================================

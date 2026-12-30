@@ -285,7 +285,9 @@ const WALK = act => [
   ['move', 'Walk (or tap where to go)'],
   ['sprint', 'Run'],
   ['shoot', act],
+  ['look', 'Look all the way round'],
 ];
+const ROAM = WALK('Do the job you walked up to');
 const DRAG = act => [['drag', act]];
 const BEAT = [['num', 'Hit each pad on the beat']];
 export const CONTROLS = {
@@ -348,10 +350,11 @@ export const CONTROLS = {
       ['move', 'Walk to the spot'],
       ['shoot', 'Hold, release in the green'],
     ],
-    post: BEAT,
+    post: ROAM,
   },
   dj: { live: [...WALK('Pull a record, drop it, scratch'), ['pass', 'Air horn']], all: BEAT },
   mascot: {
+    pre: ROAM,
     live: WALK('Dance, or hold to charge the cannon'),
     half: [
       ['shoot', 'Tap to sprint, then jump and slam'],
@@ -365,7 +368,7 @@ export const CONTROLS = {
     pre: [...WALK('Chant on the beat, hold to throw a stunt'), ['pass', 'Answer']],
     all: BEAT,
   },
-  band: { live: [...WALK('Bring in or quiet a section'), ['pass', 'Fanfare']], all: BEAT },
+  band: { live: [...WALK('Bring in or quiet a section'), ['pass', 'Fanfare']], post: ROAM, all: BEAT },
   broadcaster: {
     live: [
       ['tap', 'Cut to a feed'],
@@ -396,7 +399,10 @@ export const CONTROLS = {
     ],
   },
   intern: { all: [...WALK('Help out at the area you are standing in'), ['roam', 'Leave that job early']] },
-  concessions: { all: [...WALK('Grill, flip, build, pour, pump, serve'), ['camera', 'Game picture size']] },
+  concessions: {
+    live1: [...ROAM, ['num', 'Pick what to carry']],
+    all: [...WALK('Grill, flip, build, pour, pump, serve'), ['camera', 'Game picture size']],
+  },
   parking: { all: [...WALK('Lead, park, wave cars out'), ['camera', 'Game picture size']] },
   store: { all: [...WALK('Scan, take payment, bag, restock'), ['camera', 'Game picture size']] },
   assistant: { half: DRAG('Move ice, water and tape to where it hurts'), all: WALK('Take supplies, hand them over') },
@@ -444,10 +450,15 @@ export const CONTROLS = {
       ['shoot', 'Take the mic, then hold to belt long notes'],
     ],
   },
-  usher: { all: WALK('Lead a group, seat them, check tickets') },
+  usher: { live1: ROAM, all: WALK('Lead a group, seat them, check tickets') },
   tickets: { all: DRAG('Take the party to its seats') },
-  security: { all: WALK('Check, carry, lead, calm') },
-  gm: { live: [...WALK('Hold to observe'), ['pass', 'Zoom']], post: DRAG('Rank the performers'), all: WALK('Say hello, then hold to sign') },
+  security: { live1: ROAM, all: WALK('Check, carry, lead, calm') },
+  gm: {
+    live: [...WALK('Hold to observe'), ['pass', 'Zoom']],
+    post: DRAG('Rank the performers'),
+    half: ROAM,
+    all: WALK('Say hello, then hold to sign'),
+  },
   operations: { all: WALK('Fix it, fetch tools, pick up') },
   any: [
     ['num', 'Pick an option'],
@@ -479,7 +490,7 @@ export const BRIEF = {
     pre: 'Get a foam finger, two autographs and a selfie with Hoopy, then choose your seat. Your seat is your camera tonight.',
     live: 'Chant on defense, cheer the makes and start the wave. When a T-shirt flies, get under it. Your phone has picks, a camera, the group chat, food to your seat and live stats.',
     half: 'You are the lucky fan: layup, free throw, three, then one from half court.',
-    post: 'Stay for the party. Dance on the beat.',
+    post: 'One last lap. Take a selfie from the top, start a chant on the concourse, find your friend in the crowd.',
   },
   dj: {
     pre: 'Warm up the building. Hit the pads as the notes land.',
@@ -487,7 +498,7 @@ export const BRIEF = {
     half: 'The floor is yours. Longer set, bigger crowd.',
   },
   mascot: {
-    pre: 'Open the show at center court.',
+    pre: 'Meet your fans on both concourses: high-five lines, family photos, a dance battle and a round of hide and seek.',
     live: 'Slap a line of hands, dance on the beat, fire shirts into the seats. Get to each section before it cools off.',
     half: 'Sprint, hit the trampoline, flip and slam. Four attempts, scored out of ten.',
   },
@@ -500,7 +511,7 @@ export const BRIEF = {
     pre: 'Sound check on the snare. Stay on the beat and the rest of the band fills in around you.',
     live: 'You lead the band. Walk between the sections and bring in the ones the moment needs, before they tire.',
     half: 'Lead the band across the floor. The better you drum, the bigger it sounds.',
-    post: 'Play everyone out. One last march.',
+    post: 'Lead the band through the whole building. They follow in your steps, and every crowd gets its own tune.',
   },
   broadcaster: {
     pre: 'Shoulder a camera and get the shots the director calls for. The viewfinder shows what you are pointing at.',
@@ -509,6 +520,8 @@ export const BRIEF = {
     post: 'Put the night’s clips in order, then draw up the big play.',
   },
   concessions: {
+    live1:
+      'Take a tray out into the stands, lower bowl and upper deck. Carry what they want, toss peanuts down the row, count the change and refill at any food stand.',
     all: 'You cook it and you serve it. Grill and flip patties, build burgers, pump cheese on nachos, lift fries when they are golden, then carry the tray to the right customer.',
     half: 'The whole concourse is hungry at once.',
   },
@@ -543,6 +556,7 @@ export const BRIEF = {
   },
   usher: {
     pre: 'The doors are open. Meet each group at the entrance and walk them round to the section on their tickets.',
+    live1: 'Work every aisle on both decks. Walk people to their section, clear the steps, find lost phones and carry a tray without spilling.',
     live: 'Late groups keep coming, and someone is always in the wrong seat. Seat people between plays when you can: it earns extra.',
     half: 'Everyone comes back at once. Get them to their seats before the third quarter.',
   },
@@ -584,10 +598,13 @@ export const BRIEF = {
   },
   security: {
     pre: 'Check guests at three gates. Take away what is not allowed, and walk people to the desk that can help.',
+    live1:
+      'Walk the whole building. Check badges at the staff doors, look around for missing people, break up arguments and run down anyone who bolts.',
     live: 'Spills, lost kids, arguments, dizzy fans. Fetch what you need from the cart and get there.',
     post: 'Walk people to the exit and deal with whatever is in the way.',
   },
   gm: {
+    half: 'Fifteen minutes with your guests: a secret handshake, a sponsor tour, autographs and one quiet phone call.',
     all: 'Walk the building, hear what each department needs and write the check. One budget covers the whole night.',
     live: 'Work the sideline with binoculars. Keep each target in view to file a report.',
     post: 'Pick the three stars of the night, then match up your roster for next time.',

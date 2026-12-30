@@ -1,5 +1,6 @@
 // Hoop City: application shell. Owns the frame loop, the game-day timeline,
 // the HUD and every menu. Jobs live in roles.js, the match in sim.js/match.js.
+import { wrap } from './shift.js';
 import { loadAssets } from './assets.js';
 import { Stage } from './render.js';
 import { Match } from './match.js';
@@ -323,6 +324,7 @@ class App {
     if (s === 'camera') return this.venue ? this.tvCycle() : this.cycleCam();
     if (s === 'shoot' && !this.roving && this.shift?.hands && !this.shift.keepShoot)
       return this.shift.hands.down(this.shift.hands.cur.x, this.shift.hands.cur.y);
+    if (s === 'ahead') return this.lookAhead();
     if (s === 'roam') return this.roveKey();
     this.act?.down(s, 0);
   }
@@ -349,6 +351,18 @@ class App {
   get zoomRange() {
     return this.photo ? [0.25, 2.2] : [0.6, 1.6];
   }
+  // On foot the camera turns all the way round.
+  get free() {
+    return !!this.act?.o?.box;
+  }
+  // Swing round behind yourself and look where you are facing. Again to go back.
+  lookAhead() {
+    const a = this.act;
+    if (!this.free || !a.me) return;
+    const x = wrap(a.me.root.rotation.y + Math.PI - (a.base0?.() || 0));
+    this.orbit.x = Math.abs(wrap(x - this.orbit.x)) < 0.12 ? 0 : x;
+    this.orbit.y = 0;
+  }
   gestures() {
     const c = this.stage.r.domElement,
       P = new Map();
@@ -364,7 +378,8 @@ class App {
     };
     c.addEventListener('pointerdown', e => {
       this.audio.start();
-      if (hid == null && hands()?.down(e.clientX, e.clientY, kind(e))) {
+      const turn = e.pointerType === 'mouse' && e.button === 2;
+      if (hid == null && !turn && hands()?.down(e.clientX, e.clientY, kind(e))) {
         hid = e.pointerId;
         try {
           c.setPointerCapture(hid);
@@ -380,6 +395,7 @@ class App {
         pd = Math.hypot(a[0] - b[0], a[1] - b[1]);
       }
     });
+    c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('pointermove', e => {
       if (e.pointerId === hid || (hid == null && !P.size && e.pointerType === 'mouse')) {
         const L = e.getCoalescedEvents?.() || [];
@@ -393,7 +409,7 @@ class App {
       q[0] = e.clientX;
       q[1] = e.clientY;
       if (P.size === 1) {
-        this.orbit.x = clamp(this.orbit.x - dx * 0.004, -3.2, 3.2);
+        this.orbit.x = this.free ? wrap(this.orbit.x - dx * 0.006) : clamp(this.orbit.x - dx * 0.004, -3.2, 3.2);
         this.orbit.y = clamp(this.orbit.y + dy * 0.003, -0.6, 0.9);
       } else if (P.size === 2) {
         const [a, b] = [...P.values()],
@@ -467,8 +483,15 @@ class App {
     this.poseTick(dt);
     this.preview?.update(dt);
     if (this.cup) this.cup.rotation.y += dt * 0.5;
-    if (this.day.live && !this.venue && !paused && s?.role !== 'fan') {
-      const look = this.input.look || [0, 0];
+    const look = this.input.look;
+    if (paused || this.photo || this.mode === 'practice' || home);
+    else if (this.free) {
+      this.orbit.x = wrap(this.orbit.x - look[0] * dt * 2.7);
+      this.orbit.y = clamp(this.orbit.y + look[1] * dt * 1.5, -0.6, 0.9);
+    } else if (this.venue) {
+      this.orbit.x = clamp(this.orbit.x - look[0] * dt * 1.5, -0.5, 0.5);
+      this.orbit.y = clamp(this.orbit.y + look[1] * dt * 1.2, -0.3, 0.6);
+    } else if (this.day.live && s?.role !== 'fan') {
       this.orbit.x = clamp(this.orbit.x - look[0] * dt * 1.8, -1.1, 1.1);
       this.orbit.y = clamp(this.orbit.y + look[1] * dt * 1.2, -0.5, 0.9);
     }
