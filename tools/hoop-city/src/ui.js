@@ -377,7 +377,9 @@ export class UI {
       const vis = V.z < 1 && Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1 && p.hide !== true;
       p.e.style.display = vis ? '' : 'none';
       if (!vis) continue;
-      const x = (V.x * 0.5 + 0.5) * w;
+      // Never cut off at the side of the screen.
+      if (!(p.wt > performance.now())) ((p.wt = performance.now() + 700), (p.hw = p.e.offsetWidth / 2 + 5));
+      const x = Math.max(Math.min(p.hw, w / 2), Math.min(w - Math.min(p.hw, w / 2), (V.x * 0.5 + 0.5) * w));
       let y = (0.5 - V.y * 0.5) * hh;
       if (R && x > R.left - 40 && x < R.right + 40 && y > R.top - 10 && y < R.bottom + 24) y = R.bottom + 24;
       p.e.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`;

@@ -1253,8 +1253,8 @@ export class BoxOffice extends Station {
   pins() {
     this.ui.pinSet([
       ...this.Z.map((z, i) => ({ pos: z.p.clone().add(new T.Vector3(0, 1.6, 0)), label: `${z.n}  $${z.c}`, cls: this.left[i] ? 'area' : '' })),
-      // Under the people, clear of the price tags behind them.
-      { pos: () => V.copy(this.g.position).add(new T.Vector3(0, -0.9, 0)), node: this.tg.node },
+      // Across the legs: clear of the price tags behind and of the bottom of the screen.
+      { pos: () => V.copy(this.g.position).add(new T.Vector3(0, 0.55, 0)), node: this.tg.node },
     ]);
   }
   sell(i) {
