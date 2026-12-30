@@ -2,6 +2,7 @@
 // Briefs each shift, runs it, grades it, and simulates whatever nobody played.
 import { h, css } from './ui.js';
 import { teams, roles, PHASES, PHASE_NAME, abbr, city } from './data.js';
+import { CourtShift } from './courtgames.js';
 import { makeShift, Watch, press } from './roles.js';
 import { letter } from './shift.js';
 import { SLOT_NAMES, keyName } from './input.js';
@@ -9,6 +10,8 @@ import { objectives, CONTROLS, BRIEF } from './content.js';
 import { Arrive, hasArrival } from './arrive.js';
 import { conduct, exitOf } from './world.js';
 import { clamp } from './anim.js';
+import { turnout, crowdWord, CAPACITY } from './records.js';
+import { fantasy } from './fantasy.js';
 import { save, TIED } from './store.js';
 
 export const dayMixin = {
@@ -20,7 +23,10 @@ export const dayMixin = {
     this.ui.clear();
     await this.fade(async () => {
       this.dropSave();
-      this.day = { fill: 0.8, role, reports: [], picks: [], live: false, crowd: 0, ...extra };
+      this.day = { role, reports: [], picks: [], live: false, crowd: 0, ...extra };
+      // Two good records fill the building; two bad ones leave gaps.
+      this.day.turnout = turnout(this);
+      this.day.fill = this.day.turnout * 0.94;
       if (this.key !== this.keyFor()) {
         this.stage.setQuality(this.q);
         await this.newMatch();
@@ -71,6 +77,10 @@ export const dayMixin = {
       if (k === 'half') return this.enter('live2');
       if (k === 'post') return this.finalReport();
       return this.work(this.day.role);
+    }
+    if (k === 'live1' && this.day.turnout) {
+      const n = Math.round((this.day.fill * CAPACITY) / 10) * 10;
+      setTimeout(() => this.ui.toast(`Attendance ${n.toLocaleString('en-US')}: ${crowdWord(this.day.fill).toLowerCase()}`), 400);
     }
     if (k === 'pre') this.poseWarmup();
     else if (k === 'half') this.poseIdle();
@@ -327,6 +337,10 @@ export const dayMixin = {
     }
     const r = s.result();
     if (r) conduct(r, s.trouble);
+    if (r && s.tipJar) {
+      (r.lines ??= []).push(['Tips', `$${s.tipJar}, paid as credits`]);
+      this.setCredits(this.credits() + s.tipJar);
+    }
     if (r?.lines && s.team) r.lines.push(['Done by coworkers', s.team]);
     const role = s.role;
     const k = this.phase;
@@ -377,14 +391,14 @@ export const dayMixin = {
     if (jobs >= Object.keys(roles).length - 1) this.trophy('roles14');
     this.audio.pad(r.grade > 75 ? 2 : 0);
     if (!live && k !== 'pre') this.poseIdle();
-    if (k === 'pre') this.day.fill = clamp(0.72 + (r.grade / 100) * 0.26);
+    if (k === 'pre') this.day.fill = clamp((this.day.turnout || 0.9) * (0.88 + (r.grade / 100) * 0.16));
     const btn = (label, onclick, cls = '', disabled = false) => h('button.btn' + cls, { type: 'button', onclick, disabled }, label);
     const again = () => {
       this.ui.clear();
       this.work(role);
     };
     const foot = practice
-      ? [btn('Home', () => this.goHome()), btn('Run it again', () => this.practice(), '.cta')]
+      ? [btn('Home', () => this.goHome()), btn('Run it again', () => this.practice(this.day.court), '.cta')]
       : [
           btn(live ? 'Another round' : 'Redo shift', again, '', (live && over) || this.day.banned === k),
           btn(live && !over ? 'Sim to ' + (k === 'live1' ? 'halftime' : 'the final') : 'Continue', go, '.cta'),
@@ -450,6 +464,7 @@ export const dayMixin = {
     const S = this.sim.S;
     const diff = S.score[0] - S.score[1];
     this.settlePicks();
+    fantasy.settle(this);
     if (this.day.season && this.season?.fixture()) this.seasonResult();
     if (this.day.two) this.trophy('duel');
     this.trophy('tip');
@@ -573,7 +588,8 @@ export const dayMixin = {
       ),
     );
   },
-  async practice() {
+  // kind: one of the playground games in courtgames.js, or nothing for the drills.
+  async practice(kind) {
     this.ui.clear();
     await this.fade(async () => {
       const o = this.opt;
@@ -584,7 +600,8 @@ export const dayMixin = {
       this.ui.root.classList.remove('home');
       this.zoom = 1;
       this.day = { fill: 0.9, role: 'practice', reports: [] };
-      this.beginShift(makeShift(this, 'practice', 'pre'), 'practice');
+      this.day.court = kind;
+      this.beginShift(kind ? new CourtShift(this, 'pre', kind) : makeShift(this, 'practice', 'pre'), 'practice');
     });
   },
 };

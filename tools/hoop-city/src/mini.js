@@ -4,7 +4,8 @@
 //   seq    follow the moves in order
 //   steer  keep the marker centered with the left stick
 //   find   turn with the look stick until the target is in the middle of the view
-//   pick   read the card, then choose
+//   pick   read the card, then choose. With no right answer it is a menu
+//   time   press as the marker crosses the middle, a few times in a row
 import * as T from 'three';
 import { h } from './ui.js';
 import { clamp } from './anim.js';
@@ -15,7 +16,7 @@ const D = new T.Vector3();
 export class Mini {
   constructor(s, g, done) {
     Object.assign(this, { s, g, done, t: 0, p: 0, x: 0, v: 0, i: 0 });
-    this.max = g.t || { mash: 5, seq: 6.5, steer: 9, find: 14, pick: 10 }[g.k];
+    this.max = g.t || { mash: 5, seq: 6.5, steer: 9, find: 14, pick: 10, time: 9 }[g.k];
     if (g.k === 'seq') {
       this.list = [];
       for (let i = 0; i < (g.n || 4); i++) {
@@ -23,11 +24,12 @@ export class Mini {
         this.list.push(q);
       }
     }
+    if (g.k === 'time') this.x = -1;
     if (g.k === 'steer') this.push = Math.random() < 0.5 ? -1 : 1;
     this.bar = h('i');
     this.time = h('i');
     this.body = h('div.mb');
-    this.node = h('div.mini.' + g.k, {}, h('b', {}, g.title), this.body, h('u', {}, this.time));
+    this.node = h('div.mini.m-' + g.k, {}, h('b', {}, g.title), this.body, h('u', {}, this.time));
     s.ui.hud.append(this.node);
     if (g.k === 'find') s.ui.hud.append((this.ring = h('div.reticle')));
     this.draw();
@@ -37,15 +39,15 @@ export class Mini {
       B = this.body;
     if (g.k === 'seq') B.replaceChildren(...this.list.map((q, i) => h('span' + (i < this.i ? '.ok' : i === this.i ? '.now' : ''), {}, g.moves[q])));
     else if (g.k === 'pick') B.replaceChildren(...g.card.map(([a, b]) => h('div.row', {}, h('small', {}, a), h('strong', {}, b))));
-    else if (g.k === 'steer') B.replaceChildren(h('div.lane', {}, h('em'), (this.dot = h('i'))));
+    else if (g.k === 'steer' || g.k === 'time') B.replaceChildren(h('div.lane', {}, h('em'), (this.dot = h('i'))));
     else B.replaceChildren(h('div.fill', {}, this.bar));
   }
   // What the buttons do meanwhile.
   controls() {
     const g = this.g;
     if (g.k === 'seq') return { stick: false, eye: false, slots: Object.fromEntries(g.moves.map((m, i) => [KEYS[i], m])) };
-    if (g.k === 'pick') return { stick: false, eye: true, slots: { shoot: g.opts[0], pass: g.opts[1] } };
-    if (g.k === 'mash') return { stick: false, eye: false, slots: { shoot: g.label } };
+    if (g.k === 'pick') return { stick: false, eye: true, slots: Object.fromEntries(g.opts.map((m, i) => [KEYS[i], m])) };
+    if (g.k === 'mash' || g.k === 'time') return { stick: false, eye: false, slots: { shoot: g.label || 'Now' } };
     return { stick: g.k === 'steer', eye: g.k === 'find', slots: {} };
   }
   down(k) {
@@ -71,7 +73,20 @@ export class Mini {
       g.step?.(this.i);
       if (++this.i >= this.list.length) this.end(true);
       else this.draw();
-    } else if (g.k === 'pick' && (k === 'shoot' || k === 'pass')) this.end((k === 'pass') === !!g.ans);
+    } else if (g.k === 'pick' && KEYS.indexOf(k) >= 0 && KEYS.indexOf(k) < g.opts.length) {
+      this.chose = KEYS.indexOf(k);
+      this.end(g.ans == null || this.chose === +g.ans);
+    } else if (g.k === 'time' && k === 'shoot') {
+      if (Math.abs(this.x) > 0.24) {
+        s.au.tone(170, 0.14, { v: 0.14 });
+        return this.end(false);
+      }
+      s.act(g.pose || 'handsup', 0.6);
+      s.au.tone(520 + this.i * 120, 0.1, { v: 0.14 });
+      if (++this.i >= (g.n || 1)) return this.end(true);
+      this.x = -1;
+      this.v = 0;
+    }
   }
   tick(dt) {
     if (this.over) return;
@@ -96,6 +111,11 @@ export class Mini {
       if (Math.abs(this.x) > 1) return this.end(false);
       this.time.style.width = clamp(this.p) * 100 + '%';
       if (this.p >= 1) return this.end(true);
+    } else if (g.k === 'time') {
+      this.x += dt * (1.15 + this.i * 0.25) * (0.75 + s.rush * 0.3);
+      this.dot.style.left = 50 + clamp(this.x, -1, 1) * 46 + '%';
+      this.dot.className = Math.abs(this.x) < 0.24 ? 'ok' : '';
+      if (this.x > 1) return this.end(false);
     } else if (g.k === 'find') {
       const cam = s.app.stage.camera,
         q = g.target();
@@ -116,7 +136,7 @@ export class Mini {
     if (this.over) return;
     this.over = 1;
     this.close();
-    this.done(ok);
+    this.done(ok, this.chose);
   }
   close() {
     this.node.remove();

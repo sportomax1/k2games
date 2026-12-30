@@ -10,6 +10,7 @@ import { ringOf, SECTIONS, BANKS } from './ring.js';
 import { shuffle, pickOne } from './shift.js';
 import { snack } from './rooms.js';
 import { Mini } from './mini.js';
+import { rest } from './crew.js';
 
 const UP = 27.4;
 const wr = d => ((d + SECTIONS * 1.5) % SECTIONS) - SECTIONS / 2;
@@ -498,10 +499,10 @@ const MENU = [
 export class Vendor extends Calls {
   setup() {
     this.start(
-      castOf(this.app, 'concessions').a,
+      castOf(this.app, 'vendor').a,
       place('hall', 16.5, 1),
-      'Work the stands',
-      'Hands are up all over the seats. Carry what they want, and refill at any food stand.',
+      this.live ? 'Work the stands' : 'Concourse rounds',
+      `Hands are up all over the ${this.live ? 'seats' : 'concourses'}. Carry what they want, and refill at any food stand.`,
     );
     this.tray = 0;
     this.stock = [3, 3, 3, 3];
@@ -525,7 +526,39 @@ export class Vendor extends Calls {
           this.ui.toast('Tray is full', 'good');
         },
       });
+    // A second vendor on the other side takes what you are not heading for.
+    this.pal = new Body(
+      this,
+      new Actor({ ...npcSpec(3), cache: 'vendor2', outfit: 'casual', top: 0xf4c451, bottom: 0x1c2027, cap: this.m.arena.color }),
+      place('hall', 17, 9),
+    );
+    this.palT = snack('popcorn');
+    this.m.group.add(this.palT);
     this.hold1();
+  }
+  palTick(dt) {
+    const B = this.pal;
+    if (B.job && !this.f.includes(B.job)) B.job = null;
+    if (!B.job && (this.palW = (this.palW || 6) - dt) < 0) {
+      B.job = this.f.filter(n => n !== this.next && n.t < 0.75)[0];
+      B.k = 0;
+      this.palW = 3;
+    }
+    if (!B.job) B.go(B.p, 1, dt);
+    else if (B.job === this.next && B.k === 0) B.job = null;
+    else if (B.go(B.job.p, 3.2, dt, 1) && (B.k += dt) > 1.2) {
+      this.team = (this.team || 0) + 1;
+      B.job.who.forEach(a => a.play('drink'));
+      this.drop(B.job, 1.2);
+      B.job = null;
+    }
+    B.a.play('carry', {}, true);
+    rest(B.a, this.palT, 0.02);
+  }
+  close() {
+    this.pal.end();
+    this.palT.removeFromParent();
+    super.close();
   }
   hold1() {
     this.carry(snack(MENU[this.tray][2]), 0.02);
@@ -535,11 +568,11 @@ export class Vendor extends Calls {
   }
   controls() {
     const c = super.controls();
-    if (!this.mini) c.choices = MENU.map(([icon, l], i) => ({ icon, label: `${l} ${this.stock[i]}`, on: i === this.tray }));
+    if (!this.mini) c.choices ??= MENU.map(([icon, l], i) => ({ icon, label: `${l} ${this.stock[i]}`, on: i === this.tray }));
     return c;
   }
   choice(i) {
-    if (this.work || this.mini || !MENU[i]) return;
+    if (super.choice(i) || this.work || this.mini || !MENU[i]) return;
     this.tray = i;
     this.au.click();
     this.hold1();
@@ -551,7 +584,14 @@ export class Vendor extends Calls {
   make(k, no) {
     const f = k === 'toss' ? 3 : no % 3,
       up = no % 3 === 0,
-      at = up ? ['up', 14 + (no % 3) * 1.6, this.by(2)] : ['bowl', 2.6 + (no % 4) * 1.6, this.by(2)],
+      // In the seats while the ball is live, out on the concourses when everyone is up.
+      at = !this.live
+        ? up
+          ? ['up', UP, this.by(2) + 0.4]
+          : ['hall', 17.6, this.by(2) + 0.4]
+        : up
+          ? ['up', 14 + (no % 3) * 1.6, this.by(2)]
+          : ['bowl', 2.6 + (no % 4) * 1.6, this.by(2)],
       base = {
         icon: MENU[f][0],
         name: MENU[f][1],
@@ -619,7 +659,8 @@ export class Vendor extends Calls {
     }
     return super.want();
   }
-  more() {
+  more(dt) {
+    this.palTick(dt);
     // Finish off the snack in hand yourself and the tray comes back.
     if (!this.load && !this.v) this.hold1();
   }

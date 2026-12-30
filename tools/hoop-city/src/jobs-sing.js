@@ -116,7 +116,7 @@ export class Sing extends Floor {
     if (half) {
       const K = this.m.kits[this.m.homeT];
       this.troupe = [-3.4, -1.7, 1.7, 3.4].map((x, i) => {
-        const a = npc(100 + i, { ...npcSpec([4, 6, 5, 7][i]), sex: 'f', outfit: 'sport', top: K.court, bottom: 0x15171c, cache: null });
+        const a = npc(100 + i, { ...npcSpec([4, 1, 5, 7][i]), outfit: 'sport', top: K.court, bottom: 0x15171c, cache: null });
         a.at(x, -2.6 - (i % 2) * 0.8, 0);
         this.m.group.add(a.root);
         return a;

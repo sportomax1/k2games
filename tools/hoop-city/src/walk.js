@@ -5,8 +5,9 @@ import * as T from 'three';
 import { V, wrap } from './shift.js';
 import { Station } from './station.js';
 import { clamp, lerp } from './anim.js';
-import { npc } from './people.js';
+import { npc, mine } from './people.js';
 import { Mate, rest } from './crew.js';
+import { Mini } from './mini.js';
 
 const R = new T.Raycaster();
 const P = new T.Vector2();
@@ -61,6 +62,7 @@ export function detour(blocks, fx, fz, x, z, box) {
 export class Walk extends Station {
   // actor: who you are. o: { x, z, yaw, box: [x0, z0, x1, z1], blocks: [[x, z, w, d]], speed }
   roam(actor, o) {
+    actor = mine(actor);
     this.keepShoot = true;
     this.me = actor;
     this.o = { speed: 3.5, box: [-5, -5, 5, 5], blocks: [], ...o };
@@ -215,7 +217,19 @@ export class Walk extends Station {
     this.me.play(name);
     this.actT = s;
   }
+  // Stop and answer something, or do a short task, without leaving the job. See mini.js.
+  quiz(g, done) {
+    this.vx = this.vz = 0;
+    this.goal2 = null;
+    this.frozen = 1;
+    this.qm = new Mini(this, g, (ok, i) => {
+      this.qm = null;
+      this.frozen = 0;
+      done(ok, i);
+    });
+  }
   controls() {
+    if (this.qm) return this.qm.controls();
     const s = this.at,
       l = s?.label?.();
     const q = this.second?.();
@@ -231,6 +245,7 @@ export class Walk extends Station {
     };
   }
   down(s) {
+    if (this.qm) return this.qm.down(s);
     if (s === 'pass') return this.second2?.();
     if (s === 'skill' && this.mates) return this.callMates();
     if (s !== 'shoot') return this.other?.(s);
@@ -260,6 +275,7 @@ export class Walk extends Station {
     if (this.gone) return;
     this.callT = (this.callT || 0) - dt;
     this.mates?.forEach(m => m.update(dt));
+    this.qm?.tick(dt);
     this.mark(dt);
   }
   route(x, z) {
@@ -343,8 +359,8 @@ export class Walk extends Station {
       rx = (this.x - ox - ride[0]) / Math.max(dt, 0.001),
       rz = (this.z - oz - ride[1]) / Math.max(dt, 0.001),
       sp = Math.hypot(rx, rz);
-    if (sp > 0.35) m.yaw = Math.atan2(rx, rz);
-    else if (this.at && (this.work || this.actT > 0))
+    if (sp > 0.35 && !this.sub) m.yaw = Math.atan2(rx, rz);
+    else if (!this.sub && this.at && (this.work || this.actT > 0))
       m.yaw = Math.atan2(this.sx(this.at) + (this.at.fx || 0) - this.x, this.sz(this.at) + (this.at.fz || 0) - this.z);
     const dy = wrap(m.yaw - m.root.rotation.y) * Math.min(1, dt * 12);
     m.root.rotation.y += dy;
@@ -440,6 +456,7 @@ export class Walk extends Station {
   }
   end() {
     super.end();
+    this.qm?.close();
     this.load?.removeFromParent();
     this.arrow?.removeFromParent();
     this.disc?.removeFromParent();

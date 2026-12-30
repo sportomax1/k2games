@@ -466,6 +466,57 @@ function logo(code) {
   );
 }
 
+// Men, women or both. `mode` is for the clubs, `you` for the person you play in the other jobs.
+export const league = { mode: null, you: 'any' };
+export const BASE = { m: 2.14, f: 1.69 }; // height of a body at scale 1
+const women =
+  'Aaliyah Brianna Camila Destiny Elena Fatima Gabby Hana Imani Jasmine Kiara Lena Maya Naomi Olivia Paige Quinn Renee Simone Tessa Valerie Willa Yara Zoe'.split(
+    ' ',
+  );
+const given = rosters.map((R, t) => R.map((p, i) => [p.name, women[(t * 7 + i * 5) % women.length] + ' ' + p.name.split(' ').slice(1).join(' ')]));
+export function sexOf(t, i) {
+  const own = custom[t]?.[i]?.sex;
+  if (own) return own;
+  // Coed clubs always start two women and three men.
+  return { men: 'm', women: 'f' }[league.mode] || ((i * 3 + t * 7) % 5 < 2 ? 'f' : 'm');
+}
+// First names follow, unless somebody typed their own.
+export const typed = (t, i) => !given[t][i].includes(rosters[t][i].name);
+export function applyLeague() {
+  rosters.forEach((R, t) =>
+    R.forEach((p, i) => {
+      if (!typed(t, i)) p.name = given[t][i][sexOf(t, i) === 'f' ? 1 : 0];
+    }),
+  );
+}
+const TO_F = { ma: 'fa', mb: 'fa', mc: 'fc', ms: 'fs' },
+  TO_M = { fa: 'mb', fc: 'mc', fs: 'ms' };
+export const skinM = s => TO_M[s] || s;
+// The same person with the other body: skin, hair, height and clothes all carry over.
+export function asSex(o, sex, seed = 0, k = 0.94) {
+  if ((o.sex || 'm') === sex) return o;
+  const f = sex === 'f',
+    skin = f ? TO_F[o.skin || 'ma'] : TO_M[o.skin || 'fc'],
+    { cauc, asian, african, ...morphs } = o.morphs || {},
+    dark = skin === 'fa' || skin === 'mb',
+    pickH = L => L[seed % L.length];
+  if (skin === 'fa') morphs.african = 1;
+  if (skin === 'mc') morphs.cauc = 0.95;
+  if (skin === 'fs' || skin === 'ms') morphs.asian = 0.95;
+  if (f && morphs.heavy) morphs.heavy *= 0.6;
+  return {
+    ...o,
+    sex,
+    skin,
+    morphs,
+    hair: f ? (dark && o.hair === 'afro' ? 'afro' : pickH(['pony', 'bob', 'pony'])) : pickH(dark ? ['crop', 'afro', null] : ['short', 'crop']),
+    beard: f ? 0 : o.beard || 0,
+    scale: f ? ((o.scale || 0.86) * BASE.m * k) / BASE.f : ((o.scale || 1) * BASE.f) / k / BASE.m,
+    cache: o.cache ? o.cache + sex : o.cache,
+  };
+}
+export const tall = L => L.scale * BASE[L.sex || 'm'];
+
 export { attributes, rosters, seeded, logo };
 
 export const abbr = i =>
@@ -525,6 +576,14 @@ export const HEIGHTS = { PG: 1.88, SG: 1.96, SF: 2.02, PF: 2.07, C: 2.13 };
 // Studio edits by club and roster place; they replace the generated look.
 export const custom = {};
 export function look(teamIdx, i, pos) {
+  const e = custom[teamIdx]?.[i],
+    L = manLook(teamIdx, i, pos);
+  if (sexOf(teamIdx, i) !== 'f') return ['pony', 'bob'].includes(L.hair) ? { ...L, hair: 'crop' } : L;
+  const W = asSex(L, 'f', teamIdx + i, e?.scale ? 1 : 0.94);
+  if (['pony', 'bob', 'afro', null].includes(L.hair) && e?.hair !== undefined) W.hair = L.hair;
+  return W;
+}
+function manLook(teamIdx, i, pos) {
   const L = baseLook(teamIdx, i, pos),
     e = custom[teamIdx]?.[i];
   if (!e) return L;
@@ -697,12 +756,12 @@ export const roles = {
   },
   band: {
     name: 'Team Band',
-    place: 'Bandstand, with the band',
+    place: 'Event plaza, then the bandstand',
     group: 'Crowd & show',
     icon: '🥁',
     goal: 'Drum, march, and bring in the right section.',
     award: 'Golden Drumstick',
-    phases: { pre: 'Sound check', live1: 'Stand tunes', half: 'Halftime march', live2: 'Stand tunes', post: 'Victory march' },
+    phases: { pre: 'Plaza show', live1: 'Stand tunes', half: 'Halftime march', live2: 'Stand tunes', post: 'Victory march' },
   },
   hype: {
     name: 'Hype Crew',
@@ -760,12 +819,48 @@ export const roles = {
   },
   concessions: {
     name: 'Concessions',
-    place: 'Concourse kitchen',
+    place: 'Hoop City Eats, the biggest stand',
     group: 'Arena crew',
     icon: '🌭',
     goal: 'Cook, pour and serve before they walk.',
     award: 'Order Ace',
-    phases: { pre: 'Doors open', live1: 'Work the stands', half: 'Halftime rush', live2: 'Last call' },
+    phases: { pre: 'Doors open', live1: 'Counter service', half: 'Halftime rush', live2: 'Last call' },
+  },
+  vendor: {
+    name: 'Roving Vendor',
+    place: 'Stands and concourses',
+    group: 'Arena crew',
+    icon: '🍿',
+    goal: 'Take the food to them: aisles, rows and both concourses.',
+    award: 'Golden tray',
+    phases: { pre: 'Concourse rounds', live1: 'Work the stands', half: 'Halftime crowd', live2: 'Work the stands' },
+  },
+  bartender: {
+    name: 'Bartender',
+    place: 'The Baseline, upper concourse',
+    group: 'Arena crew',
+    icon: '🍹',
+    goal: 'Check ID, hand out wristbands, pour the right drink.',
+    award: 'Perfect pour',
+    phases: { pre: 'Set up the bar', live1: 'Behind the bar', half: 'Halftime rush', live2: 'Behind the bar', post: 'Close out' },
+  },
+  custodian: {
+    name: 'Custodian',
+    place: 'Concourses, restrooms, stands',
+    group: 'Arena crew',
+    icon: '🧹',
+    goal: 'Sweep, mop, sort the trash and keep the restrooms ready.',
+    award: 'Golden mop',
+    phases: { pre: 'Open it up clean', live1: 'Keep it spotless', half: 'Halftime rush', live2: 'Keep it spotless', post: 'Clean the bowl' },
+  },
+  logistics: {
+    name: 'Logistics',
+    place: 'Loading dock and everywhere',
+    group: 'Arena crew',
+    icon: '📦',
+    goal: 'Load the hand truck, take the elevator, keep every stand stocked.',
+    award: 'Right on time',
+    phases: { pre: 'Morning trucks', live1: 'Restock run', half: 'Halftime restock', live2: 'Restock run', post: 'Collect the empties' },
   },
   maintenance: {
     name: 'Maintenance',
@@ -787,7 +882,7 @@ export const roles = {
   },
   store: {
     name: 'Team Store',
-    place: 'Merchandise shop',
+    place: 'The flagship store',
     group: 'Arena crew',
     icon: '👕',
     goal: 'Run the register, restock, and help people find things.',
@@ -820,6 +915,15 @@ export const roles = {
     goal: 'Check guests, carry, lead and calm.',
     award: 'Safe Arena Award',
     phases: { pre: 'Gate screening', live1: 'Walk the beat', live2: 'Floor patrol', post: 'Safe exit' },
+  },
+  scout: {
+    name: 'Recruiting Scout',
+    place: 'Courtside and in the stands',
+    group: 'Front office',
+    icon: '🔎',
+    goal: 'Watch three prospects, note what you really see, and grade them.',
+    award: 'Diamond finder',
+    phases: { pre: 'Pre-game workout', live1: 'Watch the prospects', half: 'Halftime drills', live2: 'Watch the prospects', post: 'File the report' },
   },
   gm: {
     name: 'General Manager',

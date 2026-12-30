@@ -10,6 +10,7 @@ const NO = {
   office: '“You need an office badge for this one”',
   press: '“Press passes only, sorry”',
   locker: '“Players and staff only”',
+  dock: '“Trucks and crew only back here”',
 };
 const POSTS = [
   ['kitchen', 0],
@@ -20,6 +21,7 @@ const POSTS = [
   ['press', 6],
   ['locker', 8],
   ['press', 9],
+  ['dock', -1],
 ];
 export class Doormen {
   constructor(w) {
@@ -93,9 +95,11 @@ export class Doormen {
           const p =
             (this.at ??= {})[i] ||
             (this.at[i] =
-              n < 8
-                ? place('hall', 14.5, FRONTS[n], k === 'kitchen' ? 3.9 : 2)
-                : place('bowl', -0.95, 12 + (n === 8 ? -1 : 1) * 0.145 * SECTIONS, 2.1));
+              n < 0
+                ? place('hall', 23.3, 12.3, 2.2)
+                : n < 8
+                  ? place('hall', 14.5, FRONTS[n], k === 'kitchen' ? 3.9 : 2)
+                  : place('bowl', -0.95, 12 + (n === 8 ? -1 : 1) * 0.145 * SECTIONS, 2.1));
           return { k, i, p, d: d(p) };
         })
           .filter(q => q.d < 19)
@@ -109,7 +113,7 @@ export class Doormen {
       for (const q of L)
         if (!this.on.some(g => g.i === q.i)) {
           const a = guard(1 + (q.i % 4) * 8),
-            yaw = q.p.lv === 'hall' ? Math.atan2(q.p.x, q.p.z) : Math.atan2(-q.p.x, -q.p.z);
+            yaw = q.p.lv === 'hall' && q.k !== 'dock' ? Math.atan2(q.p.x, q.p.z) : Math.atan2(-q.p.x, -q.p.z);
           a.at(q.p.x, q.p.z, yaw, q.p.y);
           w.m.group.add(a.root);
           this.on.push({ ...q, a, yaw });

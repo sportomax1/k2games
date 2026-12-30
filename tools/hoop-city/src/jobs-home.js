@@ -10,6 +10,7 @@ import { V, pickOne, shuffle } from './shift.js';
 import { Walk, detour } from './walk.js';
 import { clamp } from './anim.js';
 import { abbr, nick } from './data.js';
+import { Phone } from './phone.js';
 
 const TV = [0, 1.85, -4.9];
 const pizza = () => {
@@ -204,6 +205,9 @@ export class Couch extends Walk {
     this.big = this.seen = this.right = this.wrong = 0;
     this.run1 = 0;
     this.lastP = -1;
+    this.ph = new Phone(this, ['fantasy', 'picks', 'chat', 'stats']);
+    this.pos = [0, 1, 0];
+    this.noise = 0.5;
     if (this.live) this.sit();
   }
   friend(i) {
@@ -260,7 +264,7 @@ export class Couch extends Walk {
   steer(dt) {
     // Push the stick and you are on your feet.
     const I = this.app.input.move;
-    if (this.sat && Math.hypot(I.x, I.y) > 0.5) {
+    if (this.sat && !this.ph.open && Math.hypot(I.x, I.y) > 0.5) {
       this.upT = (this.upT || 0) + dt;
       if (this.upT > 0.12) this.stand();
     } else this.upT = 0;
@@ -276,14 +280,33 @@ export class Couch extends Walk {
     return this.live && this.sat && S.phase === 'live' && !this.call1 && this.lastP !== this.pid;
   }
   controls() {
-    if (!this.sat) return super.controls();
+    if (this.ph.open) return { stick: true, slots: { shoot: 'Select', pass: 'Put away' }, choices: this.ph.choices };
+    const mob = [{ icon: '📱', label: 'Phone', sub: this.ph.new ? `${this.ph.new} new` : 'Fantasy, picks' }];
+    if (!this.sat) return { ...super.controls(), ...(this.load || this.work ? {} : { choices: mob }) };
     const c = this.canCall;
     return {
+      choices: mob,
       stick: true,
       slots: { ...(c ? { shoot: 'They score', pass: 'They get stopped' } : {}), skill: 'Cheer', steal: 'Get up' },
     };
   }
+  choice(i) {
+    if (this.ph.open) return this.ph.go(i);
+    if (i || this.load || this.work) return;
+    this.frozen = 1;
+    this.vx = this.vz = 0;
+    this.act('phone', 0.8);
+    this.ph.toggle(true);
+  }
   down(s) {
+    if (this.ph.open) {
+      if (s === 'shoot') this.ph.press();
+      if (s === 'pass') {
+        this.ph.toggle(false);
+        this.frozen = this.sat ? 1 : 0;
+      }
+      return;
+    }
     if (!this.sat) return super.down(s);
     if (s === 'steal') return this.stand();
     if (s === 'skill') return this.cheer();
@@ -333,6 +356,7 @@ export class Couch extends Walk {
     return !this.v.glitch.visible && !this.L.some(c => c.k === 'cat') && (this.sat || (Math.abs(this.x) < 3.4 && this.z < 1.5));
   }
   event(e) {
+    this.ph.event(e);
     if (!this.live) return;
     if (e.k === 'score') {
       if (this.call1) this.settle(e.team === this.call1.t);
@@ -542,7 +566,12 @@ export class Couch extends Walk {
   goalOf(c) {
     return c.to === 'friend' ? c.pal.s : c.to === 'door' ? this.sDoor : this.sTable;
   }
+  end() {
+    this.ph.dispose();
+    super.end();
+  }
   run(dt) {
+    this.ph.update(dt);
     const S = this.S,
       v = this.v;
     this.app.tvMode = 0;

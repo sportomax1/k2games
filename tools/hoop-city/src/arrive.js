@@ -64,7 +64,7 @@ const R = {
   ],
   band: [
     ['hall:15.2,0.5', 'Hold to unpack your instrument', 'Everything is there', 'crouchwork', 1, 1],
-    ['bowl:1.6,0', 'Hold to tune up', 'In key', 'serve', 1],
+    ['plaza:0,-3', 'Hold to tune up by the stage', 'In key', 'serve', 1],
   ],
   hype: [
     [LOCKER, 'Hold to put the crew shirt on', 'Bright enough', 'serve', 1, 1],
@@ -95,6 +95,28 @@ const R = {
     ['kitchen:3,0.7', 'Tie on your apron', 'Looking sharp', 'serve', 0, 1],
     ['kitchen:-2.6,0.7', 'Hold to light the grill', 'It is getting hot', 'crouchwork', 1],
   ],
+  vendor: [
+    ['kitchen:-3,-4.9', 'Hold to wash your hands', 'Twenty seconds, both sides', 'desk', 1],
+    ['kitchen:3,0.7', 'Put your vendor shirt on', 'They can see you from the top row', 'serve', 0, 1],
+    ['kitchen:0.8,0.7', 'Hold to load the tray', 'Three of everything', 'serve', 1],
+  ],
+  bartender: [
+    ['restaurant:2.4,2.4', 'Clock in with the host', '“Full book tonight”', 'talk', 0, 1],
+    ['restaurant:-4,-6.1', 'Hold to polish the glasses', 'You can see your face in them', 'desk', 1],
+    ['restaurant:0.5,-6.1', 'Hold to count the wristbands', 'Two colors, two hundred of each', 'desk', 1],
+  ],
+  custodian: [
+    ['hall:18,14.4', 'Open the supply closet', 'Mop, bags, gloves, sign', 'serve', 0, 1],
+    ['hall:18,16.4', 'Hold to stock your cart', 'Two of everything', 'crouchwork', 1],
+  ],
+  scout: [
+    ['gate:0,-4', 'Show your league pass', '“Enjoy the game”', 'ticket', 0, 1],
+    ['bowl:2,8.9', 'Hold to read the roster sheet', 'Three names circled', 'desk', 1],
+  ],
+  logistics: [
+    ['dock:-5.2,1.2', 'Sign in with dispatch', '“Three trucks already in”', 'desk', 0, 1],
+    ['dock:-3.4,-2.9', 'Hold to check the pallets', 'All four are full', 'crouchwork', 1],
+  ],
   parking: [
     ['lot:4,8', 'Put on your vest', 'Nobody will miss you now', 'serve', 0, 1],
     ['lot:-4,4', 'Hold to set the cones', 'Lanes are marked', 'crouchwork', 1],
@@ -106,8 +128,8 @@ const R = {
     ['store:-6,-4.3', 'Hold to straighten the tees', 'Neat piles', 'serve', 1],
   ],
   tickets: [
-    ['gate:5.4,-0.2', 'Hold to open your window', 'Printer is loaded', 'desk', 1, 1],
-    ['gate:0,-4', 'Look at the line', 'They are ready for you', 'wave'],
+    ['lot:8.6,-20.3', 'Hold to open your window', 'Printer is loaded', 'desk', 1, 1],
+    ['lot:6.6,-18.9', 'Look at the lines', 'They are ready for you', 'wave'],
   ],
   security: [
     ['gate:-5,1.6', 'Collect your radio', '“Check, check”', 'phone', 0, 1],
@@ -144,6 +166,7 @@ const BADGE = ['gate:3.4,-3.2', 'Show your badge', '“Good to see you. Staff la
 const GEAR = {
   fan: ['gate:0,-3.2', 'Show your ticket', '“Bag on the table, please”', 'ticket'],
   parking: ['lot:4.6,9.5', 'Sign in at the booth', '“Full house tonight”', 'ticket'],
+  tickets: ['lot:4.6,-20.3', 'Say hi at will call', '“Yours is the middle window”', 'wave'],
 };
 export const hasArrival = r => !!R[r];
 

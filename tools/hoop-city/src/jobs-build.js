@@ -7,7 +7,8 @@ import { label } from './station.js';
 import { DEPT, Office } from './office.js';
 import { Walk, Floor } from './walk.js';
 import { World, Body, place, conduct, exitOf } from './world.js';
-import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, GATE } from './ring.js';
+import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, GATE, SKY } from './ring.js';
+import { PLACES } from './concourse.js';
 import { mop } from './jobs-crew.js';
 import { pickOne, letter, shuffle } from './shift.js';
 import { clamp } from './anim.js';
@@ -70,12 +71,13 @@ export class Maintenance extends World {
   }
   controls() {
     const c = super.controls();
-    c.choices = GEAR.map(([icon, l], i) => ({ icon, label: l, on: i === this.tl }));
+    if (this.sub) return c;
+    c.choices ??= GEAR.map(([icon, l], i) => ({ icon, label: l, on: i === this.tl }));
     if (this.pal && !this.pal.job && this.f.length > 1) c.slots.skill = `Radio ${this.pal.name}`;
     return c;
   }
   choice(i) {
-    if (this.work || i > 3) return;
+    if (super.choice(i) || this.work || i > 3) return;
     this.tl = i;
     this.au.click();
     this.carry(tool(i));
@@ -311,11 +313,13 @@ export class Maintenance extends World {
 const DOOR = {
   kitchen: ['concessions'],
   store: ['store'],
-  gate: ['tickets', 'security'],
-  control: ['operations', 'maintenance'],
+  gate: ['security'],
+  restaurant: ['bartender'],
+  dock: ['logistics'],
+  control: ['operations', 'maintenance', 'custodian'],
   office: ['cfo', 'marketing', 'gm'],
   press: ['replay', 'broadcaster'],
-  lot: ['parking'],
+  lot: ['parking', 'tickets'],
 };
 // Areas in the bowl: ring depth and section, or a place on the floor.
 const AREA = {
@@ -333,7 +337,13 @@ const AREA = {
   band: { o: 1.6, i: 0 },
   jumbotron: { x: -15.2, z: -3 },
   usher: { o: 12.1, i: 6 },
+  vendor: { o: 12.1, i: 0 },
+  scout: { x: 5.4, z: 8.8 },
   fan: { o: 3.4, i: 4 },
+};
+const door1 = to => {
+  const q = PLACES.find(p => p.to === to);
+  return place(q.lv, q.lv === 'hall' ? 23.5 : SKY.lim - 0.2, q.i);
 };
 export class Intern extends World {
   get dur() {
@@ -370,8 +380,8 @@ export class Intern extends World {
       this.areas.push({ r, s });
     }
     SHOP.forEach(([to, n, side]) => {
-      const p = n < 0 ? place('hall', 23.5, GATE.i) : place('hall', 14.9, FRONTS[n], side);
-      for (const r of DOOR[to].filter(ok)) this.areas.push({ r, to, s: { lv: 'hall', x: p.x, z: p.z, gy: p.y, y: 2.1, r: 1.5 } });
+      const p = n < 0 ? place('hall', 23.5, GATE.i) : n > 19 ? door1(to) : place('hall', 14.9, FRONTS[n], side);
+      for (const r of DOOR[to].filter(ok)) this.areas.push({ r, to, s: { lv: p.lv, x: p.x, z: p.z, gy: p.y, y: 2.1, r: 1.5 } });
     });
     this.pins();
   }
@@ -472,7 +482,7 @@ export class Intern extends World {
   }
   want() {
     const g = this.goal3;
-    return this.v ? (g?.to === 'lot' ? this.toward('lot') : this.toward('hall')) : g?.s;
+    return this.v ? this.toward(g?.to === 'lot' ? 'lot' : 'hall') : g?.s;
   }
   tick() {
     if (this.lvl !== this.p.lv + !!this.v) this.pins();
@@ -515,6 +525,8 @@ const SHOP = [
   ['office', 5, 0],
   ['press', 6, 0],
   ['lot', -1, 0],
+  ['restaurant', 21, 0],
+  ['dock', 24, 0],
 ];
 
 // ================= CFO ==============================================================

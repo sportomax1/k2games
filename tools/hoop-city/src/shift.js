@@ -15,6 +15,19 @@ export const shuffle = a =>
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const letter = g => (g >= 97 ? 'A+' : g >= 90 ? 'A' : g >= 84 ? 'B+' : g >= 76 ? 'B' : g >= 68 ? 'C+' : g >= 58 ? 'C' : g >= 45 ? 'D' : 'F');
 
+// Jobs where people leave something for you, and how often.
+export const TIPS = {
+  bartender: 0.7,
+  vendor: 0.45,
+  concessions: 0.35,
+  parking: 0.35,
+  usher: 0.25,
+  security: 0.05,
+  logistics: 0.2,
+  mascot: 0.15,
+  custodian: 0.1,
+};
+
 export class Shift {
   constructor(app, key) {
     this.app = app;
@@ -98,7 +111,17 @@ export class Shift {
     cam.fov = port ? Math.min(92, (2 * Math.atan(Math.tan((s.f * Math.PI) / 360) * (this.v.portK || 1.5)) * 180) / Math.PI) : s.f;
     cam.updateProjectionMatrix();
   }
+  // Good service sometimes pays a little extra.
+  tip(n) {
+    this.tipJar = (this.tipJar || 0) + n;
+    this.au.cash?.();
+  }
   hit(txt, n = 10) {
+    if (Math.random() < (TIPS[this.role] || 0)) {
+      const $ = 1 + Math.floor(Math.random() * 5);
+      this.tip($);
+      txt += `  ·  $${$} tip`;
+    }
     this.good++;
     this.streak++;
     this.best = Math.max(this.best, this.streak);

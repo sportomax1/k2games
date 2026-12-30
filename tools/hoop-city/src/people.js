@@ -2,7 +2,10 @@
 import * as T from 'three';
 import { Human } from './human.js';
 import { Animator } from './anim.js';
-import { seeded } from './data.js';
+import { seeded, asSex, league } from './data.js';
+
+// Everybody in the building right now, for anything that needs to know who is near.
+export const everyone = new Set();
 
 export class Actor {
   // a human plus animator that can walk to places
@@ -15,6 +18,7 @@ export class Actor {
     this.path = [];
     this.yaw = 0;
     this.lvx = this.lvz = 0;
+    everyone.add(this);
   }
   at(x, z, yaw = 0, y = 0) {
     this.root.position.set(x, y, z);
@@ -70,6 +74,7 @@ export class Actor {
     this.a.update(dt, vx * c - vz * s, vx * s + vz * c, r / Math.max(dt, 0.001));
   }
   dispose() {
+    everyone.delete(this);
     this.h.dispose();
   }
 }
@@ -134,6 +139,18 @@ export const coachSpec = (i, suit) => ({
   suit,
   scale: 0.87,
 });
+
+// The coach on each bench: you, if you picked a body, or whoever that club hired.
+export const boss = (t, suit, club) =>
+  asSex(coachSpec(t, suit), (!t && { f: 'f', m: 'm' }[league.you]) || { men: 'm', women: 'f' }[league.mode] || (club % 2 ? 'f' : 'm'), club);
+// Your own body in every job that is not a player: man, woman, or whatever the job comes with.
+export function mine(a) {
+  const o = a.h.o,
+    s = league.you;
+  if (!'fm'.includes(s) || (o.sex || 'm') === s || a.fixed) return a;
+  a.dispose();
+  return new Actor(asSex(o, s, 3));
+}
 
 // Costumed mascot: a body suit plus an oversized plush head on the head bone.
 export function mascot(color, accent, uniform) {
@@ -215,5 +232,6 @@ export function mascot(color, accent, uniform) {
   g.traverse(o => o.layers.enable(1));
   g.position.y = -0.06;
   h.b.head.add(g);
+  a.fixed = 1;
   return a;
 }

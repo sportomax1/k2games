@@ -4,8 +4,8 @@ import * as T from 'three';
 import { Arena, makeBall, COURT } from './arena.js';
 import { Human } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
-import { Actor, refSpec, coachSpec, npc } from './people.js';
-import { abbr, kit, look } from './data.js';
+import { Actor, refSpec, boss, npc } from './people.js';
+import { abbr, kit, look, tall } from './data.js';
 import { C } from './sim.js';
 
 const UP = new T.Vector3(0, 1, 0),
@@ -104,7 +104,7 @@ export class Match {
       yield;
     }
     for (let t = 0; t < 2; t++) {
-      const c = new Actor(coachSpec(t, [0x1d2533, 0x3a3f4a][t]));
+      const c = new Actor(boss(t, [0x1d2533, 0x3a3f4a][t], this.clubs[t]));
       c.at((t ? 1 : -1) * 6.6, -8.3, 0);
       this.staff.push(c);
       this.group.add(c.root);
@@ -155,7 +155,7 @@ export class Match {
     return m;
   }
   heights(t) {
-    return this.rosters[t].map((p, r) => look(this.clubs[t], r, p.pos).scale * 2.14);
+    return this.rosters[t].map((p, r) => tall(look(this.clubs[t], r, p.pos)));
   }
   capture(sim) {
     const S = sim.S,

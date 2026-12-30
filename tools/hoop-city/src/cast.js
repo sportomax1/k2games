@@ -1,6 +1,6 @@
 // One figure for each job, dressed and posed for the role selector.
 import * as T from 'three';
-import { Actor, npcSpec, mascot, coachSpec, refSpec } from './people.js';
+import { Actor, npcSpec, mascot, coachSpec, refSpec, boss, mine } from './people.js';
 import { FOOD, M, rbox, add } from './venues.js';
 import { userLook } from './shift.js';
 import { cheerer, bander, jam } from './jobs-squad.js';
@@ -8,6 +8,9 @@ import { mop } from './jobs-crew.js';
 import { rest } from './crew.js';
 import { PROP } from './sets.js';
 import { makeBall } from './arena.js';
+import { crate } from './places.js';
+import { glass } from './jobs-bar.js';
+import { facePaint } from './fun.js';
 
 const staff = (seed, o) => new Actor({ ...npcSpec(seed), cache: null, outfit: 'casual', ...o });
 const tray = () => {
@@ -71,18 +74,23 @@ const ball = () => {
 export function castOf(app, role) {
   const K = app.match.kits[app.match.homeT],
     dark = { bottom: 0x20242c };
-  const [a, act, prop] = {
+  const [a0, act, prop] = {
     player: () => [new Actor(userLook(app)), 'carry', ball()],
     practice: () => [new Actor(userLook(app, 1)), 'triple', ball()],
-    coach: () => [new Actor(coachSpec(0, 0x1d2533)), 'carry', board()],
+    coach: () => [new Actor(boss(0, 0x1d2533, app.sel.mine)), 'carry', board()],
     referee: () => [new Actor(refSpec(0)), 'whistle'],
-    fan: () => [staff(5, { top: K.court, bottom: 0x2c3d5c }), 'jumpjoy'],
+    fan: () => [staff(5, { top: app.day?.wear?.top ?? K.court, bottom: 0x2c3d5c }), 'jumpjoy'],
     dj: () => [staff(3, { top: 0x2b3240, headset: true, ...dark }), 'dance2'],
     mascot: () => [mascot(K.court, K.accent || K.alt, { ...K, team: '' }), 'dance1'],
     cheer: () => [cheerer(0, K), 'vee'],
     band: () => [bander(0, 'snare', K)],
     broadcaster: () => [staff(7, { top: 0x3c6a9c, headset: true, ...dark }), 'carry', camera()],
     concessions: () => [staff(6, { top: K.court, bottom: 0x1c2027, cap: K.court }), 'carry', tray()],
+    vendor: () => [staff(6, { top: 0xf4c451, bottom: 0x1c2027, cap: K.court }), 'carry', tray()],
+    bartender: () => [staff(2, { top: 0x17191e, bottom: 0x17191e }), 'carry', glass(0xd8a640)],
+    logistics: () => [staff(4, { top: 0xe08a1e, bottom: 0x2b3950, cap: 0x23262c }), 'carry', crate(0, 0.9)],
+    custodian: () => [staff(4, { top: 0x2f8f8a, bottom: 0x20242c, cap: 0x2f8f8a }), 'carry', mop()],
+    scout: () => [new Actor(coachSpec(2, 0x4a4238)), 'carry', board()],
     maintenance: () => [staff(2, { top: 0xe58a2b, cap: 0xe58a2b, bottom: 0x2b3950 }), 'carry', mop()],
     marketing: () => [staff(5, { top: 0xd6336c, bottom: 0x20242c }), 'phone'],
     couch: () => [staff(3, { top: K.court, bottom: 0x6b7280 }), 'carry', tray()],
@@ -104,6 +112,8 @@ export function castOf(app, role) {
     gm: () => [new Actor(coachSpec(1, 0x2a3346)), 'carry', board()],
     operations: () => [staff(2, { top: 0x2f7a55, cap: 0x2f7a55, ...dark }), 'carry', mop()],
   }[role]();
+  const a = ['player', 'practice'].includes(role) ? a0 : mine(a0);
+  if (role === 'fan' && app.day?.paint) facePaint(a.h, app.day.paint);
   let t = 0;
   return {
     a,

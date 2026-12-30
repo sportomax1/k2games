@@ -1,0 +1,285 @@
+// A shooter: feet, jump, release, and the ball all the way to the floor. Used by the
+// drills, the contests, and the games in the practice gym.
+import * as T from 'three';
+import { Human } from './human.js';
+import { Animator, clamp, lerp } from './anim.js';
+import { C } from './sim.js';
+import { BallFX, HEAT, heat, nextRun } from './ballfx.js';
+import { V, wrap } from './shift.js';
+
+const W = new T.Vector3();
+// ---- shooting drill used by practice and by the player's warm-up ----------------
+export class Drill {
+  constructor(shift, group, hoop, dir, spec) {
+    this.s = shift;
+    this.dir = dir;
+    this.hoop = hoop;
+    this.r = spec.r;
+    this.h = new Human(spec.look);
+    this.a = new Animator(this.h);
+    this.h.root.traverse(o => o.layers.enable(1));
+    group.add(this.h.root);
+    this.ball = spec.ball;
+    // Shots in the air use spare balls, so the next one can already be in hand.
+    this.spare = [0, 1, 2, 3].map(() => {
+      const b = spec.ball.clone();
+      b.visible = false;
+      group.add(b);
+      return b;
+    });
+    this.flights = [];
+    this.feed = null;
+    this.fx = new BallFX(group);
+    this.fx.paint(this.ball, 0);
+    this.run = 0;
+    this.x = dir * 7;
+    this.z = 0;
+    this.c = -1;
+    this.made = 0;
+    this.shots = 0;
+    this.st = 'ready';
+    this.y = 0;
+    this.vy = 0;
+    this.tw = 0;
+    this.ang = 0;
+  }
+  spot(x, z) {
+    this.tx = x;
+    this.tz = z;
+  }
+  press() {
+    if (this.st === 'ready' && !this.moving) {
+      this.st = 'charge';
+      this.c = 0;
+      this.rel = null;
+      this.jp = 0;
+    }
+  }
+  release() {
+    if (this.st === 'charge' && this.rel == null) this.rel = this.c;
+  }
+  // True while any shot is still on its way to the rim.
+  get fly() {
+    return this.flights.some(f => !f.dn);
+  }
+  get level() {
+    return heat(this.run);
+  }
+  // Move the ball from a point to the player's hands.
+  give(from, wait = 0) {
+    this.feed = { t: -wait, from: from.clone() };
+  }
+  streak(made) {
+    const before = this.level;
+    this.run = nextRun(this.run, made);
+    const L = HEAT[this.level];
+    const app = this.s.app;
+    if (this.level !== before && L) {
+      if (Math.abs(this.level) === 2)
+        this.s.ui.big(
+          L.name.toUpperCase() + (this.level > 0 ? '!' : ''),
+          this.level > 0 ? 'Bigger release window until you miss' : 'Make one to thaw out',
+          1300,
+        );
+      else this.s.ui.toast(`${L.icon} ${L.name}`, this.level > 0 ? 'good' : '');
+      if (this.level === 2) {
+        app.audio.boom();
+        app.input.rumble(0.7, 160);
+      }
+    } else if (before === 2 && this.level < 1) this.s.ui.toast('Cooled off');
+  }
+  win() {
+    return (1 + this.level * 0.12) * lerp(0.055, 0.12, clamp((this.r.shotConsistency - 40) / 60)) * [1.5, 1, 0.72][this.s.app.opt.level];
+  }
+  dist() {
+    return Math.hypot(this.dir * C.RX - this.x, this.z);
+  }
+  go(q) {
+    const three = this.dist() > C.R3 - 0.15 || Math.abs(this.z) > C.C3 - 0.1,
+      b = 0.3 + ((three ? this.r.threePointer : this.dist() < 4.8 && this.ft ? this.r.freeThrow : this.r.midrange) - 70) * 0.008,
+      ok = Math.random() < (q >= 1 ? 0.985 : clamp(b + (q - 0.5) * 0.55, 0.03, 0.9)),
+      a = Math.random() * 6.28,
+      k = ok ? 0 : 0.23 + (1 - q) * 0.12,
+      hx = this.x + Math.sin(this.ang) * 0.3,
+      hz = this.z + Math.cos(this.ang) * 0.3;
+    const mesh = this.spare.find(b => !b.visible) || this.spare[this.shots % 4];
+    this.flights = this.flights.filter(f => f.mesh !== mesh);
+    mesh.visible = true;
+    if (mesh.userData.own) mesh.material.dispose();
+    mesh.material = this.ball.material;
+    mesh.userData = { base: this.ball.userData.base };
+    mesh.rotation.copy(this.ball.rotation);
+    this.last = {
+      mesh,
+      t: 0,
+      T: 0.55 + this.dist() * 0.075,
+      x0: hx,
+      y0: 2.35 + this.y,
+      z0: hz,
+      x1: this.dir * C.RX + Math.cos(a) * k,
+      z1: Math.sin(a) * k,
+      ok,
+      three,
+    };
+    this.flights.push(this.last);
+    this.ball.visible = false;
+    this.shots++;
+  }
+  // Shots in flight, then dropping through or off the rim, then rolling away.
+  flight(f, dt) {
+    const b = f.mesh.position;
+    f.t += dt;
+    if (!f.dn) {
+      const u = Math.min(1, f.t / f.T);
+      const vy = (C.RY + (f.ok ? 0 : 0.1) - f.y0 + (C.G * f.T * f.T) / 2) / f.T;
+      const t = u * f.T;
+      b.set(lerp(f.x0, f.x1, u), f.y0 + vy * t - (C.G * t * t) / 2, lerp(f.z0, f.z1, u));
+      f.mesh.rotation.x -= dt * 9;
+      if (u < 1) return;
+      f.dn = 1;
+      f.v = f.ok ? [0, -3, 0] : [(Math.random() - 0.7) * 3 * this.dir, 2.6, (Math.random() - 0.5) * 4];
+      if (f.ok) {
+        this.made++;
+        this.hoop.swish();
+        this.s.au.swish();
+      } else {
+        this.hoop.rattle(0.7);
+        this.s.au.rim();
+      }
+      this.streak(f.ok);
+      this.s.landed?.(f.ok, f.three, f);
+      return;
+    }
+    f.v[1] -= C.G * dt;
+    b.x += f.v[0] * dt;
+    b.y += f.v[1] * dt;
+    b.z += f.v[2] * dt;
+    if (b.y < 0.121) {
+      b.y = 0.121;
+      if (Math.abs(f.v[1]) > 1) this.s.au.bounce(0.5);
+      f.v[1] *= -0.6;
+      f.v[0] *= 0.8;
+      f.v[2] *= 0.8;
+    }
+    if (f.t > f.T + 1.7) f.mesh.visible = false;
+  }
+  update(dt) {
+    const dx = (this.tx ?? this.x) - this.x,
+      dz = (this.tz ?? this.z) - this.z,
+      d = Math.hypot(dx, dz);
+    this.moving = d > 0.1;
+    let vx = 0,
+      vz = 0;
+    if (this.moving && this.st === 'ready') {
+      const v = Math.min(5.5, d * 5);
+      vx = (dx / d) * v;
+      vz = (dz / d) * v;
+      this.x += vx * dt;
+      this.z += vz * dt;
+    }
+    const face = this.moving && this.st === 'ready' && d > 0.8 ? Math.atan2(vx, vz) : Math.atan2(this.dir * C.RX - this.x, -this.z);
+    this.ang += wrap(face - this.ang) * Math.min(1, dt * 12);
+    if (this.st === 'charge') {
+      this.c += dt / 0.78;
+      if (!this.jp && this.c > 0.5) {
+        this.jp = 1;
+        this.vy = this.ft ? 0 : 2.5;
+      }
+      if (this.rel == null && this.c > 1.12) this.rel = 1.12;
+      if (this.rel != null && this.c > 0.55) {
+        const e = Math.abs(this.rel - 0.78),
+          w = this.win(),
+          q = e < w ? 1 : clamp(1 - (e - w) / 0.36, 0, 0.95);
+        this.go(q);
+        this.st = 'after';
+        this.ra = 0;
+        this.q = q;
+        this.s.shot?.(q, this.rel < 0.78);
+      }
+    }
+    if (this.st === 'after') {
+      this.ra += dt;
+      if (!this.feed && !this.ball.visible && this.ra > 0.3)
+        this.give(this.source?.() || V.set(this.dir * C.RX * 0.94, 1.3, this.z > 0 ? 1.4 : -1.4));
+      if (this.ra > 0.75) {
+        this.st = this.hold ? 'wait' : 'ready';
+      }
+    }
+    if (this.vy || this.y > 0) {
+      this.vy -= C.G * dt;
+      this.y = Math.max(0, this.y + this.vy * dt);
+      if (!this.y) this.vy = 0;
+    }
+    const a = this.a,
+      R = this.h.root;
+    R.position.set(this.x, this.y, this.z);
+    R.rotation.y = this.ang;
+    a.y = this.y;
+    const c = Math.cos(this.ang),
+      s = Math.sin(this.ang);
+    a.dribble = null;
+    if (this.st === 'charge') {
+      a.action = this.ft ? 'freethrow' : 'shoot';
+      a.at = 0;
+      a.opt = { c: Math.min(1, this.c), air: this.y > 0.05 };
+    } else if (this.st === 'after') {
+      a.action = 'shoot';
+      a.at = 0;
+      a.opt = { c: 1, r: this.ra, air: this.y > 0.05 };
+    } else if (this.st === 'ready' && !this.over) {
+      if (this.moving) {
+        this.df = (this.df || 0) + dt * 1.8;
+        a.dribble = { f: this.df, side: 1 };
+        a.stop();
+      } else a.play('triple', {}, true);
+    } else if (this.over) a.play(this.over, {}, true);
+    else a.stop();
+    a.update(dt, vx * c - vz * s, vx * s + vz * c, 0);
+    this.flights.forEach(f => this.flight(f, dt));
+    this.flights = this.flights.filter(f => f.mesh.visible);
+    const b = this.ball.position;
+    if (!this.noBall && (this.ball.visible || this.feed)) {
+      R.updateMatrixWorld(true);
+      a.ballWorld(b);
+      b.y = Math.max(0.121, b.y);
+      if (this.feed) {
+        const g = this.feed;
+        g.t += dt / 0.42;
+        this.ball.visible = g.t > 0;
+        const u = clamp(g.t);
+        b.lerpVectors(g.from, W.copy(b), u);
+        b.y += Math.sin(u * Math.PI) * 0.35;
+        if (g.t >= 1) this.feed = null;
+      }
+    }
+    // The newest shot carries the effect until it lands, then the ball in hand does.
+    const hot = this.last && !this.last.dn ? this.last.mesh : this.ball;
+    for (const f of this.flights) if (f.mesh !== hot) this.fx.paint(f.mesh, 0);
+    if (hot !== this.ball) this.fx.paint(this.ball, this.level);
+    this.fx.update(dt, hot, this.level, hot.visible && !this.noBall);
+    if (this.st === 'charge') this.s.app.meter(V.set(this.x, this.y + 1.5, this.z), this.c, 0.78, this.win());
+    else this.s.app.meter(null);
+  }
+  // behind the shooter, on the line to the rim, kept inside the building
+  view(lim = 9.7) {
+    const dx = this.x - this.dir * C.RX,
+      dz = this.z,
+      L = Math.hypot(dx, dz) || 1,
+      ux = dx / L,
+      uz = dz / L,
+      s = this.z > 3 ? -1 : 1;
+    return {
+      p: [this.x + ux * 4 - uz * s * -1.1, 2.45, clamp(this.z + uz * 4 + ux * s * -1.1, -lim, lim)],
+      l: [lerp(this.x, this.dir * C.RX, 0.5), 1.75, this.z * 0.5],
+      f: 50,
+    };
+  }
+  dispose() {
+    this.fx.paint(this.ball, 0);
+    this.fx.dispose();
+    this.ball.visible = true;
+    this.spare.forEach(b => b.removeFromParent());
+    this.h.dispose();
+    this.s.app.meter(null);
+  }
+}

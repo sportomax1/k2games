@@ -3,12 +3,14 @@
 import { wrap } from './shift.js';
 import { loadAssets } from './assets.js';
 import { Stage } from './render.js';
+import { Chat } from './chat.js';
+import { Life } from './life.js';
 import { Match } from './match.js';
 import { Sim } from './sim.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { UI, css, h } from './ui.js';
-import { teams, rosters, custom } from './data.js';
+import { teams, rosters, custom, league, applyLeague, typed } from './data.js';
 import { clamp, lerp } from './anim.js';
 import { load, save } from './store.js';
 import { showMixin } from './show.js';
@@ -48,7 +50,9 @@ const DEF = {
   meter: true,
   messages: true,
   chips: true,
-  thoughts: 'normal',
+  thoughts: 'lively',
+  league: 'coed',
+  you: 'any',
   refs: true,
   sound: true,
   vol: 0.8,
@@ -106,6 +110,7 @@ class App {
     this.input.haptics = this.opt.haptics;
     this.ui = new UI(this);
     this.buildHud();
+    this.chat = new Chat(this);
     this.gestures();
     addEventListener('resize', () => {
       this.stage.resize();
@@ -131,6 +136,10 @@ class App {
     this.audio.voice = o.voice;
     this.audio.set(o.sound, o.vol);
     this.input.haptics = o.haptics;
+    if (league.mode !== o.league || league.you !== o.you) {
+      Object.assign(league, { mode: o.league, you: o.you });
+      applyLeague();
+    }
     document.documentElement.style.setProperty('--ts', o.text);
     this.ui.root.classList.toggle('calm', o.calm);
     if (this.sim) for (const k of ['level', 'shotClock', 'backcourt', 'fouls', 'autoSubs', 'manualFT', 'quick']) this.sim.o[k] = o[k];
@@ -170,7 +179,7 @@ class App {
   saveStudio() {
     save(
       'k2-studio',
-      teams.map((a, i) => [a[1], a[2], rosters[i].map(p => p.name), custom[i] || 0]),
+      teams.map((a, i) => [a[1], a[2], rosters[i].map((p, k) => (typed(i, k) ? p.name : 0)), custom[i] || 0]),
     );
   }
   credits() {
@@ -210,7 +219,21 @@ class App {
   }
   keyFor() {
     const { home, away, side, venue } = this.cfg;
-    return JSON.stringify([home, away, side, venue, this.q, teams[home], teams[away], custom[home], custom[away], rosters[home], rosters[away]]);
+    return JSON.stringify([
+      this.opt.league,
+      this.opt.you,
+      home,
+      away,
+      side,
+      venue,
+      this.q,
+      teams[home],
+      teams[away],
+      custom[home],
+      custom[away],
+      rosters[home],
+      rosters[away],
+    ]);
   }
   // Which club's building hosts the game.
   hall({ home, away, venue }) {
@@ -235,6 +258,7 @@ class App {
       }
     this.match = m;
     this.stage.scene.add(m.group);
+    m.life = new Life(this, m);
     this.newSim();
     this.applyOpt();
     this.tint();
@@ -477,9 +501,11 @@ class App {
       if (!home) {
         this.act?.event(e);
         this.pickEvent(e);
+        this.chat.event(e);
         this.call(e);
       }
     }
+    this.chat.tick(dt);
     this.poseTick(dt);
     this.preview?.update(dt);
     if (this.cup) this.cup.rotation.y += dt * 0.5;

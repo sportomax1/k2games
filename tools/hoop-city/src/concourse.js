@@ -31,6 +31,33 @@ export const STANDS = [
   { i: 19.5, k: 'champs', name: 'HALL OF CHAMPIONS', c: 0x8a6a1f, label: 'Look at the trophies' },
   { i: 22.5, k: 'hoops', name: 'HOOP SHOT', c: 0x7a2f8a, label: 'Hold to shoot' },
 ];
+// Smaller stands between them, and rooms behind a door. `w` is the width of the front.
+STANDS.push(
+  { i: 3, w: 3.8, k: 'bar', name: 'SKY BAR', c: 0x23406b },
+  { i: 9, w: 3.8, k: 'merch', name: 'MERCH CART', c: 0 },
+  { i: 15, w: 3.8, k: 'paint', name: 'FACE PAINT', c: 0xd6336c },
+  { i: 21, w: 3.8, k: 'kids', name: 'KIDS ZONE', c: 0xe08a1e },
+  ...[5.25, 12.75, 17.25].map(i => ({ i, w: 3.8, k: 'wc', name: 'RESTROOMS', c: 0x3a4a63 })),
+);
+// Stands on the lower concourse, with their backs to the glass. No room, just a counter.
+export const KIOSKS = [
+  { i: 0.6, k: 'merch', name: 'MERCH CART', c: 0 },
+  { i: 5.6, k: 'info', name: 'GUEST SERVICES', c: 0x2b4f86 },
+  { i: 10.7, k: 'pop', name: 'POPCORN WAGON', c: 0xb9382c },
+  { i: 17.6, k: 'bar', name: 'TIP-OFF TAP', c: 0x23406b },
+  { i: 18.7, k: 'paint', name: 'FACE PAINT', c: 0xd6336c },
+  { i: 22.7, k: 'signs', name: 'MAKE A SIGN', c: 0x2f7a55 },
+  ...[4.55, 11.5, 16.55].map(i => ({ i, k: 'wc', name: 'RESTROOMS', c: 0x3a4a63 })),
+].map(k => ({ ...k, w: 3.8 }));
+// Doors in the outer walls of both concourses.
+export const PLACES = [
+  { to: 'patio', lv: 'up', i: 0, name: 'ROOFTOP PATIO', c: 0x2f7a55 },
+  { to: 'restaurant', lv: 'up', i: 6, name: 'THE BASELINE', sub: 'RESTAURANT & BAR', c: 0x8a3a24 },
+  { to: 'suite', lv: 'up', i: 12, name: 'PRIVATE SUITES', c: 0x8a6a1f },
+  { to: 'gym', lv: 'up', i: 18, name: 'PRACTICE GYM', sub: 'OPEN RUN: EVERYBODY PLAYS', c: 0 },
+  { to: 'dock', lv: 'hall', i: 12.3, name: 'LOADING DOCK', c: 0x6b4a1f, staff: 1 },
+  { to: 'plaza', lv: 'hall', i: 6.35, name: 'EVENT PLAZA', c: 0x5b3a78 },
+];
 export const spotAt = (o, i, d = 0) => {
   const [x, z, a] = ringAt(o, i / SECTIONS + d / ringLen(o));
   return { x, z, a };
@@ -49,6 +76,31 @@ const arcade = (box, lam, col) =>
       rim,
     ];
   });
+const BOARD = {
+  grill: ['BURGERS  NACHOS', 'HOT DOGS  SODA'],
+  scoops: ['VANILLA  CHOCOLATE', 'STRAWBERRY  MINT'],
+  bar: ['DRAFT  CIDER  SODA', '21+ : ID PLEASE'],
+  merch: ['FINGERS  PENNANTS', 'BASKETBALLS'],
+  paint: ['GAME FACE', 'TEAM COLORS'],
+  kids: ['BEAT THE COACH', 'FREE TO PLAY'],
+  info: ['ASK US ANYTHING', 'FIRST GAME? TELL US'],
+  pop: ['FRESH POPCORN', 'PEANUTS  PRETZELS'],
+  signs: ['MARKERS  BOARDS', 'GET ON THE BIG SCREEN'],
+};
+// Something on the counter that says what it is.
+const dress = (k, b, lam, col) => {
+  const top = 1.08,
+    z = 0.95;
+  if (k === 'bar') for (let i = 0; i < 4; i++) b(0.06, 0.42, 0.06, -0.45 + i * 0.3, top + 0.21, z, lam([0xd8a640, 0xe9ebee, 0xb9382c, 0x2f7a55][i]));
+  else if (k === 'merch')
+    for (let i = 0; i < 5; i++) b(0.26, 0.2 + (i % 2) * 0.14, 0.24, -0.95 + i * 0.48, top + 0.14, z, lam([col, 0xf2f3f5, 0xffc72c][i % 3]));
+  else if (k === 'pop') b(0.7, 0.75, 0.5, 0.6, top + 0.37, z, lam(0xf4c451));
+  else if (k === 'paint')
+    for (let i = 0; i < 5; i++) b(0.16, 0.09, 0.16, -0.5 + i * 0.25, top + 0.05, z, lam([0xe0453a, 0x3a6fd0, 0xf2b53a, 0x2f9a5a, 0xf2f3f5][i]));
+  else if (k === 'signs') b(0.9, 0.5, 0.03, 0.4, top + 0.27, z, lam(0xffffff));
+  else if (k === 'info') b(0.5, 0.34, 0.04, 0.5, top + 0.2, z, lam(0x20252d));
+  else if (k === 'kids') b(0.3, 0.3, 0.3, 0.6, top + 0.16, z, lam(0xd8702a));
+};
 export function concourse(ar, band, low) {
   const g = new T.Group(),
     lam = (c, o) => new T.MeshLambertMaterial({ color: c, ...o }),
@@ -251,7 +303,7 @@ export function concourse(ar, band, low) {
       pl(2.5, 3.1, lam(0x39424f), 0, 1.55, 0);
       for (const s of [-1, 1]) pl(0.86, 2.2, lam(0xb8c0cb), s * 0.44, 1.1, 0.02);
       pl(0.02, 2.2, lam(0x20252d), 0, 1.1, 0.03);
-      const s = sign([up ? '▲ UPPER CONCOURSE' : '▼ LOWER CONCOURSE'], 2.3, 0.36, '#0f1318', '#ffd34d');
+      const s = sign(['ELEVATOR', up ? '1 · 2 · SUITES · ROOF' : '2 · 1 · SUITES · ROOF'], 2.3, 0.36, '#0f1318', '#ffd34d');
       s.position.set(0, 2.62, 0.03);
       d.add(s);
       g.add(d);
@@ -280,20 +332,42 @@ export function concourse(ar, band, low) {
     rail.frustumCulled = lamp.frustumCulled = false;
     g.add(rail, lamp);
   }
-  ar.stands = STANDS.map(s => {
-    const p = spotAt(SKY.o - 0.1, s.i),
+  // One front: a back wall, a canopy, side piers and whatever it sells. Used on both levels.
+  const front = (s, up) => {
+    const p = spotAt(up ? SKY.o - 0.1 : HALL.o + 0.14, s.i),
+      W = s.w || 6.6,
+      c = s.c || col,
       f = new T.Group(),
       b = (w, h, d, x, y, z, m) => f.add(new T.Mesh(box0(w, h, d, x, y, z), m));
-    f.position.set(p.x, SKY.y, p.z);
+    f.position.set(p.x, up ? SKY.y : HALL.y, p.z);
     f.rotation.y = p.a;
-    b(6.6, 3.3, 0.1, 0, 1.65, 0, lam(shade(s.c, 0.55)));
-    b(6.9, 0.7, 1.3, 0, 3.15, 0.6, lam(s.c));
-    for (const x of [-3.3, 3.3]) b(0.25, 2.9, 1.2, x, 1.45, 0.6, lam(s.c));
-    b(6.2, 0.05, 0.12, 0, 2.76, 1.15, glow(0xfff0d0, 2));
-    const t = sign([s.name], 5.4, 0.5, css(shade(s.c, 0.75)), '#ffffff');
+    b(W, 3.3, 0.1, 0, 1.65, 0, lam(shade(c, 0.55)));
+    b(W + 0.3, 0.7, 1.3, 0, 3.15, 0.6, lam(c));
+    for (const x of [-W / 2, W / 2]) b(0.25, 2.9, 1.2, x, 1.45, 0.6, lam(c));
+    b(W - 0.4, 0.05, 0.12, 0, 2.76, 1.15, glow(0xfff0d0, 2));
+    const t = sign([s.name], Math.min(5.4, W - 0.3), 0.5, css(shade(c, 0.75)), '#ffffff');
     t.position.set(0, 3.15, 1.27);
     f.add(t);
-    if (s.k === 'hoops') f.add(...arcade(box0, lam, col));
+    if (s.to) {
+      // A pair of sliding doors with a bright room behind them.
+      for (const q of [-1, 1]) {
+        b(1.2, 2.3, 0.04, q * 0.62, 1.15, 0.12, new T.MeshBasicMaterial({ color: 0xffe3ae }));
+        const leaf = new T.Mesh(box0(1.2, 2.3, 0.05, 0, 1.15, 0.2), lam(s.staff ? 0x3b4656 : 0xa9c3d2));
+        leaf.position.x = q * 0.62;
+        f.add(leaf);
+        ar.leaves.push({ n: s.to, leaf, x: q * 0.62, d: q * 1.1, k: 0 });
+      }
+      const z = sign([s.staff ? 'STAFF ONLY' : s.sub || 'WALK RIGHT IN'], 3.4, 0.27, s.staff ? '#8d2a22' : '#11151c', '#ffffff');
+      z.position.set(0, 2.52, 0.24);
+      f.add(z);
+    } else if (s.k === 'wc') {
+      // Two dark openings round a corner. Nobody needs to see more than that.
+      for (const q of [-1, 1]) b(1.1, 2.3, 0.04, q * 0.95, 1.15, 0.08, new T.MeshBasicMaterial({ color: 0x0d1218 }));
+      b(0.5, 2.6, 0.7, 0, 1.3, 0.4, lam(0xe7e9ec));
+      const z = sign(['ALL WELCOME'], 2, 0.26, '#11151c', '#ffffff');
+      z.position.set(0, 2.55, 0.8);
+      f.add(z);
+    } else if (s.k === 'hoops') f.add(...arcade(box0, lam, col));
     else if (s.k === 'photo') {
       const w = sign(['HOOP CITY', 'I WAS HERE'], 4.6, 1.9, css(col), '#ffffff');
       w.position.set(0, 1.45, 0.08);
@@ -332,25 +406,24 @@ export function concourse(ar, band, low) {
       w.position.set(0, 1.5, 0.3);
       f.add(w, new T.Mesh(new T.ConeGeometry(0.1, 0.25, 16).rotateZ(PI).translate(0, 2.55, 0.34), lam(0xffffff)));
     } else {
-      b(5.6, 1.02, 0.6, 0, 0.51, 0.95, lam(s.c));
-      b(5.75, 0.06, 0.75, 0, 1.05, 0.95, lam(0xe7e9ec));
-      const m = sign(
-        s.k === 'scoops' ? ['VANILLA  CHOCOLATE', 'STRAWBERRY  MINT'] : ['BURGERS  NACHOS', 'HOT DOGS  SODA'],
-        4.2,
-        0.72,
-        '#11151c',
-        '#ffe9b8',
-      );
-      m.position.set(0, 1.95, 0.08);
+      const w = W - 1;
+      b(w, 1.02, 0.6, 0, 0.51, 0.95, lam(c));
+      b(w + 0.15, 0.06, 0.75, 0, 1.05, 0.95, lam(0xe7e9ec));
+      const m = sign(BOARD[s.k], Math.min(4.2, W - 0.8), 0.72, '#11151c', '#ffe9b8');
+      m.position.set(0, 2.05, 0.08);
       f.add(m);
+      dress(s.k, b, lam, col);
     }
     g.add(f);
     return { ...s, g: f };
-  });
+  };
+  ar.stands = STANDS.map(s => front(s, 1));
+  KIOSKS.forEach(s => front(s));
+  PLACES.forEach(s => front(s, s.lv === 'up'));
   // ---- benches, planters and bins round the outside
   const bench = [],
     pot = [];
-  for (let i = 0; i < 24; i++) if (!BANKS.includes(i) && i !== 7) (i % 2 ? bench : pot).push(spotAt(21.6, i + 0.1));
+  for (let i = 0; i < 24; i++) if (!BANKS.includes(i) && i !== 7 && i !== 6) (i % 2 ? bench : pot).push(spotAt(21.6, i + 0.1));
   const im = (geo, mat, L, y) => {
     const m = new T.InstancedMesh(geo, mat, L.length);
     L.forEach((p, i) => put(m, i, p.x, y, p.z, p.a));

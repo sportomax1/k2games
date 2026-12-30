@@ -354,7 +354,14 @@ const dyeMat = (tex, top, bottom, stripe = 0) =>
     };
     m.customProgramCacheKey = () => 'dye' + tex;
     return m;
-  });
+  }); // Change somebody's shirt.
+export const dye = (h, top) => {
+  const o = h.o;
+  if (!h.meshes.outfit || o.outfit === 'suit') return;
+  o.top = top;
+  h.meshes.outfit.material = dyeMat(h.sex === 'm' ? 'mcas' : o.outfit === 'sport' ? 'fspo' : 'fcas', top, o.bottom ?? 0x2b3950, o.stripe ? 1 : 0);
+};
+
 const suitMat = c =>
   cached('suit' + c, () => {
     const m = new T.MeshStandardMaterial({ map: pack.tex.suit, roughness: 0.7, side: T.DoubleSide }),

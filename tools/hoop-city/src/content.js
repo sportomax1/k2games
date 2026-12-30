@@ -46,6 +46,26 @@ export const PRESS = {
     ['How will you handle the rush?', 'How did the kitchen hold up?'],
     ['“Right order first, then speed.”', '“Fast. Accuracy is optional.”', '“I serve the snacks I like.”'],
   ],
+  vendor: [
+    ['How do you work a crowd?', 'How were the aisles tonight?'],
+    ['“Watch for hands, keep the tray full.”', '“Shout the loudest.”', '“I mostly watch the game.”'],
+  ],
+  bartender: [
+    ['How do you keep the bar safe?', 'How did the bar hold up?'],
+    ['“Check every ID, and know when to pour water.”', '“If they look old enough, fine.”', '“Pour first, ask later.”'],
+  ],
+  custodian: [
+    ['How do you stay ahead of a full house?', 'How is the building looking?'],
+    ['“Spills first, then bins, then everything else.”', '“Wait for the final whistle.”', '“People should use the bins.”'],
+  ],
+  scout: [
+    ['What are you looking for tonight?', 'Did you find somebody?'],
+    ['“What they do when the ball is somewhere else.”', '“Whoever scores the most.”', '“I decided on the drive in.”'],
+  ],
+  logistics: [
+    ['How do you keep the stands stocked?', 'Did everything get there?'],
+    ['“Load right, take the elevator, never run empty.”', '“One big trip and hope.”', '“They will call if they need it.”'],
+  ],
   parking: [
     ['What is the plan for arrivals?', 'How did traffic flow?'],
     ['“Right zone for each car, lanes moving.”', '“Fill whatever is closest.”', '“Drivers pick their own lane.”'],
@@ -185,6 +205,14 @@ export function objectives(role, key) {
       return [grade(76, 'B'), grade(90, 'A')];
     case 'maintenance':
       return [handled(3, 'Finish %n repairs'), handled(5, 'Finish %n repairs'), clean(0)];
+    case 'logistics':
+      return [handled(2, 'Make %n deliveries'), handled(4, 'Make %n deliveries'), clean(0)];
+    case 'custodian':
+      return [handled(4, 'Clean up %n messes'), handled(7, 'Clean up %n messes'), clean(0)];
+    case 'scout':
+      return [handled(3, 'Get %n good reads'), handled(5, 'Get %n good reads'), clean(0)];
+    case 'vendor':
+      return [handled(4, 'Serve %n people'), handled(7, 'Serve %n people'), streak(4)];
     case 'marketing':
       return [handled(3, 'Finish %n promos'), handled(6, 'Finish %n promos'), clean(1)];
     case 'couch':
@@ -399,8 +427,15 @@ export const CONTROLS = {
     ],
   },
   intern: { all: [...WALK('Help out at the area you are standing in'), ['roam', 'Leave that job early']] },
+  vendor: { all: [...ROAM, ['num', 'Pick what to carry']] },
+  bartender: { all: [...WALK('Check ID, hold to pour, hand it over'), ['skill', 'Ask your coworker for help']] },
+  custodian: { all: WALK('Mop, bag, check, sort') },
+  scout: {
+    live: [...ROAM, ['num', 'Choose a prospect, note what you saw'], ['skill', 'Grade them']],
+    all: WALK('Test, ask, grade'),
+  },
+  logistics: { all: WALK('Load, unload, take the elevator') },
   concessions: {
-    live1: [...ROAM, ['num', 'Pick what to carry']],
     all: [...WALK('Grill, flip, build, pour, pump, serve'), ['camera', 'Game picture size']],
   },
   parking: { all: [...WALK('Lead, park, wave cars out'), ['camera', 'Game picture size']] },
@@ -508,7 +543,7 @@ export const BRIEF = {
     half: 'Eight of you at center court. Hit the pads on the beat and the squad hits its marks.',
   },
   band: {
-    pre: 'Sound check on the snare. Stay on the beat and the rest of the band fills in around you.',
+    pre: 'Play the crowd in on the event plaza outside the front doors. Stay on the beat, and a long run fills the tip bucket.',
     live: 'You lead the band. Walk between the sections and bring in the ones the moment needs, before they tire.',
     half: 'Lead the band across the floor. The better you drum, the bigger it sounds.',
     post: 'Lead the band through the whole building. They follow in your steps, and every crowd gets its own tune.',
@@ -520,10 +555,32 @@ export const BRIEF = {
     post: 'Put the night’s clips in order, then draw up the big play.',
   },
   concessions: {
-    live1:
-      'Take a tray out into the stands, lower bowl and upper deck. Carry what they want, toss peanuts down the row, count the change and refill at any food stand.',
-    all: 'You cook it and you serve it. Grill and flip patties, build burgers, pump cheese on nachos, lift fries when they are golden, then carry the tray to the right customer.',
+    all: 'This is Hoop City Eats, the biggest stand in the building. You cook it and you serve it. Grill and flip patties, build burgers, pump cheese on nachos, lift fries when they are golden, then carry the tray to the right customer.',
     half: 'The whole concourse is hungry at once.',
+  },
+  vendor: {
+    pre: 'The concourses are filling up. Take the tray to anyone with a hand in the air, and refill at any food stand.',
+    half: 'Everybody is up and hungry. Work both concourses.',
+    live: 'Take a tray out into the stands, lower bowl and upper deck. Carry what they want, toss peanuts down the row, count the change and refill at any food stand. Good service gets tips.',
+  },
+  bartender: {
+    pre: 'Get the bar ready: glasses, limes, taps. The first guests come in early.',
+    all: 'Nobody gets a draft without a wristband. Check the date on the ID, give the right band, pour the order and hand it over. Two drinks is the limit: after that it is water. You and a coworker share the bar, and good service gets tips.',
+    post: 'Last call has gone. Water for the regulars, then wipe down and close up.',
+  },
+  custodian: {
+    all: 'Walk through litter to sweep it up. Spills need the sign first, then the mop. Bins get a fresh bag and what comes out gets sorted. Restrooms need checking. Two more on the crew take whatever you are not heading for.',
+    post: 'Everyone has gone home and left their popcorn behind. Sweep the rows, bag the trash and check the restrooms.',
+  },
+  scout: {
+    pre: 'Three prospects, twenty minutes. Run the tests yourself: every good reading is a note, and notes make a grade.',
+    live: 'Pick a prospect and keep them in view from the sideline or the stands. When they show you something, write down what it was. Three notes and you can grade them, but more notes make a better grade.',
+    half: 'A few minutes with each of them. Chart some shots, run the passing drill.',
+    post: 'Ask each prospect one good question, then put a final grade on them.',
+  },
+  logistics: {
+    all: 'Stands run out all night. Load the right crates at the dock, keep the hand truck balanced and get them there. The escalator is no good with a load, so take the elevator. Other movers work alongside you.',
+    post: 'The building is closing. Collect the empty crates from the stands and bring them back to the dock.',
   },
   maintenance: {
     all: 'Calls come in from every level. Follow the arrow, ride the escalators, bring the right tool and fix it by hand. A stopped escalator still works as stairs.',
@@ -548,7 +605,7 @@ export const BRIEF = {
     post: 'Everyone leaves at once. Run between the lanes, wave them out, let people cross and push any breakdown.',
   },
   store: {
-    all: 'You run the register: scan each item, take the payment, bag it. Between customers, refill empty racks from the stock boxes and walk lost shoppers to what they are looking for.',
+    all: 'The flagship store is the biggest of them all. You run the register: scan each item, take the payment, bag it. Between customers, refill empty racks from the stock boxes and walk lost shoppers to what they are looking for, and measure anyone who does not know their size.',
     post: 'Everyone wants a souvenir. Run the register, and print game-day tees on the heat press when somebody asks.',
   },
   tickets: {

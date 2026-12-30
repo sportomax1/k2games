@@ -107,9 +107,11 @@ export class Venue {
   update(dt) {
     this.t += dt;
     for (const a of [...this.actors]) a.update(dt);
+    this.mills?.forEach(f => f(dt));
     this.tick?.(dt);
   }
   dispose() {
+    this.ends?.forEach(f => f());
     for (const a of this.actors) a.dispose();
     this.group.removeFromParent();
     this.group.traverse(o => {
@@ -634,6 +636,8 @@ export function car(color, type = 0) {
   });
   return g;
 }
+// Trees along the front, clear of the doors and the box office.
+export const treeX = [-20, -15.6, -12.2, -5, 15.4, 19.6];
 export class Lot extends Venue {
   constructor(club, color, mode) {
     super(club);
@@ -680,9 +684,8 @@ export class Lot extends Venue {
       add(g, cyl(0.09, 0.14, 8, 14), M(0x59616c, 0.4, 0.7), px, 4, pz);
       add(g, rbox(1.8, 0.14, 0.5, 0.05), glow(0xfff0cf, 3), px, 8, pz);
     }
-    for (let i = 0; i < 10; i++) {
-      const px = -20 + i * 4.4,
-        t = new T.Group();
+    for (const px of treeX) {
+      const t = new T.Group();
       add(t, cyl(0.1, 0.15, 1.7, 10), M(0x5c4632, 0.9), 0, 0.85, 0);
       for (let k = 0; k < 4; k++)
         add(

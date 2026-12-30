@@ -6,6 +6,7 @@ import { Actor, npc, npcSpec } from './people.js';
 import { Shop, M, rbox, add, cyl, sign } from './venues.js';
 import { V } from './shift.js';
 import { Walk } from './walk.js';
+import { SIZES, sizeOf } from './fun.js';
 import { AISLES, RACKS, hop, path, reach } from './aisles.js';
 
 const GOODS = {
@@ -139,6 +140,51 @@ export class Store extends Walk {
           },
         }),
       });
+    // Fitting: run the tape round, then read the size off the chart.
+    this.sFit = this.spot({
+      x: 2,
+      z: -2.2,
+      r: 1.6,
+      y: 1.9,
+      first: 0.15,
+      label: () => (this.hold1 || !this.L.some(c => c.st === 'fit') ? null : 'Hold to measure them'),
+      hold: () => ({
+        t: 1.2,
+        green: 1,
+        at: 0.78,
+        w: 0.12,
+        pose: 'desk',
+        done: (p, ok) => {
+          const c = this.L.find(q => q.st === 'fit');
+          if (!c) return;
+          if (!ok) return this.ui.toast(p > 0.78 ? 'Too tight, try again' : 'The tape slipped, try again', 'bad');
+          const s = sizeOf(c.a.h.o);
+          this.quiz(
+            {
+              k: 'pick',
+              title: `Chest: ${[35, 39, 43, 47][s] + (this.seed % 2)} inches`,
+              card: [
+                ['S', '34 to 37'],
+                ['M', '38 to 41'],
+                ['L', '42 to 45'],
+                ['XL', '46 to 49'],
+              ],
+              opts: SIZES,
+              ans: s,
+            },
+            right => {
+              if (!this.L.includes(c) || c.st !== 'fit') return;
+              right ? this.hit(`Size ${SIZES[s]}. Fits like a glove`, 11) : this.miss(`That will not fit: they are a ${SIZES[s]}`);
+              if (right) this.fits = (this.fits || 0) + 1;
+              c.a.play(right ? 'flex' : 'noscore');
+              if (!c.want.length && !c.have.length) c.want = ['tee'];
+              this.after(0.9, () => this.next(c));
+              this.pins();
+            },
+          );
+        },
+      }),
+    });
     this.L = [];
     this.line = [];
     this.spawnT = 0.5;
@@ -175,6 +221,8 @@ export class Store extends Walk {
     if (this.post && Math.random() < 0.45) c.want.push('print');
     // Every third one has no idea where anything is.
     if (this.seed % 3 === 0 && !this.L.some(q => ['lost', 'follow'].includes(q.st))) c.ask = c.want[0];
+    // Now and then somebody has no idea what size they are.
+    if (this.seed % 4 === 1 && !this.L.some(q => q.st === 'fit') && !c.ask) c.size = 1;
     this.next(c);
   }
   // On to the next thing on their list, or the queue.
@@ -187,6 +235,16 @@ export class Store extends Walk {
         c.p = 1;
         c.a.play('handsup');
         this.after(0.9, () => c.st === 'lost' && c.a.a.stop());
+        this.pins();
+      });
+    }
+    if (c.size) {
+      c.size = 0;
+      c.st = 'walk';
+      return this.send(c, [2, -2.6], () => {
+        c.st = 'fit';
+        c.p = 1;
+        c.a.play('armsout');
         this.pins();
       });
     }
@@ -449,11 +507,12 @@ export class Store extends Walk {
   }
   pins() {
     if (!this.L) return;
-    const L = this.L.filter(c => ['lost', 'follow', 'empty', 'print'].includes(c.st) || (c.st === 'queue' && c.i === 0 && c.set)).map(c => {
+    const L = this.L.filter(c => ['lost', 'follow', 'empty', 'print', 'fit'].includes(c.st) || (c.st === 'queue' && c.i === 0 && c.set)).map(c => {
       const T1 = {
         lost: () => [h('b', {}, '❓'), h('small', {}, `Where are the ${GOODS[c.ask]?.[3]}?`)],
         follow: () => [h('b', {}, GOODS[c.ask]?.[1]), h('small', {}, 'Following you')],
         empty: () => [h('b', {}, GOODS[c.k]?.[1]), h('small', {}, 'Rack is empty')],
+        fit: () => [h('b', {}, '📏'), h('small', {}, 'What size am I?')],
         print: () => [h('b', {}, '🏆'), h('small', {}, 'Wants a print')],
         queue: () => [
           ...c.have.map((k, i) => h('b' + (i < c.scan ? '.ok' : ''), {}, GOODS[k][1])),
@@ -508,11 +567,12 @@ export class Store extends Walk {
         this.grab(c, c.k);
         this.pins();
       }
-      const wait = { lost: 34, follow: 60, empty: 32, print: 36, queue: 34 }[c.st];
+      const wait = { lost: 34, follow: 60, empty: 32, print: 36, fit: 34, queue: 34 }[c.st];
       if (!wait || (c.st === 'queue' && !c.set)) continue;
       c.p -= (dt / wait) * this.rush * (c.by ? 0.3 : c.st === 'queue' && c.i ? 0.45 : 1);
       this.gauge(c.tag?.bar, c.p);
       if (c.p < 0) {
+        if (this.qm && c.st === 'fit') continue;
         if (c.work || (c.i === 0 && this.work?.s === this.sReg)) continue;
         // No rack, no guide: they buy what they have, or leave with nothing.
         this.miss(
@@ -521,6 +581,7 @@ export class Store extends Walk {
             follow: 'They gave up looking',
             empty: 'The rack stayed empty',
             print: 'They skipped the tee',
+            fit: 'They left without knowing their size',
             queue: 'Customer left the line',
           }[c.st],
         );
@@ -541,6 +602,7 @@ export class Store extends Walk {
       e = get('empty'),
       l = get('lost'),
       p = get('print'),
+      z = get('fit'),
       low = [...RACK].sort((a, b) => this.n[a] - this.n[b])[0];
     let w = null,
       t = '',
@@ -564,6 +626,9 @@ export class Store extends Walk {
     } else if (e) {
       w = this.sBox;
       t = `Out of ${GOODS[e.k][3]}: fetch a stock box`;
+    } else if (z) {
+      w = this.sFit;
+      t = 'Somebody needs measuring';
     } else if (p) {
       w = this.sTee;
       t = 'Print a game-day tee';

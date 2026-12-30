@@ -2,13 +2,20 @@
 // box: where you can walk. start and exit are inside the room. staff: roles that belong there.
 import * as T from 'three';
 import { Actor, npcSpec, coachSpec } from './people.js';
-import { Kitchen, Shop, Gate, Lot, Press, FOOD, M, rbox, add, car, sign, glow } from './venues.js';
+import { Kitchen, Shop, Gate, Lot, Press, FOOD, M, rbox, add, car, sign, glow, Gym, treeX } from './venues.js';
 import { Locker } from './sets.js';
 import { Office } from './office.js';
 import { AISLES } from './aisles.js';
 import { Control } from './jobs-crew.js';
 import { userLook } from './shift.js';
+import { Restaurant, Suite, Patio, Dock, Car, REST_BLOCKS, SUITE_BLOCKS, PATIO_BLOCKS, DOCK_BLOCKS, LANES } from './places.js';
+import { Plaza, PLAZA_BLOCKS } from './plaza.js';
+import { Regular } from './courtgames.js';
+import { orderFood, drink, tryOn, yard, tower, court, pep } from './amenities.js';
+import { mill, few, queue } from './crowd.js';
 
+// The middle window of the box office.
+export const BOX = { x: 8.6, z: -20.3 };
 const worker = (v, seed, top, x, z, yaw, act) => {
   const a = v.actor(new Actor({ ...npcSpec(seed), cache: 'room' + seed, outfit: 'casual', top, bottom: 0x20242c }));
   a.at(x, z, yaw).play(act);
@@ -57,6 +64,7 @@ export const ROOMS = {
     make(app, c) {
       const v = new Shop(app.sel.home, c, 0xffc72c);
       worker(v, 5, c, 5.2, 2.1, Math.PI, 'serve');
+      mill(v, few(app, 4), { box: AISLES.box, blocks: AISLES.blocks, seed: 380, acts: ['serve', 'phone', 'hips', 'talk'] });
       for (let i = 0; i < 4; i++)
         worker(v, 40 + i, 0x3f7a55 + i * 0x152030, -5 + i * 3.6, i % 2 ? -8.4 : -4.2, Math.PI + i * 0.3, i % 2 ? 'fold' : 'talk');
       return v;
@@ -66,7 +74,7 @@ export const ROOMS = {
     exit: [-3, 3.4],
     cam: AISLES.cam,
     acts: [
-      { x: -6, z: -4.4, r: 1.4, label: 'Try on a tee', do: w => w.happy('It fits') },
+      { x: -8.6, z: -7.4, r: 1.6, label: 'Try something on', do: tryOn },
       { x: 5, z: 0.4, r: 1.5, label: 'Chat to the cashier', do: w => w.happy('Best seller tonight: the home jersey') },
       { x: 6, z: -4.4, r: 1.4, label: 'Wave a foam finger', do: w => w.happy('Number one!') },
       { x: 7, z: -9, r: 1.4, label: 'Spin a ball', do: w => w.happy('Still got it') },
@@ -74,7 +82,7 @@ export const ROOMS = {
   },
   gate: {
     name: 'the main entrance',
-    job: 'tickets',
+    job: 'security',
     make(app, c) {
       const v = new Gate(app.sel.home, c);
       worker(v, 1, 0x14181f, -3.4, 0.4, Math.PI, 'hips');
@@ -105,7 +113,7 @@ export const ROOMS = {
     cam: { ...cam, k: 0.8, cz: -2 },
     acts: [
       { x: -3.4, z: -0.9, r: 1.1, label: 'Walk through the scanner', do: w => (w.v.light(0, 0), w.happy('All clear')) },
-      { x: 5.4, z: -0.2, r: 1.2, label: 'Ask about seats', do: w => w.happy('A few left up top') },
+      { x: 5.4, z: -0.2, r: 1.2, label: 'Ask for directions', do: w => w.happy('“Food both ways, elevators past the doors, gym upstairs”') },
     ],
   },
   control: {
@@ -195,6 +203,16 @@ export const ROOMS = {
         },
       },
       { x: -1.6, z: 0.7, r: 1, label: 'Take a sports drink', do: w => w.eat('soda') },
+      { x: 1.7, z: 0.9, r: 1, label: 'Lace up your shoes', do: w => (w.act('crouchwork', 1.3), w.happy('Double knots')) },
+      { x: -3.9, z: -1.3, r: 1.1, label: 'Stretch', do: w => (w.act('toetouch', 1.6), w.happy('Loose')) },
+      {
+        x: 3.9,
+        z: 0.8,
+        r: 1.1,
+        label: 'Turn the music up',
+        do: w => (w.v.actors.forEach(a => a.a.seated || a.play('dance2')), w.happy('The room is bouncing')),
+      },
+      { x: -0.4, z: -2, r: 1, label: 'Draw up a play', do: pep },
     ],
   },
   lot: {
@@ -217,6 +235,38 @@ export const ROOMS = {
       const s = sign(['MAIN ENTRANCE', 'SECURITY CHECK'], 5.4, 0.95, '#11151c');
       s.position.set(0, 3.5, -21.76);
       g.add(s);
+      // The box office: windows on the front of the building, beside the doors, each with a line.
+      add(g, rbox(12, 3.6, 0.2, 0.05), M(0x23405c, 0.5), BOX.x, 1.8, -21.86);
+      const bo = sign(['BOX OFFICE'], 5, 0.62, '#11151c', '#ffd34d');
+      bo.position.set(BOX.x, 3.15, -21.72);
+      g.add(bo);
+      [4.6, BOX.x, 12.6].forEach((x, i) => {
+        add(g, rbox(1.9, 1.35, 0.05, 0.02), glow(0xffe3ae, 0.9), x, 1.72, -21.74);
+        add(g, rbox(2.1, 0.08, 0.45, 0.02), M(0xc9ced6, 0.3, 0.7), x, 1.02, -21.5);
+        const n = sign([['WILL CALL', 'TICKETS', 'TICKETS'][i]], 1.7, 0.28, '#1d7a45');
+        n.position.set(x, 2.55, -21.72);
+        g.add(n);
+        worker(v, 5 + i * 2, c, x, -21.72, 0, 'desk');
+        queue(
+          v,
+          few(app, i === 1 ? 2 : 3),
+          k => ({ x: x + (i === 1 ? 1.1 : 0), z: -20.5 + k * 0.85, yaw: Math.PI }),
+          () => ({ x: x < 8 ? 1.4 : x - 3, z: -20 }),
+          { seed: 560 + i * 40, every: 4 },
+        );
+      });
+      const ep = sign(['EVENT PLAZA', 'LIVE MUSIC  ·  FOOD'], 4.2, 0.95, '#5b3a78');
+      ep.position.set(-8.9, 3.4, -21.7);
+      g.add(ep);
+      for (const x of [-1.05, 1.05]) add(g, rbox(2, 2.7, 0.06, 0.02), glow(0xffe3ae, 1.1), -8.9 + x, 1.4, -21.8);
+      // Fans on their way in, tailgates, people looking for their car.
+      mill(v, few(app, 7), {
+        box: [-7, -19.5, 7, 12],
+        blocks: [...CARS.map(([x, z]) => [x, z, 4.6, 2]), ...TREES],
+        seed: 600,
+        over: i => (i % 2 ? { top: c } : {}),
+        v0: 1.5,
+      });
       const path = add(g, new T.PlaneGeometry(4.4, 21), M(0x8b919b, 0.9), 0, 0.01, -10.5, -Math.PI / 2);
       path.castShadow = false;
       for (let i = 0; i < 5; i++) add(g, new T.PlaneGeometry(4.4, 0.55), M(0xf1f1ea, 0.8), 0, 0.02, 3 + i * 1.1, -Math.PI / 2).castShadow = false;
@@ -264,13 +314,211 @@ export const ROOMS = {
         [6.4, -16.5, 0.4, 0.4],
       ];
     },
-    doors: [{ x: 0, z: -20.6, s: -1, to: 'gate', label: 'Go in through security' }],
+    doors: [
+      { x: 0, z: -20.6, s: -1, to: 'gate', label: 'Go in through security' },
+      { x: -8.9, z: -20.6, s: -1, to: 'plaza', label: 'Go to the event plaza' },
+    ],
     exit: [0, -20.6],
     wide: 1,
-    cam: { h: 5.6, d: 8.4, f: 48, k: 0.9, cz: 1, ly: 1.6, ahead: 3.6, lim: [-9, 9], port: 1.35 },
-    acts: [{ x: 5, z: -0.8, r: 1.5, label: 'Direct a car', do: w => w.happy('Right this way') }],
+    cam: { h: 5.6, d: 8.4, f: 48, k: 0.06, cz: 1, ly: 1.6, ahead: 3.6, lim: [-9, 9], port: 1.35 },
+    acts: [
+      { x: 5, z: -0.8, r: 1.5, label: 'Direct a car', do: w => w.happy('Right this way') },
+      {
+        x: BOX.x,
+        z: BOX.z,
+        r: 1.3,
+        label: w => (w.role === 'tickets' ? null : 'Ask at the box office'),
+        do: w =>
+          w.ask(
+            {
+              k: 'pick',
+              title: 'Box office',
+              card: [
+                ['Your seat', { court: 'Courtside', upper: 'Upper deck' }[w.app.day.seat] || 'Lower bowl'],
+                ['One courtside left', '60 cr'],
+              ],
+              opts: ['Upgrade', 'Not tonight'],
+            },
+            (_, i) => {
+              if (i !== 0) return;
+              if (w.app.credits() < 60) return w.ui.toast('That costs 60 credits', 'bad');
+              w.app.setCredits(w.app.credits() - 60);
+              w.app.day.seat = 'court';
+              w.au.cash();
+              w.happy('Courtside. You are next to somebody famous');
+            },
+          ),
+      },
+    ],
   },
 };
+Object.assign(ROOMS, {
+  restaurant: {
+    name: 'The Baseline',
+    job: 'bartender',
+    make: (app, c) => new Restaurant(app.sel.home, c, app),
+    box: [-7.4, -7, 7.4, 3.6],
+    blocks: [...REST_BLOCKS, [-2.6, -4.05, 6.4, 0.5]],
+    exit: [4, 3.6],
+    cam: { h: 4.2, d: 5.6, f: 50, k: 0.3, cz: -2, ahead: 1.2, lim: [-4.5, 4.5], port: 1.35 },
+    acts: [
+      { x: 1.7, z: -4.2, r: 1.5, label: 'Order at the bar', do: drink },
+      { x: 4.4, z: -0.5, r: 1.4, label: 'Take a table and order', do: orderFood },
+      { x: -5, z: -6.1, r: 1, label: 'Pour your own', bad: '“Out from behind the bar, please”', do: w => w.eat('soda') },
+      { x: 2.4, z: 2.4, r: 1, label: 'Talk to the host', do: w => w.happy('“Bar stools are first come, first served”') },
+    ],
+  },
+  suite: {
+    name: 'a private suite',
+    make: (app, c) => new Suite(app.sel.home, c, app),
+    box: [-5.9, -5, 5.9, 3],
+    blocks: SUITE_BLOCKS,
+    doors: [
+      { x: 3, z: 3, s: 1, to: 'hall', label: 'Out to the concourse' },
+      { x: -3, z: 3, s: 1, to: 'car', label: 'Take the elevator' },
+    ],
+    cam: { h: 3.4, d: 5.2, f: 50, k: 0.35, cz: -1.2, ahead: 1.8, ly: 1.2, lim: [-3, 3], port: 1.4 },
+    acts: [
+      { x: 0, z: -3.2, r: 1.5, label: 'Watch from the glass', do: w => w.happy('You can see every seat in the house from here') },
+      {
+        x: -4.7,
+        z: -1.4,
+        r: 1.5,
+        label: 'Help yourself to the buffet',
+        do: w => w.load || w.eat(['nachos', 'pretzel', 'burger'][Math.floor(Math.random() * 3)]),
+      },
+      {
+        x: 3.2,
+        z: 1.7,
+        r: 1.2,
+        label: w => `Chat with ${w.v.vip?.name}`,
+        do: w => (w.v.vip.play('wave'), w.happy('“The nachos? Eight out of ten”')),
+      },
+      {
+        x: 4.4,
+        z: 0.9,
+        r: 0.9,
+        label: 'Toast the home team',
+        do: w => (w.act('drink', 1.4), w.v.actors.forEach(a => a.a.seated || a.play('drink')), w.happy('Cheers all round')),
+      },
+    ],
+  },
+  gym: {
+    name: 'the practice gym',
+    job: 'practice',
+    make(app, c) {
+      const K = app.match.kits[app.match.homeT],
+        v = new Gym(app.sel.home, c, K.accent || K.alt, app.q),
+        R = [...Array(few(app, 3))].map((_, i) => new Regular(app, v, v.hoop2, -1, 230 + i));
+      v.ball.visible = false;
+      (v.mills ??= []).push(dt => R.forEach(r => r.update(dt)));
+      (v.ends ??= []).push(() => R.forEach(r => r.dispose()));
+      const s = sign(['OPEN RUN', 'PIG · HORSE · 21 · KNOCKOUT'], 4.6, 1.2, '#f4f6f8', '#1b2a44');
+      s.position.set(0, 1.7, -10.4);
+      v.group.add(s);
+      mill(v, few(app, 3), { box: [-14, 6.6, 14, 8.6], seed: 390, acts: ['clap', 'talk', 'drink', 'phone'] });
+      return v;
+    },
+    box: [-15, -8.6, 15, 8.9],
+    exit: [0, 8.9],
+    wide: 1,
+    cam: { h: 4.8, d: 8, f: 48, k: 0.12, cz: 0, ly: 1.3, ahead: 1.4, lim: [-10, 10], port: 1.35 },
+    acts: [
+      { x: 6.5, z: 0, r: 3.4, label: 'Pick a game: PIG, HORSE, 21...', do: w => court(w) },
+      { x: 4, z: -8.2, r: 1.8, label: 'Take a ball and shoot around', do: w => court(w, 'shoot') },
+      { x: -4, z: -8.2, r: 1.8, label: 'Take a ball and shoot around', do: w => court(w, 'shoot') },
+    ],
+  },
+  patio: {
+    name: 'the rooftop patio',
+    make: (app, c) => new Patio(app.sel.home, c, app),
+    box: [-11, -7.6, 11, 3.6],
+    blocks: PATIO_BLOCKS,
+    doors: [
+      { x: 2.4, z: 3.6, s: 1, to: 'hall', label: 'Back inside' },
+      { x: -2.4, z: 3.6, s: 1, to: 'car', label: 'Take the elevator' },
+    ],
+    wide: 1,
+    cam: { h: 3.6, d: 6.6, f: 50, k: 0.15, cz: -1, ly: 1.5, ahead: 2, lim: [-8, 8], port: 1.35 },
+    acts: [
+      { x: -7, z: 0.6, r: 1.5, label: 'Play cornhole', do: w => yard(w, LANES.bags) },
+      { x: 7, z: 0.4, r: 1.5, label: 'Play ring toss', do: w => yard(w, LANES.rings) },
+      { x: 2.7, z: -2.2, r: 1.4, label: 'Pull a block from the tower', do: tower },
+      {
+        x: 5,
+        z: -7.1,
+        r: 1.2,
+        label: 'Look through the telescope',
+        do: w =>
+          w.happy(['The harbor lights are on', 'You can see your own seat from here', 'Someone is waving back'][Math.floor(Math.random() * 3)]),
+      },
+      { x: -4.4, z: -7.2, r: 1.5, label: 'Take in the city', do: w => (w.act('phone', 1.2), w.happy('What a view')) },
+      { x: -1.6, z: -2.1, r: 1.1, label: 'Warm your hands', do: w => w.happy('Toasty') },
+      { x: -9.4, z: 2, r: 1.3, label: 'Get a lemonade', do: w => w.buy('soda') },
+    ],
+  },
+  dock: {
+    name: 'the loading dock',
+    job: 'logistics',
+    staff: ['logistics', 'concessions', 'vendor', 'store', 'bartender', 'cfo'],
+    make: (app, c) => new Dock(app.sel.home, c, app),
+    box: [-7, -5.8, 7, 4],
+    blocks: DOCK_BLOCKS,
+    exit: [0, 4],
+    cam: { h: 4.3, d: 5.8, f: 50, k: 0.3, cz: -1, ahead: 1.4, lim: [-4, 4], port: 1.35 },
+    acts: [
+      { x: -5.2, z: 1.2, r: 1.1, label: 'Sign the delivery sheet', bad: '“That is not your signature”', do: w => w.act('desk', 0.8) },
+      { x: 3.5, z: -5.6, r: 1.1, label: 'Look in the truck', do: w => w.happy('Four thousand hot dog buns') },
+    ],
+  },
+  plaza: {
+    name: 'the event plaza',
+    job: 'band',
+    make: (app, c) => new Plaza(app.sel.home, c, app),
+    box: [-13, -7.2, 13, 6.6],
+    blocks: PLAZA_BLOCKS,
+    doors: [
+      { x: 0, z: 6.6, s: 1, to: 'hall', label: 'Into the arena' },
+      { x: 10, z: -7.2, s: -1, to: 'lot', label: 'Out to the parking lot' },
+    ],
+    wide: 1,
+    cam: { h: 4.4, d: 7.6, f: 50, k: 0.12, cz: -1, ly: 1.5, ahead: 2.2, lim: [-9, 9], port: 1.35 },
+    acts: [
+      {
+        x: 0,
+        z: -3,
+        r: 1.8,
+        label: 'Dance to the band',
+        do: w => (w.act(['dance1', 'dance2', 'dance3'][Math.floor(Math.random() * 3)], 2.4), w.happy('The drummer nods at you')),
+      },
+      {
+        x: 3,
+        z: -3.4,
+        r: 1.1,
+        label: 'Tip the band, 5 credits',
+        do: w => w.app.credits() >= 5 && (w.app.setCredits(w.app.credits() - 5), w.au.cash(), w.happy('They play the next one for you')),
+      },
+      { x: -8.2, z: -1.9, r: 1.3, label: 'Order at the food truck', do: w => w.buy('nachos') },
+      {
+        x: 4,
+        z: 3,
+        r: 1.4,
+        label: 'Take a photo with the letters',
+        do: w => (w.act('threes', 1.4), w.au.tone(1200, 0.05, { v: 0.2 }), w.happy('Posted. Forty likes already')),
+      },
+      { x: 8.8, z: 2.7, r: 1.2, label: 'Toss in a coin', do: w => w.happy('You wished for a win') },
+    ],
+  },
+  car: {
+    name: 'the elevator',
+    make: (app, c) => new Car(app.sel.home, c),
+    box: [-1.25, -1.5, 1.25, 1.2],
+    blocks: [[-1.1, -0.3, 0.3, 0.3]],
+    doors: [{ x: 0, z: -1.5, s: -1, to: 'floor', label: 'Step out' }],
+    cam: { h: 2.5, d: 3.9, f: 50, k: 0.4, cz: 0, ahead: 1.6, ly: 1.35, lim: [-0.4, 0.4], port: 1.2 },
+    acts: [],
+  },
+});
 const FENCE = [
   [-5.6, 2.9],
   [-1.7, 2.1],
@@ -278,7 +526,7 @@ const FENCE = [
   [5.6, 2.9],
 ];
 const CARS = [-9.4, 9.4].flatMap(x => [-13, -10, -7, -4, -1, 5, 8, 11].filter(z => !(x > 0 && z > -5 && z < 0)).map(z => [x, z]));
-const TREES = [...Array(10).keys()].map(i => [-20 + i * 4.4, -18.6, 0.6, 0.6]);
+const TREES = treeX.map(x => [x, -18.6, 0.6, 0.6]);
 // A snack or a drink you carry about for a while.
 export const snack = k => {
   const g = new T.Group();

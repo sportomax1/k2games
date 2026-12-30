@@ -6,6 +6,7 @@ import { V, pickOne } from './shift.js';
 import { npc } from './people.js';
 import { snap, roll } from './photo.js';
 import { FOOD } from './venues.js';
+import { fantasy } from './fantasy.js';
 
 const APPS = [
   ['picks', '🎯', 'Picks'],
@@ -13,6 +14,7 @@ const APPS = [
   ['chat', '💬', 'Chat'],
   ['food', '🌭', 'Food'],
   ['stats', '📊', 'Stats'],
+  ['fantasy', '🏆', 'Fantasy'],
 ];
 const MENU = [
   ['hotdog', '🌭', 'Hot dog', 12],
@@ -22,12 +24,12 @@ const MENU = [
 ];
 const PALS = ['Jules', 'Dee', 'Marco', 'Tasha', 'Big Al'];
 const SAYS = {
-  dunk: ['DID YOU SEE THAT', 'my popcorn is on the ceiling', 'poster him!!'],
+  dunk: ['DID YOU SEE THAT', 'my popcorn is on the ceiling', 'POSTER!!'],
   three: ['splash', 'money 💰', 'from the parking lot??'],
-  score: ['lets gooo', 'nice bucket', 'keep feeding him'],
-  them: ['ugh', 'who was guarding him', 'somebody get back'],
+  score: ['lets gooo', 'nice bucket', 'keep feeding them'],
+  them: ['ugh', 'who was guarding that', 'somebody get back'],
   block: ['GET THAT OUT OF HERE', 'nope 🙅', 'not in our house'],
-  steal: ['pickpocket!!', 'he took his lunch money', 'thief 😂'],
+  steal: ['pickpocket!!', 'took the lunch money', 'thief 😂'],
   foul: ['ref needs glasses', 'that was clean', 'come ON'],
   timeout: ['who wants nachos', 'they need this timeout', 'dance cam dance cam'],
 };
@@ -39,10 +41,12 @@ const REPLY = [
 ];
 
 export class Phone {
-  constructor(shift) {
+  // only: the apps that make sense where you are; all of them in your seat.
+  constructor(shift, only) {
+    this.apps = only ? only.map(k => APPS.find(a => a[0] === k)) : APPS;
     this.s = shift;
     this.app = shift.app;
-    this.tab = 'picks';
+    this.tab = this.apps[0][0];
     this.stake = 10;
     this.sel = 0;
     this.msgs = [['Jules', 'section check 🙋']];
@@ -53,11 +57,14 @@ export class Phone {
     this.body = h('div.ph-b');
     this.icons = h(
       'div.ph-i',
-      {},
-      APPS.map(([k, i, n], q) => h('button', { type: 'button', tabindex: '-1', 'aria-label': n, onclick: () => this.go(q) }, i)),
+      { style: `grid-template-columns:repeat(${this.apps.length},1fr)` },
+      this.apps.map(([k, i, n], q) => h('button', { type: 'button', tabindex: '-1', 'aria-label': n, onclick: () => this.go(q) }, i)),
     );
     this.node = h('div.phone', {}, h('header', {}, this.title, this.info), this.body, this.icons);
     this.app.ui.root.insertBefore(this.node, this.app.ui.layer);
+  }
+  get choices() {
+    return this.apps.map(([, icon, label]) => ({ icon, label }));
   }
   get S() {
     return this.app.sim.S;
@@ -67,11 +74,11 @@ export class Phone {
     this.node.classList.toggle('in', on);
     this.app.ui.root.classList.toggle('phone', on);
     this.app.audio.click();
-    if (on) this.go(APPS.findIndex(a => a[0] === this.tab));
+    if (on) this.go(this.apps.findIndex(a => a[0] === this.tab));
     else this.lens(false);
   }
   go(i) {
-    const k = APPS[i]?.[0];
+    const k = this.apps[i]?.[0];
     if (!k) return;
     this.tab = k;
     this.sel = 0;
@@ -299,9 +306,14 @@ export class Phone {
     const lens = this.cam && this.app.lens;
     if (lens) this.node.insertBefore(lens, this.body);
     this.body.replaceChildren(
-      ...{ picks: () => this.picks(), cam: () => this.camera(), chat: () => this.chat(), food: () => this.food(), stats: () => this.stats() }[
-        this.tab
-      ](),
+      ...{
+        picks: () => this.picks(),
+        cam: () => this.camera(),
+        chat: () => this.chat(),
+        food: () => this.food(),
+        stats: () => this.stats(),
+        fantasy: () => fantasy.view(this),
+      }[this.tab](),
     );
     this.body.scrollTop = y;
     this.mark();
@@ -325,7 +337,7 @@ export class Phone {
     if (e.k === 'foul' && this.S.pl[e.p].t === H) this.hear('foul');
     if (e.k === 'timeout') this.hear('timeout');
     if ((e.k === 'score' && (e.kind === 'dunk' || e.pts === 3)) || e.k === 'block') this.hot = 2.6;
-    if (this.open && ['picks', 'stats'].includes(this.tab) && ['score', 'rebound', 'steal', 'block', 'period', 'timeout'].includes(e.k))
+    if (this.open && ['picks', 'stats', 'fantasy'].includes(this.tab) && ['score', 'rebound', 'steal', 'block', 'period', 'timeout'].includes(e.k))
       this.app.day && setTimeout(() => this.draw(), 60);
   }
   update(dt) {
@@ -424,5 +436,3 @@ export class Phone {
     this.app.ui.root.classList.remove('phone');
   }
 }
-
-export const PHONE_APPS = APPS.map(([, icon, label]) => ({ icon, label }));

@@ -1,6 +1,7 @@
 // Walking anywhere. Any job can leave its post and go onto the court, up into the
 // seats, out to the concourse, up the escalators or through any door. The building
 // reacts: whistles, technical fouls, annoyed fans, security, and a mark on your grade.
+import { Phone } from './phone.js';
 import * as T from 'three';
 import { Actor, npc, npcSpec } from './people.js';
 import { castOf } from './cast.js';
@@ -10,10 +11,14 @@ import { V, wrap } from './shift.js';
 import { clamp, lerp } from './anim.js';
 import { Walk, Floor, detour } from './walk.js';
 import { ringAt, ringOf, ringLen, step, grade, guide, off, near, TIERS, BANKS, SECTIONS, FRONTS, GATE, LIFTS, SKY } from './ring.js';
-import { SHOPS, STANDS, spotAt } from './concourse.js';
-import { ROOMS, doorsOf, snack } from './rooms.js';
+import { SHOPS, STANDS, KIOSKS, PLACES, spotAt } from './concourse.js';
+import { ROOMS, BOX, doorsOf, snack } from './rooms.js';
 import { Doormen } from './doormen.js';
 import { nick } from './data.js';
+import { outside, isCounter, Ride } from './amenities.js';
+import { Stalls, Moments } from './life.js';
+import { Ask } from './fun.js';
+import { FLOORS } from './places.js';
 
 export const guard = seed => new Actor({ ...npcSpec(seed), cache: 'guard' + seed, top: 0x14181f, bottom: 0x14181f, cap: 0x14181f, outfit: 'casual' });
 export const place = (lv, o, i, d = 0) => {
@@ -77,14 +82,14 @@ export const mat = (v, x, z, to = 'hall', s1 = 1, i = 0) => {
   if (!i) wall(26, 5, M(0x4a5462, 0.95), 0, 2.5, 0);
   wall(2.7, 2.8, M(0xc9ced6, 0.4, 0.6), x, 1.4, 0.02);
   wall(2.4, 2.6, glow(0xffe3ae, 1.1), x, 1.3, 0.04);
-  const b = sign([to === 'court' ? 'TO THE COURT' : 'CONCOURSE'], 2.4, 0.42, '#1d7a45');
+  const b = sign([{ court: 'TO THE COURT', car: 'ELEVATOR', lot: 'PARKING LOT' }[to] || 'CONCOURSE'], 2.4, 0.42, '#1d7a45');
   b.rotation.y = Math.PI;
   b.position.set(x, 3.1, z + 0.68);
   v.group.add(b);
   return v;
 };
 // Jobs in a room of their own: walk out of the door and you are on the concourse.
-const JOB_DOOR = { concessions: 3, store: -3, cfo: 4.4, operations: 2.6, security: 2.6 };
+const JOB_DOOR = { concessions: 3, store: -3, cfo: 4.4, operations: 2.6, security: 2.6, bartender: 4 };
 export const exitOf = s => {
   if (!s.v || !s.o?.box || s instanceof World) return;
   if (s.role === 'parking') {
@@ -97,6 +102,10 @@ export const exitOf = s => {
   s.o.exit = JOB_DOOR[s.role];
   mat(s.v, s.o.exit, s.o.box[3]);
 };
+// Everything with a door or a counter on the outer walls.
+const WAYS = [{ to: 'gate', lv: 'hall', i: GATE.i, n: 2 }, ...PLACES.map((p, n) => ({ ...p, n: 20 + n }))];
+const OUTER = [...LIFTS, ...WAYS.filter(q => q.lv === 'hall').map(q => q.i), ...KIOSKS.map(k => k.i)];
+const UPPER = [...LIFTS, ...WAYS.filter(q => q.lv === 'up').map(q => q.i), ...STANDS.map(s => s.i)];
 export class World extends Floor {
   // p: { lv, x, z }. The actor may already be standing there.
   out(actor, p, yaw) {
@@ -109,18 +118,72 @@ export class World extends Floor {
     this.walkers = [];
     this.onT = 0;
     this.men = new Doormen(this);
+    this.stalls = new Stalls(this);
+    this.sub = null;
     this.doors();
   }
   get kind() {
     return this.v ? 'room' : this.p.lv === 'bowl' && this.p.o < -0.4 ? 'floor' : 'ring';
   }
   hid(s) {
+    if (this.sub) return true;
     return this.v ? s.rm !== this.room : !!s.rm || (s.lv || 'bowl') !== this.p.lv;
   }
   route(x, z, s) {
     if (this.v) return detour(this.o.blocks, this.x, this.z, x, z, this.o.box);
     if (!s) return [x, z];
     return guide(this.p, { lv: s.lv || 'bowl', x, z });
+  }
+  // ---- something that takes over the controls for a moment: a game, a question, a mirror.
+  play1(s) {
+    const o = this.sub;
+    this.sub = null;
+    o?.end?.();
+    this.sub = s;
+    this.cs = null;
+    this.frozen = s ? 1 : 0;
+    if (s) this.vx = this.vz = 0;
+    this.goal2 = null;
+  }
+  ask(g, done) {
+    this.play1(new Ask(this, g, done));
+  }
+  // Choices that come from where you are, not from your job: floors, games, crowd moments.
+  menu() {
+    if (this.ride1) return this.ride1.menu();
+    if (this.pickGame) return this.pickGame;
+    const m = this.fun1?.item;
+    return m ? [{ ...m, go: () => this.fun1.join() }] : null;
+  }
+  controls() {
+    if (this.sub) return this.sub.controls();
+    const c = super.controls(),
+      m = this.menu();
+    if (m) c.choices = m;
+    return c;
+  }
+  // Returns true when it was not meant for the job.
+  choice(i) {
+    if (this.sub) return (this.sub.choice?.(i), true);
+    const m = this.menu();
+    if (!m) return false;
+    if (this.ride1) this.ride1.pick(i);
+    else {
+      this.pickGame = null;
+      m[i]?.go();
+    }
+    return true;
+  }
+  down(s) {
+    if (this.sub) return this.sub.down(s);
+    super.down(s);
+  }
+  mark(dt) {
+    super.mark(dt);
+    if (this.sub) this.arrow.visible = this.comp.visible = this.disc.visible = false;
+  }
+  task(a, b) {
+    if (!this.mute) super.task(a, b);
   }
   // A spot anywhere in the building, on ring coordinates or plain x and z.
   put(lv, o, i, d, s) {
@@ -148,19 +211,11 @@ export class World extends Floor {
         ...this.men.door(i ? 'press' : 'locker', 8 + i),
       }),
     );
-    // The main entrance, the elevators and the stands upstairs.
+    // The main entrance, then everything along the outer walls.
     this.put('hall', 23.5, GATE.i, 0, { r: 1.7, y: 2.1, to: 'gate', ...this.men.door('gate', 2) });
-    for (const i of LIFTS) {
-      this.put('hall', 23.3, i, 0, { r: 1.4, y: 2.3, lift: 'up', label: () => (this.busy ? null : 'Elevator up'), tap: () => this.lift(i, 1) });
-      this.put('up', SKY.lim - 0.2, i, 0, {
-        r: 1.4,
-        y: 2.3,
-        lift: 'hall',
-        label: () => (this.busy ? null : 'Elevator down'),
-        tap: () => this.lift(i, 0),
-      });
-    }
+    outside(this);
     for (const s of STANDS) {
+      if (isCounter(s.k)) continue;
       if (s.k === 'hoops') {
         this.hoops('up', SKY.lim - 0.2, s.i);
         continue;
@@ -175,15 +230,13 @@ export class World extends Floor {
       else
         this.put('up', SKY.lim - 0.2, s.i, 0, {
           ...at,
-          label: () => (this.load && ['grill', 'scoops'].includes(s.k) ? null : s.label),
+          label: () => s.label,
           tap: () => {
             if (s.k === 'photo')
               return (this.act('threes', 1.4), this.au.tone(1200, 0.05, { v: 0.2 }), this.happy('Great photo: sent to the big screen'));
-            if (s.k === 'champs')
-              return this.happy(
-                ['Four banners and counting', 'The 1998 cup is a little dented', 'Room for one more'][(this.cups = ((this.cups ?? -1) + 1) % 3)],
-              );
-            this.buy(s.k === 'scoops' ? 'icecream' : null);
+            this.happy(
+              ['Four banners and counting', 'The 1998 cup is a little dented', 'Room for one more'][(this.cups = ((this.cups ?? -1) + 1) % 3)],
+            );
           },
         });
     }
@@ -194,11 +247,12 @@ export class World extends Floor {
           rm: k,
           x: d.x,
           z: d.z,
-          r: 1.3,
+          r: d.to === 'floor' ? 0.9 : 1.3,
           y: 1.7,
           first: -0.2,
           out: d.to,
-          label: () => (this.busy ? null : (ROOMS[d.to] && this.mine?.(d.to)) || d.label || 'Leave the room'),
+          label: () =>
+            this.busy || (d.to === 'floor' && !this.ride1?.open) ? null : (ROOMS[d.to] && this.mine?.(d.to)) || d.label || 'Leave the room',
           tap: () => this.through(d),
         });
       for (const a of R.acts)
@@ -208,7 +262,7 @@ export class World extends Floor {
           z: a.z,
           r: a.r,
           y: 1.6,
-          label: () => (a.done > this.t ? null : a.label),
+          label: () => (a.done > this.t ? null : typeof a.label === 'function' ? a.label(this) : a.label),
           tap: () => {
             a.done = this.t + 3;
             this.act('serve', 0.6);
@@ -236,7 +290,7 @@ export class World extends Floor {
     if (this.v) {
       if (this.room === k) return null;
       const L = this.spots.filter(q => q.rm === this.room && q.out);
-      return L.find(q => q.out === k) || L.find(q => q.out === (this.room === 'lot' ? 'gate' : 'hall'));
+      return L.find(q => q.out === k) || L.find(q => q.out === (this.room === 'lot' ? 'gate' : 'hall')) || L[0];
     }
     const to = k === 'lot' ? 'gate' : k,
       d = q => (q.lv === this.p.lv ? 0 : 20) + Math.hypot(q.x - this.x, q.z - this.z);
@@ -248,25 +302,54 @@ export class World extends Floor {
     const L = this.room === 'locker';
     if (d.to === 'court') this.from = L ? 8 : 9;
     else if (this.from > 7) this.from = L ? 2 : 6;
+    if (d.to === 'floor') return this.ride1?.open ? this.alight() : undefined;
+    if (d.to === 'car')
+      return this.lift(
+        null,
+        FLOORS.findIndex(f => f[2] === this.room),
+      );
     if (d.to === 'hall' || d.to === 'court') return this.leave();
     if (this.mine?.(d.to)) return this.home(d.to);
     this.enter(d.to, this.from, this.room);
   }
-  // Up or down in one of the elevators.
-  async lift(i, up) {
+  // Into an elevator car. The floor buttons are inside; the doors open when it gets there.
+  async lift(i, at = this.p.lv === 'up' ? 1 : 0) {
     if (this.busy) return;
     this.busy = 1;
     this.frozen = 1;
     this.au.tone(880, 0.12, { v: 0.12 });
+    if (i != null) this.liftI = i;
     await this.app.cut(() => {
       if (this.gone) return;
-      const a = this.app.orbit.x;
-      this.step0(up ? place('up', SKY.lim - 0.6, i) : place('hall', 23.2, i));
-      this.app.orbit.x = a;
-      this.me.yaw = this.me.root.rotation.y = this.head() + Math.PI;
-      this.busy = 0;
-      this.ui.toast(up ? 'Upper concourse' : 'Lower concourse');
+      this.goRoom('car', this.from ?? 0, 'none');
+      this.x = 0;
+      this.z = 0.5;
+      this.vx = this.vz = 0;
+      this.me.at(0, 0.5, Math.PI);
+      this.app.orbit.x = 0;
+      this.ride1 = new Ride(this, at);
     });
+  }
+  async alight() {
+    if (this.busy) return;
+    this.busy = 1;
+    const [, name, to] = FLOORS[this.ride1.at];
+    await this.app.cut(() => {
+      if (this.gone) return;
+      this.ride1 = null;
+      if (ROOMS[to]) return this.goRoom(to, 20 + PLACES.findIndex(p => p.to === to), 'car');
+      const i = this.liftI ?? 9.55;
+      this.step0(to === 'up' ? place('up', SKY.lim - 0.6, i) : place('hall', 23.2, i));
+      this.faceIn();
+      this.busy = 0;
+      this.ui.toast(name);
+    });
+  }
+  // Out of a door in the outer wall: back to the wall, the building in front of you.
+  faceIn() {
+    this.inw = 1;
+    this.hh = this.lh = this.head(1);
+    this.me.yaw = this.me.root.rotation.y = this.hh + Math.PI;
   }
   // Pop-a-shot: three balls, let go on the green.
   hoops(lv, o, i) {
@@ -342,6 +425,8 @@ export class World extends Floor {
       D = doorsOf(k),
       at = D.find(d => d.to === src) || D[0],
       v = (this.rc[k] ??= D.reduce((q, d, i) => mat(q, d.x, d.z, d.to, d.s, i), R.make(this.app, this.m.arena.color)));
+    if (this.sub) this.play1(null);
+    this.pickGame = this.ride1 = null;
     this.app.swapVenue(v, 1);
     this.v = v;
     this.room = k;
@@ -399,13 +484,17 @@ export class World extends Floor {
       [ax, az] = ringAt(c.o + 0.1, c.u),
       out = ((ax - p.x) * this.vx + (az - p.z) * this.vz) * 10;
     this.door1 = -1;
-    if (p.lv === 'hall' && c.o > 19.5) {
-      const d = Math.abs(off(c.o, c.u, GATE.i));
-      if (c.o > 21.4 && d < 2.4) this.door1 = 'gate';
-      if (c.o < 22.4 || d > 2.4) this.thru = 0;
-      if (!this.thru && push && c.o > 23.6 && d < GATE.w && out > 1) {
+    if ((p.lv === 'hall' && c.o > 19.5) || (p.lv === 'up' && c.o > 26)) {
+      // Doors in the outer wall: the main entrance and the places beyond it.
+      const lim = p.lv === 'hall' ? 23.8 : SKY.lim,
+        D = q => Math.abs(off(c.o, c.u, q.i)),
+        q = WAYS.filter(w => w.lv === p.lv).sort((a, b) => D(a) - D(b))[0],
+        d = D(q);
+      if (c.o > lim - 2.4 && d < 2.4 && !this.men.stops(q.to)) this.door1 = q.to;
+      if (c.o < lim - 1.4 || d > 2.4) this.thru = 0;
+      if (!this.thru && push && c.o > lim - 0.2 && d < GATE.w && out > 1) {
         this.thru = 1;
-        this.mine?.('gate') ? this.home('gate') : this.enter('gate', 2);
+        this.mine?.(q.to) ? this.home(q.to) : this.enter(q.to, q.n);
       }
     } else if (p.lv === 'hall') {
       const n = FRONTS.reduce((m, f, i) => (Math.abs(off(c.o, c.u, f)) < Math.abs(off(c.o, c.u, FRONTS[m])) ? i : m), 0),
@@ -432,12 +521,12 @@ export class World extends Floor {
     if (this.busy) return;
     this.busy = 1;
     const sp = Math.min(5, Math.hypot(this.vx, this.vz)),
-      gate = ['gate', 'lot'].includes(this.room);
+      gate = WAYS.find(q => q.to === (this.room === 'lot' ? 'gate' : this.room));
     await this.app.cut(() => {
       if (this.gone) return;
       this.step0(
         gate
-          ? place('hall', 23.3, GATE.i)
+          ? place(gate.lv, gate.lv === 'hall' ? 23.3 : SKY.lim - 0.6, gate.i)
           : this.from > 7
             ? place('bowl', -1.2, 12 + (this.from === 8 ? -1 : 1) * 0.145 * SECTIONS)
             : place('hall', 14.9, FRONTS[this.from], ['kitchen', 'store'].includes(this.room) ? 2.55 : 0),
@@ -448,7 +537,7 @@ export class World extends Floor {
       this.vx = ((ax - this.x) / L) * sp;
       this.vz = ((az - this.z) / L) * sp;
       this.me.yaw = this.me.root.rotation.y = Math.atan2(ax - this.x, az - this.z);
-      if (gate) this.hh = this.lh = this.head(1);
+      if (gate) this.faceIn();
       this.thru = 1;
       if (note) this.ui.toast(note, 'bad');
       this.busy = 0;
@@ -456,6 +545,8 @@ export class World extends Floor {
   }
   // Put yourself somewhere in the building, out of any room.
   step0(p, yaw) {
+    if (this.sub) this.play1(null);
+    this.pickGame = this.ride1 = null;
     if (this.v) {
       this.v = null;
       this.regroup();
@@ -505,14 +596,13 @@ export class World extends Floor {
   head(inward) {
     if (this.kind !== 'ring') return 0;
     const c = ringOf(this.p.x, this.p.z),
-      // Heading for the main entrance or an elevator, turn to face it.
-      G =
-        !inward &&
-        this.p.lv === 'hall' &&
-        c.o > 20.5 &&
-        [GATE.i, ...LIFTS].some(i => Math.abs(off(c.o, c.u, i)) < 3) &&
-        (this.out2 = this.stickOut > 0.2 || (this.out2 && !(this.stickOut < -0.2))),
-      sky = this.p.lv === 'up' && c.o > 27.4 && STANDS.concat(LIFTS.map(i => ({ i }))).some(s => Math.abs(off(c.o, c.u, s.i)) < 3.4);
+      // By a counter or a door in the outer wall, turn to face it, unless you are walking away.
+      by = this.p.lv === 'hall' && c.o > 19.8 && OUTER.some(i => Math.abs(off(c.o, c.u, i)) < 2.6),
+      G = !inward && !this.inw && by && (this.out2 = this.stickOut > 0.2 ? true : this.stickOut < -0.2 ? false : (this.out2 ?? true)),
+      sky = !inward && !this.inw && this.p.lv === 'up' && c.o > 27.4 && UPPER.some(i => Math.abs(off(c.o, c.u, i)) < 3.4);
+    if (!by) this.out2 = null;
+    // Just out of a door: keep looking into the building until you let go of the stick.
+    if (this.inw && (Math.hypot(this.app.input.move.x, this.app.input.move.y) < 0.15 ? this.inw++ > 40 : c.o < 21)) this.inw = 0;
     return ringAt(c.o, c.u)[2] + (G || sky ? 0 : Math.PI);
   }
   base0() {
@@ -557,6 +647,14 @@ export class World extends Floor {
         this.ride = [p.x - bx, p.z - bz];
       }
     }
+    // Counters on the outer side of the lower concourse.
+    if (p.lv === 'hall' && p.o > 22.75) {
+      const u = ringOf(p.x, p.z).u;
+      if (KIOSKS.some(k => Math.abs(off(p.o, u, k.i)) < 2.1)) {
+        const [x, z] = ringAt(22.75, u);
+        step(p, x, z);
+      }
+    }
     if (p.lv !== was && [p.lv, was].includes('up')) this.m.cutTo = 1;
     this.x = p.x;
     this.z = p.z;
@@ -564,6 +662,7 @@ export class World extends Floor {
     this.o.y = lerp(this.o.y, p.y, Math.min(1, dt * 14));
   }
   camera(dt) {
+    if (this.sub?.camera) return this.sub.camera(dt);
     if (this.v) return Walk.prototype.camera.call(this, dt);
     const p = this.p,
       z = this.app.zoom,
@@ -590,7 +689,8 @@ export class World extends Floor {
     // Under the upper deck, and inside the glass.
     if (p.lv === 'bowl' && o > 11.5) cy = Math.min(cy, 8.2 + Math.max(0, o - 13.4) * 0.6);
     const lo = p.lv === 'hall' ? 14.9 : p.lv === 'up' && p.o >= SKY.i ? 20 : 0,
-      hi = p.lv === 'hall' && c.x ? 24 : p.lv === 'up' ? SKY.o - 0.5 : 99,
+      hi =
+        p.lv === 'hall' ? (KIOSKS.some(k => Math.abs(off(o, ringOf(cx, cz).u, k.i)) < 2.6) ? 22.7 : c.x ? 24 : 99) : p.lv === 'up' ? SKY.o - 0.5 : 99,
       q1 = o < lo ? lo : o > hi ? hi : 0;
     if (q1) {
       const w = ringAt(q1, ringOf(cx, cz).u);
@@ -631,7 +731,7 @@ export class World extends Floor {
     if (this.sat) return 'Stand up';
     if (this.ballIn) return 'Hold to shoot';
     if (this.nearBall()) return 'Grab the ball';
-    return this.seat() ? 'Sit down' : 'Wave';
+    return this.seat() ? 'Sit down' : this.sign1 ? 'Wave your sign' : 'Wave';
   }
   idleUse() {
     if (this.sat) return this.stand();
@@ -663,6 +763,12 @@ export class World extends Floor {
     this.act(['wave', 'handsup', 'dance1'][(this.wv = (this.wv ?? -1) + 1) % 3], 1);
     this.m.arena.exT = Math.min(1, this.m.arena.exT + 0.12);
     this.m.arena.hold = 1;
+    if (this.sign1 && this.p.lv !== 'hall' && !this.v) {
+      this.m.arena.board({ big: this.sign1, line: 'FAN OF THE NIGHT' });
+      this.sign1 = null;
+      this.happy('Your sign is on the big screen');
+      this.after(8, () => this.load && this.carry(null));
+    }
   }
   second() {
     return this.sat ? 'Cheer' : null;
@@ -671,6 +777,7 @@ export class World extends Floor {
     if (this.sat) this.wave();
   }
   up(s) {
+    if (this.sub) return this.sub.up?.(s);
     if (s === 'shoot' && this.shotP != null) return this.letFly();
     super.up(s);
   }
@@ -825,7 +932,20 @@ export class World extends Floor {
     if (
       block &&
       S.phase === 'live' &&
-      !['usher', 'security', 'hype', 'mascot', 'concessions', 'maintenance', 'marketing', 'photographer'].includes(this.role)
+      ![
+        'usher',
+        'security',
+        'hype',
+        'mascot',
+        'concessions',
+        'maintenance',
+        'marketing',
+        'photographer',
+        'vendor',
+        'logistics',
+        'custodian',
+        'scout',
+      ].includes(this.role)
     ) {
       this.viewT = (this.viewT || 0) + dt;
       if (this.viewT > 9) {
@@ -834,7 +954,7 @@ export class World extends Floor {
       }
     } else this.viewT = Math.max(0, (this.viewT || 0) - dt);
     // Rooms that are not for you.
-    if (this.v && ROOMS[this.room].staff && !this.staffOf(this.room) && !this.busy) {
+    if (this.v && !this.sub && ROOMS[this.room].staff && !this.staffOf(this.room) && !this.busy) {
       const was = this.away1;
       this.away1 += dt;
       if (!this.men.pass[this.room] && was < 5 && this.away1 >= 5) this.ui.toast('“You can’t be in here”', 'bad');
@@ -958,14 +1078,24 @@ export class World extends Floor {
     this.guardTick(dt);
     this.walkTick(dt);
     this.men.tick(dt);
+    this.stalls.tick(dt);
     this.playTick(dt);
+    this.ride1?.tick(dt);
+    this.fun1?.tick(dt);
+    if (this.pickGame && Math.hypot(this.vx, this.vz) > 1.5) this.pickGame = null;
+    this.sub?.tick(dt);
+    this.mute = !!this.sub;
     this.tick(dt);
+    this.mute = false;
   }
   tick() {}
   end() {
     this.dropBall?.();
     this.guards?.forEach(g => g.end());
     this.men?.end();
+    this.stalls?.end();
+    this.sub?.end?.();
+    this.sub = null;
     this.flyT?.b.removeFromParent();
     this.walkers?.forEach(g => g.end());
     this.guards = null;
@@ -990,7 +1120,8 @@ const START = {
   gm: 5,
   cfo: 5,
 };
-const OUTSIDE = ['tickets', 'security', 'parking'];
+// Jobs that start somewhere other than the inner wall of the concourse.
+const OUTSIDE = { security: 'gate', parking: 'gate', tickets: 'gate', bartender: 'restaurant', band: 'plaza' };
 export class Rove extends World {
   constructor(app, base) {
     super(app, base.key);
@@ -1017,7 +1148,8 @@ export class Rove extends World {
     } else {
       a = castOf(app, b.role).a;
       const at = q => ({ lv: 'bowl', x: clamp(q.x, -13, 13), z: q.z });
-      if (b.v && OUTSIDE.includes(b.role)) p = place('hall', 23, GATE.i);
+      const way = (b.v || b.role === 'tickets') && WAYS.find(q => q.to === OUTSIDE[b.role]);
+      if (way) p = place(way.lv, way.lv === 'hall' ? 23 : SKY.lim - 0.6, way.i);
       else if (b.v) p = place('hall', 15.4, FRONTS[START[b.role] ?? 6], 2.55);
       else if (b.role === 'fan') {
         const s = b.seatPick;
@@ -1072,25 +1204,71 @@ export class Rove extends World {
       r: 1.3,
       y: 1.9,
       first: 0.1,
-      label: () => (this.left && !this.lent && this.role !== 'parking' ? 'Back to work' : null),
+      // The box office faces the street.
+      ...(this.role === 'tickets' ? { rm: 'lot', ...BOX, gy: 0 } : {}),
+      label: () => ((this.left && !this.lent && this.role !== 'parking') || this.role === 'tickets' ? 'Back to work' : null),
       tap: () => this.home(),
     });
     // The parking lot leads into security, not onto the concourse.
     if (this.role === 'parking') this.goRoom('gate', 2, 'lot');
+    if (this.role === 'tickets') {
+      this.goRoom('lot', 2, 'gate');
+      this.x = BOX.x - 1.8;
+      this.z = BOX.z + 1.6;
+    }
+    this.fun1 = new Moments(this, {
+      can: () => !this.sub && !this.busy && !this.guards && !this.v && !this.work,
+      play: (g, done) => this.ask(g, done),
+      won: q => this.happy(q),
+    });
+    if (this.role === 'fan') {
+      this.ph = new Phone(this, ['fantasy', 'picks', 'chat', 'stats']);
+      this.pos = [0, 1, 0];
+      this.noise = 0.5;
+    }
     this.away = 0;
     this.ui.toast(app.opt.rove1 ? 'You left your post' : 'Go anywhere: court, seats, concourse, any door. Break the rules and it costs you.');
     if (!app.opt.rove1) app.set('rove1', true);
   }
+  // Fans keep their phone on them: fantasy, picks and the group chat from anywhere.
+  controls() {
+    if (this.ph?.open) return { stick: true, slots: { shoot: 'Select', pass: 'Put away' }, choices: this.ph.choices };
+    const c = super.controls();
+    if (this.ph && !this.sub && !this.busy)
+      c.choices ??= [{ icon: '📱', label: 'Phone', sub: this.ph.new ? `${this.ph.new} new` : 'Fantasy, picks' }];
+    return c;
+  }
+  choice(i) {
+    if (this.ph?.open) return this.ph.go(i);
+    if (super.choice(i) || !this.ph || i || this.busy || this.guards) return;
+    this.vx = this.vz = 0;
+    this.goal2 = null;
+    this.frozen = 1;
+    this.act('phone', 0.8);
+    this.ph.toggle(true);
+    return true;
+  }
+  down(s) {
+    if (!this.ph?.open) return super.down(s);
+    if (s === 'shoot') this.ph.press();
+    if (s === 'pass') {
+      this.ph.toggle(false);
+      this.frozen = 0;
+    }
+  }
+  event(e) {
+    super.event?.(e);
+    this.ph?.event(e);
+  }
   // Your own workplace is the way back in.
   mine(to) {
-    return (this.venue0 && ROOMS[to].job === { security: 'tickets', gm: 'cfo' }[this.role]) || (ROOMS[to].job === this.role && this.venue0)
-      ? 'Back to work'
-      : null;
+    return this.venue0 && ROOMS[to].job === (this.role === 'gm' ? 'cfo' : this.role) ? 'Back to work' : null;
   }
   home() {
     this.app.roveHome();
   }
   want() {
+    if (this.role === 'tickets') return this.room === 'lot' ? this.home1 : this.toward('lot');
     return this.role === 'parking' ? this.toward('lot') : this.v ? null : this.home1;
   }
   get cares() {
@@ -1098,6 +1276,7 @@ export class Rove extends World {
   }
   tick(dt) {
     const b = this.base;
+    this.ph?.update(dt);
     b.crowd?.forEach(a => a.update(dt));
     b.mates?.forEach(m => m.update(dt));
     if (this.role === 'coach') this.m.staff[0].root.visible = false;
@@ -1117,7 +1296,13 @@ export class Rove extends World {
           : this.called
             ? 'Get off the court'
             : this.v
-              ? `You are in ${ROOMS[this.room].name}`
+              ? this.ride1
+                ? this.ride1.go
+                  ? 'Going...'
+                  : this.ride1.k
+                    ? 'Walk out'
+                    : 'Pick a floor'
+                : `You are in ${ROOMS[this.room].name}`
               : {
                   bowl: this.p.o < -0.4 ? 'Courtside' : 'In the stands',
                   hall: 'Lower concourse',
@@ -1145,6 +1330,7 @@ export class Rove extends World {
   close() {}
   end() {
     const b = this.base;
+    this.ph?.dispose();
     if (this.v) this.step0(this.post);
     if (this.sat) this.stand();
     if (this.lent) {

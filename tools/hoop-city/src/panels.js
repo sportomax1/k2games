@@ -1,7 +1,7 @@
 // Larger in-game panels: predictions, box score with shot chart, tactics with
 // matchups, and the team studio with a live 3D player preview. Mixed into App.
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
-import { teams, rosters, abbr, city, custom, look } from './data.js';
+import { teams, rosters, abbr, city, custom, look, tall, BASE, skinM, applyLeague } from './data.js';
 import { userLook } from './shift.js';
 import { Actor } from './people.js';
 import { Gym } from './venues.js';
@@ -581,13 +581,30 @@ export const panels = {
         ),
         row('Number', num),
         row(
+          'Body',
+          seg(
+            [
+              ['m', 'Man'],
+              ['f', 'Woman'],
+            ],
+            L.sex === 'f' ? 'f' : 'm',
+            v => {
+              own().sex = v;
+              delete own().hair;
+              applyLeague();
+              draw();
+              dress();
+            },
+          ),
+        ),
+        row(
           'Height',
           range(
-            1.75,
+            L.sex === 'f' ? 1.6 : 1.75,
             2.24,
             0.01,
-            L.scale * 2.14,
-            v => edit('scale', v / 2.14, 1),
+            tall(L),
+            v => edit('scale', v / BASE.m, 1),
             v => `${(+v).toFixed(2)} m`,
           ),
         ),
@@ -611,7 +628,7 @@ export const panels = {
               ['ms', '#c99a72', 'Tan'],
               ['mc', '#e3b79a', 'Light'],
             ],
-            L.skin,
+            skinM(L.skin),
             v => edit('skin', v),
           ),
         ),
@@ -620,8 +637,15 @@ export const panels = {
           seg(
             [
               ['none', 'Shaved'],
-              ['crop', 'Crop'],
-              ['short', 'Short'],
+              ...(L.sex === 'f'
+                ? [
+                    ['pony', 'Ponytail'],
+                    ['bob', 'Bob'],
+                  ]
+                : [
+                    ['crop', 'Crop'],
+                    ['short', 'Short'],
+                  ]),
               ['afro', 'Afro'],
             ],
             L.hair || 'none',
@@ -643,17 +667,19 @@ export const panels = {
             v => edit('hairColor', v),
           ),
         ),
-        row(
-          'Beard',
-          range(
-            0,
-            1,
-            0.1,
-            L.beard,
-            v => edit('beard', v, 1),
-            v => (v < 0.05 ? 'None' : Math.round(v * 100) + '%'),
-          ),
-        ),
+        L.sex === 'f'
+          ? null
+          : row(
+              'Beard',
+              range(
+                0,
+                1,
+                0.1,
+                L.beard,
+                v => edit('beard', v, 1),
+                v => (v < 0.05 ? 'None' : Math.round(v * 100) + '%'),
+              ),
+            ),
         row(
           'Headband',
           toggle(!!L.headband, v => edit('headband', v ? 1 : null)),
@@ -682,7 +708,7 @@ export const panels = {
             v => edit('shoeBase', v),
           ),
         ),
-        custom[t]?.[who] ? btn('Undo changes to this player', () => (delete custom[t][who], draw(), dress())) : null,
+        custom[t]?.[who] ? btn('Undo changes to this player', () => (delete custom[t][who], applyLeague(), draw(), dress())) : null,
       ].filter(Boolean);
     };
     const draw = () =>

@@ -30,6 +30,15 @@ the files in `src/`, then rebuild:
 - `jobs-build.js`: maintenance, the intern (short stints of other jobs) and the CFO.
 - `jobs-store.js`: the team store (`aisles.js` is its floor plan). `jobs-promo.js`: marketing.
   `jobs-home.js`: the fan at home. `office.js`: the business office set.
+- `jobs-bar.js`: the bartender. `jobs-supply.js`: logistics. `jobs-clean.js`: the custodian.
+  `jobs-scout.js`: the recruiting scout.
+- `places.js`, `plaza.js`: restaurant, suites, gym, patio, dock, elevator car and event plaza.
+  `amenities.js`: what you can do at each counter, and the elevator ride. `fun.js`: yard games
+  and the fitting room. `courtgames.js`: PIG, HORSE, Around the World, Knockout, 21, shoot around.
+- `life.js`: walkers, lines, restrooms and crowd moments. `crowd.js`: lines and milling people.
+  `chat.js`: talk bubbles and chants. `stars.js`: the (made up) celebrities courtside.
+- `records.js`: club records and the attendance they draw. `fantasy.js`: fantasy on the phone.
+- Men, women or coed: `league`, `sexOf` and `asSex` in `data.js`; `mine` and `boss` in `people.js`.
 - `arrive.js`: getting to work, the short walk-in and prep before the first shift of the day.
 - `jobs-court.js` (player, coach, referee), `jobs-stand.js` (food),
   `jobs-crew.js` (parking, gate, seats, building) and `jobs-show.js` (DJ, mascot,
@@ -49,7 +58,7 @@ Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 
 - `bake/` contains the scripts that packed `assets/human.bin.gz` and `assets/tex`.
 
-## Asset licences
+## Asset licenses
 
 - Character meshes, clothing and skin textures: derived from MakeHuman base
   assets, released under CC0.

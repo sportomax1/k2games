@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { h, css } from './ui.js';
 import { abbr } from './data.js';
-import { Actor, npc, coachSpec } from './people.js';
+import { Actor, npc, coachSpec, boss } from './people.js';
 import { clamp, lerp } from './anim.js';
 import { C } from './sim.js';
 import { V, pickOne, shuffle, userLook } from './shift.js';
@@ -456,7 +456,7 @@ export class Board extends Station {
     this.title = half ? 'Halftime adjustments' : 'Game plan';
     this.goal = 'Work the board. What you set carries into the game.';
     const K = this.m.kits;
-    this.v0 = new BoardRoom(this.app.sel.mine, K[0].court, new Actor(this.host || coachSpec(0, 0x1d2533)));
+    this.v0 = new BoardRoom(this.app.sel.mine, K[0].court, new Actor(this.host || boss(0, 0x1d2533, this.app.sel.mine)));
     this.open(this.v0);
     const b = this.v.b;
     this.pen = new Pen({ canvas: b.c, texture: b.t, aspect: 3.4 / 2.05, width: 12, reach: 0.034, color: '#c9252d' });
@@ -709,7 +709,7 @@ export class Handshakes extends Station {
     this.target = 9;
     this.app.poseIdle();
     const K = this.m.kits[1];
-    this.me = new Actor(coachSpec(0, 0x1d2533));
+    this.me = new Actor(boss(0, 0x1d2533, this.app.sel.mine));
     this.me.at(0, 0.42, Math.PI);
     this.m.group.add(this.me.root);
     this.line = [];

@@ -1,5 +1,6 @@
 // Ways to play beyond a single game day: season, two players, contests, clutch
 // moments, saved days, trophies and photo mode. Mixed into App.
+import { COURT } from './courtgames.js';
 import * as T from 'three';
 import { h, css, seg, row, pick } from './ui.js';
 import { teams, roles, PHASE_NAME, abbr, nick, city, logo } from './data.js';
@@ -425,6 +426,31 @@ export const modes = {
           'div.roles',
           {},
           CLUTCH.map(c => card('🧊', c.name, c.text, () => this.startClutch(c), best[c.id] ? '✓' : '')),
+        ),
+      ],
+      null,
+      { cls: 'wide' },
+    );
+  },
+  // The practice gym: drills on one side, playground games on the other.
+  gymMenu() {
+    const card = (icon, name, text, fn) =>
+      h('button.role', { type: 'button', onclick: fn }, h('i', {}, icon), h('b', {}, name), h('em'), h('small', {}, text));
+    this.panel(
+      'Practice gym',
+      'No clock, no crowd. The gym is also open during a game day, upstairs',
+      [
+        h('h3', {}, 'Playground games'),
+        h(
+          'div.roles',
+          {},
+          COURT.map(([k, icon, name, text]) => card(icon, name, text, () => this.practice(k))),
+        ),
+        h('h3', {}, 'Training'),
+        h(
+          'div.roles',
+          {},
+          card('🎯', 'Skills drills', 'Shooting rack, passing, defense, free throws', () => this.practice()),
         ),
       ],
       null,

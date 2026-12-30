@@ -1,7 +1,7 @@
 // Skill contests on the main floor: three-point racks and a dunk contest, each
 // against three rivals, with the crowd and scoreboard live.
 import * as T from 'three';
-import { Drill } from './roles.js';
+import { Drill } from './drill.js';
 import { Shift, userLook } from './shift.js';
 import { Human } from './human.js';
 import { Animator, clamp, lerp, ss } from './anim.js';

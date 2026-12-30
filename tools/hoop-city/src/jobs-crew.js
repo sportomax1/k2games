@@ -566,6 +566,7 @@ export class GateShift extends Walk {
   }
   check(l) {
     const c = l.g;
+    if (!c) return;
     c.seen = true;
     if (!c.k) {
       this.hit('Enjoy the game', 6 + Math.round(c.p * 5));

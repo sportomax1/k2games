@@ -1,4 +1,5 @@
 // Menus: home, roles, matchup, settings, controls, help and pause.
+import { recordText, turnout, crowdWord } from './records.js';
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
 import { teams, roles, PHASES, PHASE_NAME, nick, logo } from './data.js';
 import { letter } from './shift.js';
@@ -22,6 +23,12 @@ const SHIFTS = [
 // Who else is on shift with you.
 const CREW = {
   concessions: 'In the kitchen, a coworker takes orders alongside you.',
+  vendor: 'A second vendor works the other side.',
+  bartender: 'Another bartender takes orders at the far end.',
+  custodian: 'Rosa and Sam clean the other side.',
+  scout: 'A rival scout is after the same names.',
+  logistics: 'Two more movers run crates while you do.',
+  gm: 'Every department has its own people. Listen to them.',
   store: 'A clerk restocks, and covers the register when you step away.',
   marketing: 'An assistant takes the jobs you are not heading for.',
   couch: 'Your friends are on the couch. They want snacks.',
@@ -46,6 +53,33 @@ const GROUPS = { game: 'Game rules', picture: 'Picture', screen: 'On screen', so
 
 const mins = v => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
 
+const LEAGUE = (v, fn) =>
+  row(
+    'Players',
+    seg(
+      [
+        ['coed', 'Coed'],
+        ['men', 'Men'],
+        ['women', 'Women'],
+      ],
+      v,
+      fn,
+    ),
+    'Change any one player in the studio',
+  );
+const YOU = (v, fn) =>
+  row(
+    'You',
+    seg(
+      [
+        ['any', 'Either'],
+        ['f', 'Woman'],
+        ['m', 'Man'],
+      ],
+      v,
+      fn,
+    ),
+  );
 export const menusMixin = {
   // Run the whole team, switching as you go, or live one player's game.
   controlRow(o, after) {
@@ -226,7 +260,7 @@ export const menusMixin = {
         ],
         ['Two players', 'Share the screen: against each other or on the same team', () => this.twoPlayer()],
         ['Contests', 'Three-point contest, dunk contest and clutch moments', () => this.contests()],
-        ['Practice gym', 'Shooting, passing, defense and free throws, no clock', () => this.practice()],
+        ['Practice gym', 'Drills, or PIG, HORSE, 21, Around the World and Knockout', () => this.gymMenu()],
       ],
       { sub: 'Choose a game mode' },
     );
@@ -282,6 +316,7 @@ export const menusMixin = {
         c = this.career[k];
       info.replaceChildren(
         h('div.pick-h', {}, h('small', {}, r.group), h('h2', {}, r.name), h('p', {}, r.place)),
+        YOU(o.you, v => (this.set('you', v), cast())),
         h('p.brief', {}, r.goal, CREW[k] ? h('span', {}, ' ' + CREW[k]) : null),
         h('div.pick-s', {}, h('span', {}, 'Best grade ', h('b', {}, c ? letter(c.best) : 'None yet')), h('span', {}, 'Award ', h('b', {}, r.award))),
         h('h3', {}, pick ? 'Your shifts' : 'Shifts: pick one to jump straight in'),
@@ -350,6 +385,7 @@ export const menusMixin = {
           day ? h('div.kv', {}, h('span', {}, 'Role'), h('b', {}, `${R.icon} ${R.name}`)) : null,
           club(o.home, 'Home'),
           club(o.away, 'Away'),
+          h('div.kv', {}, h('span', {}, 'Expected crowd'), h('b', {}, crowdWord(turnout(this, o.home, o.away)))),
           h('div.kv', {}, h('span', {}, 'Period'), h('b', {}, mins(o.period))),
           h('div.kv', {}, h('span', {}, 'Difficulty'), h('b', {}, LEVELS.find(l => l[0] === o.level)[1])),
         ),
@@ -364,6 +400,8 @@ export const menusMixin = {
         row('Difficulty', seg(LEVELS, o.level, set('level'))),
         !day || k === 'player' ? this.controlRow(o, summary) : null,
         day ? row('Job shift length', seg(SHIFTS, o.shift, set('shift')), 'For jobs that run on their own clock') : null,
+        LEAGUE(o.league, set('league')),
+        YOU(o.you, set('you')),
         row(
           'Player intros',
           seg(
@@ -493,7 +531,7 @@ export const menusMixin = {
             },
             h('small', {}, w === 'home' ? 'Home' : 'Away'),
             h('b', {}, teams[o[w]][1]),
-            h('small', {}, `Rating ${teams[o[w]][3]}`),
+            h('small', {}, `${recordText(this, o[w])}  ·  Rating ${teams[o[w]][3]}`),
           ),
         ),
       );
@@ -780,7 +818,7 @@ export const menusMixin = {
         tg('messages', 'Play captions'),
         tg('chips', 'Teammate buttons'),
         row(
-          'Fan thoughts',
+          'Crowd and staff talk',
           seg(
             [
               ['lively', 'Lively'],
