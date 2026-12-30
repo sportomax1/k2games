@@ -7,6 +7,7 @@ import { Actor, npcSpec } from './people.js';
 import { M, rbox, add, cyl } from './venues.js';
 import { panel, label } from './station.js';
 import { Floor } from './walk.js';
+import { Quiet } from './quiet.js';
 
 export const crew = (seed, cache, over) => new Actor({ ...npcSpec(seed), cache, bottom: 0x20242c, outfit: 'casual', ...over });
 
@@ -163,6 +164,7 @@ export class ClockLive extends Table {
     this.prop(pads, -3, -9.2, 0.86);
     // The board shows what you have posted, not what has happened.
     this.m.posted = [...this.S.score];
+    this.quiet = new Quiet(this);
     this.owe = [];
     this.hung = 0;
     this.going = false;
@@ -225,6 +227,7 @@ export class ClockLive extends Table {
   }
   controls() {
     const c = super.controls();
+    if (this.qm) return c;
     if (!this.on) delete c.slots.skill;
     const o = this.owe[0];
     if (this.on) c.choices = [1, 2, 3].map(n => ({ label: '+' + n, sub: o ? abbr(this.m.clubs[o.team]) : 'Points', on: !!o }));
@@ -244,6 +247,7 @@ export class ClockLive extends Table {
     this.hit(`${abbr(this.m.clubs[o.team])} ${this.m.posted[o.team]}`, 9 + Math.round(Math.max(0, 1 - o.t / 3) * 7));
   }
   down(s) {
+    if (this.qm) return super.down(s);
     if (this.on && s === 'pass') return this.reset(24);
     if (s === 'skill') return this.on ? this.reset(14) : null;
     super.down(s);
@@ -343,6 +347,7 @@ export class ClockLive extends Table {
     const dead = !live && !this.need && live === this.going;
     this.aim = this.side && dead ? (this.side.k === 'horn' ? this.sHorn : this.sFoul) : this.on ? null : this.sMain;
     const o = this.on && live === this.going && this.owe[0];
+    this.quiet.tick(dt, this.on && live && this.going && !this.need && !this.owe.length && !this.side && S.clock > 4);
     this.task(
       this.need
         ? `Reset the shot clock to ${this.need.n}`
@@ -396,6 +401,7 @@ export class StatsLive extends Table {
     this.o.blocks = [[0, -9.15, 7.4, 0.8]];
     this.o.cam.lim = [-7, 7];
     this.q = [];
+    this.quiet = new Quiet(this);
     this.pads = [0, 1].map(t => {
       const x = t ? 2.6 : -2.6,
         u = this.unit(x, 1.2, 0.56),
@@ -473,7 +479,7 @@ export class StatsLive extends Table {
   controls() {
     const c = super.controls(),
       e = this.at?.t != null && this.first(this.at.t);
-    if (!e) return c;
+    if (!e || this.qm) return c;
     c.slots = { shoot: LOG[2], pass: LOG[3], steal: LOG.reb, skill: LOG.stop };
     c.choices = e.L.map((r, i) => {
       const p = this.m.rosters[e.t][r];
@@ -487,8 +493,8 @@ export class StatsLive extends Table {
   }
   down(s) {
     const k = { shoot: 2, pass: 3, steal: 'reb', skill: 'stop' }[s];
-    if (k && this.at?.t != null && this.first(this.at.t)) return this.log(k);
-    if (s === 'shoot' || s === 'skill') super.down(s);
+    if (!this.qm && k && this.at?.t != null && this.first(this.at.t)) return this.log(k);
+    super.down(s);
   }
   log(k) {
     const e = this.first(this.at.t);
@@ -523,6 +529,7 @@ export class StatsLive extends Table {
       brk = ['timeout', 'break'].includes(this.S.phase);
     this.aim = this.sheet && (brk || !e) ? this.sCo : e ? this.pads[e.t].s : null;
     const here = this.at?.t != null && this.first(this.at.t);
+    this.quiet.tick(dt, !e && !(this.sheet && brk));
     this.task(
       here
         ? `Log the ${here.what}: ${this.app.opt.level === 0 ? here.num : 'who was it?'}`

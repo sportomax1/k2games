@@ -1,4 +1,5 @@
 // Menus: home, roles, matchup, settings, controls, help and pause.
+import { rankOf } from './rank.js';
 import { objectives } from './content.js';
 import { recordText, turnout, crowdWord } from './records.js';
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
@@ -54,7 +55,7 @@ const CREW = {
   photographer: 'A second shooter covers the far baseline.',
   usher: 'Down in the bowl, another usher walks groups round with you.',
 };
-const GROUPS = { game: 'Game rules', picture: 'Picture', screen: 'On screen', sound: 'Sound and feel' };
+const GROUPS = { game: 'Gameplay', show: 'Game day', picture: 'Picture and camera', screen: 'On screen', sound: 'Sound and feel' };
 
 const mins = v => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
 
@@ -85,6 +86,14 @@ const YOU = (v, fn) =>
       fn,
     ),
   );
+// Named for where it takes you.
+const SKIP = {
+  pre: 'Skip to tip-off',
+  live1: 'Skip to halftime',
+  half: 'Skip to the second half',
+  live2: 'Skip to the final',
+  post: 'Skip to the report',
+};
 export const menusMixin = {
   // Run the whole team, switching as you go, or live one player's game.
   // Which of the starting five you are.
@@ -217,7 +226,7 @@ export const menusMixin = {
   },
   // One level of the menu: big choices on the left, the arena behind them.
   // items: [label, note, onclick, { cta, tag }]
-  hub(title, items, { sub, back, top } = {}) {
+  hub(title, items, { sub, back, top, foot } = {}) {
     const note = h('p.hub-n', { 'aria-live': 'polite' });
     const L = items.filter(Boolean);
     const close = back || (() => this.ui.close());
@@ -246,6 +255,19 @@ export const menusMixin = {
             ),
           ),
         ),
+        foot
+          ? h(
+              'div.hub-f',
+              {},
+              foot.map(([label, text, fn]) =>
+                h(
+                  'button',
+                  { type: 'button', onclick: fn, onfocus: () => (note.textContent = text), onpointerenter: () => (note.textContent = text) },
+                  label,
+                ),
+              ),
+            )
+          : null,
         note,
       ),
       { dim: false, cls: 'home-s', back: top ? null : close },
@@ -254,44 +276,58 @@ export const menusMixin = {
   },
   home() {
     this.toHome();
-    const saved = this.savedDay();
+    const saved = this.savedDay(),
+      d = this.season?.d;
     this.hub(
       'Main menu',
       [
-        saved && ['Resume', `Pick up where you left off: ${this.resumeLabel(saved)}`, () => this.resumeDay(), { cta: 1 }],
-        ['Play', 'Game day, quick game, season, two players, contests and the gym', () => this.playMenu(), { cta: !saved }],
-        ['My team', 'Names, colors, faces, hair and shoes, with a live preview', () => this.studio()],
-        ['Career', 'Trophies, best grades and totals', () => this.trophyRoom()],
-        ['Settings', 'Rules, picture, on-screen help, sound and controls', () => this.settings()],
-        ['Phone controller', 'Scan a code and play with a phone, or hand one to a friend', () => this.phoneLink()],
-        ['How to play', 'The basics, with the buttons you are using now', () => this.help()],
-      ],
-      { top: 1 },
-    );
-  },
-  playMenu() {
-    const d = this.season?.d;
-    this.hub(
-      'Play',
-      [
+        saved && ['Continue', `Pick up where you left off: ${this.resumeLabel(saved)}`, () => this.resumeDay(), { cta: 1 }],
         [
           'Game day',
-          `Pick one of ${Object.keys(roles).length} roles and work it from doors open to the final buzzer`,
+          `Pick one of ${Object.keys(roles).length} jobs and work it from doors open to the final buzzer`,
           () => this.setup('day'),
-          { tag: roles[this.opt.role]?.name },
+          { cta: !saved, tag: roles[this.opt.role]?.name },
         ],
-        ['Quick game', 'Straight to tip-off as a player', () => this.setup('quick')],
+        ['Play ball', 'Just basketball: a quick game, two players, contests or the gym', () => this.playMenu()],
         [
           'Season',
-          'Ten clubs, one table, playoffs',
+          'Ten clubs, one table, playoffs. Work any job on each game day',
           () => this.seasonMenu(),
           { tag: d ? `${nick(d.club)}, ${d.table[d.club].w}–${d.table[d.club].l}` : null },
         ],
+        ['My club', 'Edit teams and players, see your trophies, ranks and totals', () => this.clubMenu()],
+      ],
+      {
+        top: 1,
+        // Things you set up once rather than play, kept out of the way of the modes.
+        foot: [
+          ['Settings', 'Gameplay, picture, sound and controls', () => this.settings()],
+          ['Phone controller', 'Scan a code and play with a phone, or hand one to a friend', () => this.phoneLink()],
+          ['How to play', 'The basics, with the buttons you are using now', () => this.help()],
+        ],
+      },
+    );
+  },
+  playMenu() {
+    this.hub(
+      'Play ball',
+      [
+        ['Quick game', 'Straight to tip-off, as one player or the whole team', () => this.setup('quick')],
         ['Two players', 'Share the screen: against each other or on the same team', () => this.twoPlayer()],
         ['Contests', 'Three-point contest, dunk contest and clutch moments', () => this.contests()],
         ['Practice gym', 'Drills, or PIG, HORSE, 21, Around the World and Knockout', () => this.gymMenu()],
       ],
-      { sub: 'Choose a game mode' },
+      { sub: 'No jobs, just hoops' },
+    );
+  },
+  clubMenu() {
+    this.hub(
+      'My club',
+      [
+        ['Edit teams', 'Names, colors, faces, hair and shoes, with a live preview', () => this.studio()],
+        ['Career', 'Trophies, your rank in every job, best grades and totals', () => this.trophyRoom()],
+      ],
+      { sub: `${this.credits()} credits` },
     );
   },
   // Everything a game needs before it starts, in one place: role, matchup, options.
@@ -353,7 +389,13 @@ export const menusMixin = {
         YOU(o.you, v => (this.set('you', v), cast())),
         k === 'player' ? this.slotRow(o, () => (choose1(), cast())) : '',
         h('p.brief', {}, r.goal, CREW[k] ? h('span', {}, ' ' + CREW[k]) : null),
-        h('div.pick-s', {}, h('span', {}, 'Best grade ', h('b', {}, c ? letter(c.best) : 'None yet')), h('span', {}, 'Award ', h('b', {}, r.award))),
+        h(
+          'div.pick-s',
+          {},
+          h('span', {}, 'Rank ', h('b', {}, rankOf(c).name)),
+          h('span', {}, 'Best grade ', h('b', {}, c ? letter(c.best) : 'None yet')),
+          h('span', {}, 'Award ', h('b', {}, r.award)),
+        ),
         hoops(k) ? (miss = h('ul.goals')) : '',
         h('h3', {}, pick ? 'Your shifts' : 'Shifts: pick one to jump straight in'),
         this.timeline(k, null, pick || k === 'practice' ? null : p => this.beginDay(k, p)),
@@ -392,7 +434,7 @@ export const menusMixin = {
       fresh(() => {
         this.heroOff();
         this.home();
-        this.playMenu();
+        if (!day) this.playMenu();
       });
     };
     const go = q => {
@@ -400,7 +442,7 @@ export const menusMixin = {
       fresh(() => {
         this.heroOff();
         this.home();
-        this.playMenu();
+        if (!day) this.playMenu();
         this.picker({ kind, step: q });
       });
     };
@@ -650,11 +692,12 @@ export const menusMixin = {
   settings() {
     const go = k => () => this.settingsGroup(k);
     const L = [
-      ['Game rules', 'Format, length, difficulty, intros and fouls', go('game')],
-      ['Picture', 'Graphics quality, camera, zoom and replays', go('picture')],
-      ['On screen', 'Name tags, shot meter, text size and tips', go('screen')],
+      ['Gameplay', 'Difficulty, game length, rules and shooting help', go('game')],
+      ['Game day', 'Shift length, arrival, intros, replays and the crowd', go('show')],
+      ['Picture and camera', 'Graphics quality, camera, zoom', go('picture')],
+      ['On screen', 'Text size, less motion, name tags and tips', go('screen')],
       ['Sound and feel', 'Volume, announcer and vibration', go('sound')],
-      ['Controls', 'Keys, controller layout and touch buttons', () => this.controlsPanel()],
+      ['Controls', 'Keys, controller layout, mouse and touch buttons', () => this.controlsPanel()],
       ['Phone controller', 'Use a phone or tablet as a controller', () => this.phoneLink()],
     ];
     if (this.mode === 'home') return this.hub('Settings', L, { sub: 'Saved on this device' });
@@ -686,6 +729,7 @@ export const menusMixin = {
       };
     const body = {
       game: () => [
+        row('Difficulty', seg(LEVELS, o.level, S('level'))),
         row(
           'Format',
           seg(
@@ -703,8 +747,44 @@ export const menusMixin = {
           range(30, 1200, 30, o.period, S('period'), v => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`),
           'Next game',
         ),
-        row('Difficulty', seg(LEVELS, o.level, S('level'))),
+        row(
+          'Opponent defense',
+          seg(
+            [
+              ['vary', 'Vary'],
+              ['man', 'Man'],
+              ['2-3', '2-3'],
+              ['3-2', '3-2'],
+              ['1-3-1', '1-3-1'],
+            ],
+            o.oppDef,
+            S('oppDef', v => v !== 'vary' && this.sim && (this.sim.o.oppDefense = v)),
+          ),
+        ),
+        tg('shotClock', 'Shot clock'),
+        tg('backcourt', 'Backcourt rule'),
+        tg('fouls', 'Fouls'),
+        tg('autoSubs', 'Automatic substitutions'),
+        h('h3', {}, 'Shooting and control'),
+        hoops(this.day?.role) && !this.day.event ? (this.day.role === 'player' ? this.slotRow(o) : null) : this.controlRow(o),
+        tg('quick', 'Quick shoot', 'One tap shoots, no timing'),
+        tg('manualFT', 'Shoot my own free throws'),
+        tg('meter', 'Shot meter'),
+        row(
+          'Meter position',
+          seg(
+            [
+              ['player', 'By the player'],
+              ['fixed', 'Fixed'],
+            ],
+            o.meterPos,
+            S('meterPos'),
+          ),
+        ),
+      ],
+      show: () => [
         row('Job shift length', seg(SHIFTS, o.shift, S('shift'))),
+        tg('arrive', 'Arrival and prep', 'Start each job by getting to work and getting ready'),
         row(
           'Line-up intros',
           seg(
@@ -731,20 +811,6 @@ export const menusMixin = {
           ),
         ),
         row(
-          'Opponent defense',
-          seg(
-            [
-              ['vary', 'Vary'],
-              ['man', 'Man'],
-              ['2-3', '2-3'],
-              ['3-2', '3-2'],
-              ['1-3-1', '1-3-1'],
-            ],
-            o.oppDef,
-            S('oppDef', v => v !== 'vary' && this.sim && (this.sim.o.oppDefense = v)),
-          ),
-        ),
-        row(
           'Halftime report',
           seg(
             [
@@ -756,14 +822,20 @@ export const menusMixin = {
           ),
           'For court roles',
         ),
-        hoops(this.day?.role) && !this.day.event ? (this.day.role === 'player' ? this.slotRow(o) : null) : this.controlRow(o),
-        tg('arrive', 'Arrival and prep', 'Start each job by getting to work and getting ready'),
-        tg('shotClock', 'Shot clock'),
-        tg('backcourt', 'Backcourt rule'),
-        tg('fouls', 'Fouls'),
-        tg('autoSubs', 'Automatic substitutions'),
-        tg('manualFT', 'Shoot my own free throws'),
-        tg('quick', 'Quick shoot', 'One tap shoots, no timing'),
+        tg('replay', 'Automatic replays'),
+        row(
+          'Crowd and staff talk',
+          seg(
+            [
+              ['lively', 'Lively'],
+              ['normal', 'Normal'],
+              ['off', 'Off'],
+            ],
+            o.thoughts,
+            S('thoughts'),
+          ),
+        ),
+        tg('picks', 'Fan predictions', 'Virtual credits, no real value'),
       ],
       picture: () => [
         row(
@@ -807,35 +879,9 @@ export const menusMixin = {
           range(0.6, 1.6, 0.05, o.lift, S('lift'), v => v.toFixed(2) + '×'),
         ),
         tg('shotZoom', 'Zoom in on shots'),
-        tg('replay', 'Automatic replays'),
         tg('refs', 'Show referees'),
       ],
       screen: () => [
-        row(
-          'Name tags',
-          seg(
-            [
-              ['active', 'Key players'],
-              ['all', 'All'],
-              ['off', 'Off'],
-            ],
-            o.tags,
-            S('tags'),
-          ),
-        ),
-        tg('ring', 'Player ring'),
-        tg('meter', 'Shot meter'),
-        row(
-          'Meter position',
-          seg(
-            [
-              ['player', 'By the player'],
-              ['fixed', 'Fixed'],
-            ],
-            o.meterPos,
-            S('meterPos'),
-          ),
-        ),
         row(
           'Text size',
           seg(
@@ -850,24 +896,24 @@ export const menusMixin = {
         ),
         tg('calm', 'Reduce motion and flashing', 'No camera shake, strobes or sliding panels'),
         row(
+          'Name tags',
+          seg(
+            [
+              ['active', 'Key players'],
+              ['all', 'All'],
+              ['off', 'Off'],
+            ],
+            o.tags,
+            S('tags'),
+          ),
+        ),
+        tg('ring', 'Player ring'),
+        row(
           'First-game tips',
           toggle(!o.tips, v => this.set('tips', !v)),
         ),
         tg('messages', 'Play captions'),
         tg('chips', 'Teammate buttons'),
-        row(
-          'Crowd and staff talk',
-          seg(
-            [
-              ['lively', 'Lively'],
-              ['normal', 'Normal'],
-              ['off', 'Off'],
-            ],
-            o.thoughts,
-            S('thoughts'),
-          ),
-        ),
-        tg('picks', 'Fan predictions', 'Virtual credits, no real value'),
       ],
       sound: () => [
         tg('sound', 'Sound', 'M on a keyboard, or the speaker button at any time'),
@@ -1171,6 +1217,7 @@ export const menusMixin = {
     const live = this.day.live;
     const court = s && ['player', 'team', 'coach'].includes(s.role) && live;
     const item = (label, onclick, cls = '') => h('button.btn' + cls, { type: 'button', onclick }, label);
+    const head = (t, L) => (L.some(Boolean) ? [h('h3', {}, t), ...L] : null);
     const then = fn => () => {
       this.ui.clear();
       fn();
@@ -1192,48 +1239,56 @@ export const menusMixin = {
         'div.menu',
         {},
         item('Resume', () => this.ui.close(), '.cta'),
-        day || event?.type === 'clutch' ? item('Box score', () => this.boxScore()) : null,
-        court ? item('Tactics and subs', () => this.tactics()) : null,
-        court && !event && !this.day.two ? item('Undo possession', then(undo)) : null,
-        s && live && !this.venue
-          ? item(
-              'Instant replay',
-              then(() => this.replay()),
-            )
-          : null,
-        event
-          ? item(
-              'Start again',
-              then(() => (event.type === 'clutch' ? this.startClutch(event.c) : this.startContest(event.type, event.i))),
-            )
-          : null,
-        item('Photo mode', () => this.photoMode()),
-        item(this.opt.sound ? 'Sound: on' : 'Sound: off', e => {
-          const b = e.currentTarget;
-          this.toggleMute();
-          b.textContent = this.opt.sound ? 'Sound: on' : 'Sound: off';
-        }),
-        item('Phone controller', () => this.phoneLink()),
-        item('Settings', () => this.settings()),
-        item('Controls and help', () => this.help()),
-        s && day && !this.day.quick
-          ? item(
-              'End shift now',
-              then(() => this.finishShift()),
-            )
-          : null,
-        s && day
-          ? item(
-              live ? 'Sim to next phase' : 'Skip to next phase',
-              then(() => this.next()),
-            )
-          : null,
-        document.documentElement.requestFullscreen
-          ? item(document.fullscreenElement ? 'Leave full screen' : 'Full screen', () => this.fullscreen())
-          : null,
-        item('Quit to home', () => this.goHome()),
+        head('This game', [
+          day || event?.type === 'clutch' ? item('Box score', () => this.boxScore()) : null,
+          court ? item('Tactics and subs', () => this.tactics()) : null,
+          s && live && !this.venue
+            ? item(
+                'Instant replay',
+                then(() => this.replay()),
+              )
+            : null,
+          court && !event && !this.day.two ? item('Undo possession', then(undo)) : null,
+          item('Photo mode', () => this.photoMode()),
+        ]),
+        head(event ? 'This contest' : 'Your shift', [
+          event
+            ? item(
+                'Start again',
+                then(() => (event.type === 'clutch' ? this.startClutch(event.c) : this.startContest(event.type, event.i))),
+              )
+            : null,
+          s && day && !this.day.quick
+            ? item(
+                'Finish and get graded',
+                then(() => this.finishShift()),
+              )
+            : null,
+          s && day
+            ? item(
+                SKIP[this.phase] || 'Skip ahead',
+                then(() => this.next()),
+              )
+            : null,
+        ]),
+        head('Options', [
+          item('Settings', () => this.settings()),
+          item('Controls and help', () => this.help()),
+          item('Phone controller', () => this.phoneLink()),
+          item(this.opt.sound ? 'Sound: on' : 'Sound: off', e => {
+            const b = e.currentTarget;
+            this.toggleMute();
+            b.textContent = this.opt.sound ? 'Sound: on' : 'Sound: off';
+          }),
+          document.documentElement.requestFullscreen
+            ? item(document.fullscreenElement ? 'Leave full screen' : 'Full screen', () => this.fullscreen())
+            : null,
+        ]),
       ),
-      day && !this.day.two ? [h('p', {}, 'Quitting keeps this day. Resume it from the start of the phase.')] : null,
+      [
+        day && !this.day.two && !this.day.quick ? h('p', {}, 'Continue later from the start of this phase.') : null,
+        item(day && !this.day.two && !this.day.quick ? 'Save and quit' : 'Quit to home', () => this.goHome()),
+      ],
       { cls: 'slim' },
     );
   },

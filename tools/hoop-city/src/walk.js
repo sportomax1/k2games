@@ -241,12 +241,14 @@ export class Walk extends Station {
         ...(l ? { shoot: l } : this.idleAct && !this.at ? { shoot: this.idleAct() } : {}),
         ...(q ? { pass: q } : {}),
         ...(this.mates && !(this.callT > 0) ? { skill: `Ask ${this.mates[0].name}` } : {}),
+        ...(this.quiet?.label ? { steal: this.quiet.label } : {}),
         ...this.extra?.(),
       },
     };
   }
   down(s) {
     if (this.qm) return this.qm.down(s);
+    if (s === 'steal' && this.quiet?.label) return this.quiet.take();
     if (s === 'pass') return this.second2?.();
     if (s === 'skill' && this.mates) return this.callMates();
     if (s !== 'shoot') return this.other?.(s);

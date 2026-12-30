@@ -10,7 +10,7 @@ import { makeBall } from './arena.js';
 import { V, wrap } from './shift.js';
 import { clamp, lerp } from './anim.js';
 import { Walk, Floor, detour } from './walk.js';
-import { ringAt, ringOf, ringLen, step, grade, guide, off, near, TIERS, BANKS, SECTIONS, FRONTS, GATE, SKY, LIFTS } from './ring.js';
+import { HALL, ringAt, ringOf, ringLen, step, grade, guide, off, near, TIERS, BANKS, SECTIONS, FRONTS, GATE, SKY, LIFTS } from './ring.js';
 import { SHOPS, STANDS, KIOSKS, PLACES, spotAt } from './concourse.js';
 import { ROOMS, BOX, doorsOf, snack } from './rooms.js';
 import { Doormen } from './doormen.js';
@@ -706,6 +706,8 @@ export class World extends Floor {
     // The press box hangs right behind you there: step out of its way.
     this.m.arena.booth.visible = !(p.lv === 'up' && p.o < 24 && p.z > 0 && Math.abs(this.x) < 10);
     if (p.lv === 'bowl' && o > 11.5) cy = Math.min(cy, 8.2 + Math.max(0, o - 13.4) * 0.6);
+    // Out through a doorway behind you: low enough to see under its sign and the lamps.
+    if (p.lv === 'bowl' && o > 12.2) cy = Math.min(cy, HALL.y + 2.1);
     const lo = p.lv === 'hall' ? 14.9 : p.lv === 'up' && p.o >= SKY.i ? 20 : 0,
       hi =
         p.lv === 'hall' ? (KIOSKS.some(k => Math.abs(off(o, ringOf(cx, cz).u, k.i)) < 2.6) ? 22.7 : c.x ? 24 : 99) : p.lv === 'up' ? SKY.o - 0.5 : 99,
@@ -716,6 +718,8 @@ export class World extends Floor {
       cz = w[1];
     }
     this.m.arena.inner.visible = !(p.lv === 'bowl' && p.o > 2);
+    // A door frame right at the lens would fill the picture.
+    for (const f of this.m.arena.frames || []) f.visible = Math.hypot(f.position.x - cx, f.position.z - cz) > 2.4 || p.lv === 'up';
     const b = this.sat ? this.m.ball.position : null;
     this.m.camera(this.app.stage.camera, dt, this.sim, {
       mode: 'Custom',

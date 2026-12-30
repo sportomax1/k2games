@@ -35,7 +35,9 @@ the files in `src/`, then rebuild:
   with whistles, technical fouls, security and what it costs (`conduct`).
 - `doormen.js`: the guards on staff-only doors. `mini.js`: short on-the-spot tasks (mash,
   sequence, balance, find with the look stick, read and decide). `jobs-roam.js`: jobs that
-  take calls all over the building and use them.
+  take calls all over the building and use them. `quiet.js`: optional requests that fill the
+  waiting in desk jobs, with answers read from the live game.
+- `rank.js`: experience and rank per job, and the one line of advice in the shift report.
 - `arcade.js`: the arcade: six machines, the prize counter, and machines that break until
   maintenance (or the house technician) repairs them. State lives on `app.day.broke`.
 - `jobs-build.js`: maintenance, the intern (short stints of other jobs) and the CFO.

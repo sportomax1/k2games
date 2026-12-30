@@ -101,7 +101,7 @@ export class Maintenance extends World {
       u = ringOf(this.x, this.z).u * SECTIONS,
       by = (L, o) => shuffle(L).sort((p, q) => Math.abs(wr(p - u)) - Math.abs(wr(q - u)))[Math.min(L.length - 1, o)],
       wr = d => ((d + SECTIONS * 1.5) % SECTIONS) - SECTIONS / 2,
-      order = ['spill', 'game', 'esc', 'seat', 'bulb', 'up', 'door', 'led', ...(this.live ? ['seat'] : ['rim'])],
+      order = (this.order ??= shuffle(['spill', 'game', 'esc', 'seat', 'bulb', 'up', 'door', 'led', ...(this.live ? ['seat'] : ['rim'])])),
       k = order[this.no++ % order.length],
       n = { k, t: 1, n: 0, by: null };
     let lv = 'hall',

@@ -1,5 +1,6 @@
 // The game-day timeline: pre-game, first half, halftime, second half, post-game.
 // Briefs each shift, runs it, grades it, and simulates whatever nobody played.
+import { earn, advice } from './rank.js';
 import { h, css } from './ui.js';
 import { teams, roles, PHASES, PHASE_NAME, abbr, city } from './data.js';
 import { CourtShift } from './courtgames.js';
@@ -376,8 +377,6 @@ export const dayMixin = {
     const c = (this.career[role] ??= { best: 0, shifts: 0 });
     const pb = r.grade > c.best && c.shifts > 0 && r.grade >= 58;
     c.best = Math.max(c.best, r.grade);
-    c.shifts++;
-    save('k2-hoopcity-career', this.career);
     const goals =
       role === 'watch'
         ? []
@@ -385,13 +384,22 @@ export const dayMixin = {
             t: g.t,
             ok: !!g.test(r, s),
           }));
+    const scored = roles[role] && !practice && role !== 'watch',
+      rank = scored ? earn(c, r.grade, goals.filter(g => g.ok).length) : null;
+    c.shifts++;
+    save('k2-hoopcity-career', this.career);
     // An objective pays once per phase, so repeating a shift earns nothing extra.
     const paid = (this.day.paid ??= {});
     const fresh = goals.filter(g => g.ok && !paid[k + role + g.t]);
     fresh.forEach(g => (paid[k + role + g.t] = 1));
+    let paidOut = 0;
     if (fresh.length && !practice) {
-      this.setCredits(this.credits() + fresh.length * 25);
+      this.setCredits(this.credits() + (paidOut = Math.round(fresh.length * 25 * (rank?.pay || 1))));
       this.totals({ objectives: fresh.length });
+    }
+    if (rank?.up) {
+      this.audio.join();
+      this.input.feel('perfect');
     }
     if (r.grade >= 90) this.trophy('ace');
     const jobs = Object.keys(this.career).filter(x => roles[x] && x !== 'practice').length;
@@ -409,7 +417,7 @@ export const dayMixin = {
       ? [btn('Home', () => this.goHome()), btn('Run it again', () => this.practice(this.day.court), '.cta')]
       : [
           btn(live ? 'Another round' : 'Redo shift', again, '', (live && over) || this.day.banned === k),
-          btn(live && !over ? 'Sim to ' + (k === 'live1' ? 'halftime' : 'the final') : 'Continue', go, '.cta'),
+          btn(live && !over ? 'Skip to ' + (k === 'live1' ? 'halftime' : 'the final') : 'Continue', go, '.cta'),
         ];
     const where = practice ? 'practice gym' : PHASE_NAME[k].toLowerCase();
     this.panel(
@@ -434,10 +442,22 @@ export const dayMixin = {
               goals.map(g => h('li' + (g.ok ? '.ok' : '.no'), {}, g.t)),
             )
           : null,
-        fresh.length && !practice ? h('p', {}, `Objectives paid ${fresh.length * 25} credits.`) : null,
+        fresh.length && !practice ? h('p', {}, `Objectives paid ${paidOut} credits.`) : null,
+        rank ? h('p.boss', {}, advice(r, s, goals)) : null,
+        rank ? this.rankBar(rank) : null,
       ],
       foot,
       { cls: 'slim', x: false, back: go },
+    );
+  },
+  // Where you stand in this job, and how far to the next step.
+  rankBar(q) {
+    return h(
+      'div.rank' + (q.up ? '.up' : ''),
+      {},
+      h('b', {}, q.up ? `Promoted: ${q.name}` : q.name),
+      h('u', {}, h('i', { style: `width:${Math.round(q.k * 100)}%` })),
+      h('span', {}, q.next ? `${q.left} to ${q.next}` : 'Top of the job'),
     );
   },
   phaseOver() {
@@ -558,7 +578,7 @@ export const dayMixin = {
         ...(day.season
           ? [btn('Season', () => this.goHome().then(() => this.seasonHub()), '.cta')]
           : [
-              day.quick ? null : btn('New role', () => this.goHome().then(() => (this.playMenu(), this.setup('day')))),
+              day.quick ? null : btn('New role', () => this.goHome().then(() => this.setup('day'))),
               btn(two ? 'Rematch' : 'Run it back', again, '.cta'),
             ]),
       ],

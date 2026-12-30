@@ -91,14 +91,18 @@ export function sign(text, w, h, bg, ink = '#fff', o = {}) {
   const p = new T.Mesh(new T.PlaneGeometry(w, h), m);
   return p;
 }
-export function tiles(a, b, n = 8, size = 512) {
+// line is how dark the joints are: 1 is black.
+export function tiles(a, b, n = 8, size = 512, line = 0.72) {
   const [c, x] = cv(size, size),
     k = size / n,
     r = rng(5);
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
       x.fillStyle = r() > 0.5 ? a : b;
-      x.fillRect(i * k, j * k, k - 2, k - 2);
+      x.fillRect(i * k, j * k, k, k);
+      x.fillStyle = `rgba(0,0,0,${line * 0.5})`;
+      x.fillRect(i * k + k - 2, j * k, 2, k);
+      x.fillRect(i * k, j * k + k - 2, k, 2);
       x.fillStyle = `rgba(0,0,0,${r() * 0.05})`;
       x.fillRect(i * k, j * k, k, k);
     }

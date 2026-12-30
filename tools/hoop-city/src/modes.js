@@ -1,5 +1,6 @@
 // Ways to play beyond a single game day: season, two players, contests, clutch
 // moments, saved days, trophies and photo mode. Mixed into App.
+import { rankOf } from './rank.js';
 import { COURT } from './courtgames.js';
 import * as T from 'three';
 import { h, css, seg, row, pick } from './ui.js';
@@ -629,13 +630,16 @@ export const modes = {
             h('div.role.troph' + (all[id] ? '' : '.locked'), {}, h('i', {}, all[id] ? icon : '🔒'), h('b', {}, name), h('em'), h('small', {}, how)),
           ),
         ),
-        h('h3', {}, 'Best grade by job'),
+        h('h3', {}, 'Rank and best grade by job'),
         worked.length
           ? h(
               'div.depts',
               {},
               worked.map(([k, r]) =>
-                kv(`${r.icon} ${r.name}, ${this.career[k].shifts} shift${this.career[k].shifts > 1 ? 's' : ''}`, letter(this.career[k].best)),
+                kv(
+                  `${r.icon} ${r.name}, ${this.career[k].shifts} shift${this.career[k].shifts > 1 ? 's' : ''}`,
+                  `${rankOf(this.career[k]).name}  ·  ${letter(this.career[k].best)}`,
+                ),
               ),
             )
           : h('p', {}, 'Work a shift to get your first grade.'),

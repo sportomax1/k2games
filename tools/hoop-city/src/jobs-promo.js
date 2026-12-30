@@ -63,7 +63,7 @@ export class Marketing extends World {
       wr = d => ((d + SECTIONS * 1.5) % SECTIONS) - SECTIONS / 2,
       by = (L, o) => shuffle(L).sort((p, q) => Math.abs(wr(p - u)) - Math.abs(wr(q - u)))[Math.min(L.length - 1, o)],
       aisles = [...Array(SECTIONS).keys()].filter(q => !BANKS.includes(q)),
-      order = ['banner', 'clip', 'demo', 'towels', 'club', 'guest'],
+      order = (this.order ??= shuffle(['banner', 'clip', 'demo', 'towels', 'club', 'guest'])),
       k = order[this.no++ % order.length],
       n = { k, t: 1, n: 0, by: null, who: [], g: new T.Group(), brand: BRAND[this.no % BRAND.length] },
       g = n.g,

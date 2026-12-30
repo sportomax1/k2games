@@ -7,6 +7,7 @@ import { pickOne, V } from './shift.js';
 import { clamp } from './anim.js';
 import { C } from './sim.js';
 import { Floor } from './walk.js';
+import { Quiet } from './quiet.js';
 import { Table, crew } from './jobs-table.js';
 import { BOX3 } from './suites.js';
 
@@ -282,6 +283,7 @@ export class JumboLive extends Booth {
     }
     this.st.roll.hold = () => (this.cue1?.k === 'roll' ? { t: 1.1, green: 1, pose: 'desk', done: (p, ok) => this.roll(ok) } : null);
     this.app.finder();
+    this.quiet = new Quiet(this);
     this.bv = 0;
     this.wait = 2;
     this.fans = [];
@@ -442,6 +444,7 @@ export class JumboLive extends Booth {
     for (const [k, s] of Object.entries(this.st))
       s.u.say(say[k], c?.k === k && c.t < this.help ? 'READY' : '', c?.k === k && c.t < this.help ? '#0d4a2a' : '#0d1420');
     this.aim = c && !this.pan && c.t < this.help ? this.st[c.k] : null;
+    this.quiet.tick(dt, !c && !this.pan && !this.m.rep);
     if (!this.pan)
       this.task(
         c ? c.text : 'Watch the game for the next moment',

@@ -75,6 +75,7 @@ export class Bartender extends Walk {
     this.seat = STOOLS.map(() => null);
     this.served = this.ids = 0;
     this.spawnT = 0.3;
+    this.many = 0;
     this.seed = Math.floor(Math.random() * 60);
     STOOLS.forEach((x, i) =>
       this.spot({
@@ -334,10 +335,11 @@ export class Bartender extends Walk {
     return c.st === 'id' ? this.spots[c.i] : this.spots.find(s => s.tap1 === this.right(c));
   }
   run(dt) {
-    const every = { pre: 11, half: 5, post: 12 }[this.key] || 7;
+    const every = { pre: 11, half: 3.8, post: 12 }[this.key] || 7;
     if ((this.spawnT -= dt) < 0) {
       this.arrive();
-      this.spawnT = every / this.rush;
+      // A rush arrives together: two straight away, then a steady line.
+      this.spawnT = this.key === 'half' && !this.many++ ? 0.6 : every / this.rush;
     }
     for (const c of [...this.C]) {
       if (!c.sat || c.st === 'drink' || c.by || (this.qm && c === this.next)) continue;

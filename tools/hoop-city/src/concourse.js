@@ -151,6 +151,7 @@ export function concourse(ar, band, low) {
     d.position.set(p.x, HALL.y, p.z);
     d.rotation.y = p.a;
     g.add(d);
+    (ar.frames ??= []).push(d);
   });
   // ---- concourse floor, inner wall, far wall of glass
   const N = low ? 72 : 144,
@@ -175,7 +176,7 @@ export function concourse(ar, band, low) {
       g.add(m);
       return m;
     };
-  const tile = tiles('#8d939c', '#838992', 8, 512),
+  const tile = tiles('#8d939c', '#868c95', 8, 1024, 0.62),
     polish = mirror(new T.MeshStandardMaterial({ map: tile, side: T.DoubleSide, roughness: 0.42, envMapIntensity: 0.5 }), ar.hallRU, 0.15, 0.5, 1.4);
   fl(13, HALL.o + 0.4, HALL.y - 0.005, polish, 6);
   fl(15.9, 16.2, HALL.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
