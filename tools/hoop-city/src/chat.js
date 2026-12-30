@@ -130,6 +130,13 @@ export class Chat {
     this.L.push({ a, p, n, t: big ? 1.7 : 2.1 + text.length * 0.045 });
     if (a) a.hush = this.app.time + 12;
   }
+  // Something you typed yourself: always shown, whatever the setting for everyone else.
+  mine(a, text, second) {
+    this.L = this.L.filter(q => !(q.me && q.me === (second ? 2 : 1)) || (q.n.remove(), false));
+    const n = h('div.mine', {}, text);
+    this.box.append(n);
+    this.L.push({ a, n, me: second ? 2 : 1, t: 2.6 + text.length * 0.07 });
+  }
   // A whole section at once.
   chant(k, n = 3) {
     if (!this.rate || this.busy()) return;
@@ -153,7 +160,7 @@ export class Chat {
     if (e.k === 'timeout') this.chant('noise', 2);
   }
   tick(dt) {
-    const on = this.rate && !this.busy(),
+    const on = !this.busy(),
       cam = this.app.stage.camera;
     this.box.hidden = !on;
     if (!on) {
@@ -161,7 +168,7 @@ export class Chat {
       return;
     }
     const S = this.app.sim.S;
-    if ((this.t -= dt) < 0) {
+    if (this.rate && (this.t -= dt) < 0) {
       this.t = (1.6 + Math.random() * 2.4) / this.rate;
       const L = this.near();
       if (L.length && this.L.length < 4) {
@@ -173,7 +180,7 @@ export class Chat {
       }
     }
     // Chants build on defense and when it is close, louder in a full house.
-    if ((this.ct -= dt * (0.6 + (this.app.match.arena.fill || 0.8) * 0.5)) < 0 && this.app.day.live && S.phase === 'live') {
+    if (this.rate && (this.ct -= dt * (0.6 + (this.app.match.arena.fill || 0.8) * 0.5)) < 0 && this.app.day.live && S.phase === 'live') {
       this.ct = 15 + Math.random() * 12;
       const d = S.poss !== this.app.match.homeT;
       this.chant(d ? 'd' : 'go', 4);
@@ -184,10 +191,18 @@ export class Chat {
       Hh = innerHeight,
       up = [];
     this.L = this.L.filter(q => {
-      if (q.a) (q.a.root.getWorldPosition(this.P), (this.P.y += q.a.a.seated ? 1.55 : 2.02));
+      if (q.me && !q.a) this.P.set(0, -0.42, 0.5).unproject(cam);
+      else if (q.a) (q.a.root.getWorldPosition(this.P), (this.P.y += q.a.a.seated ? 1.55 : 2.02));
       else this.P.copy(q.p);
       V.copy(this.P).project(cam);
-      if ((q.t -= dt) < 0 || V.z > 1 || Math.abs(V.x) > 0.95 || V.y > 0.72 || V.y < -0.7 || (q.a && !q.a.root.parent)) return (q.n.remove(), false);
+      if (q.me) {
+        // Your own words stay on the screen even when your head is off it.
+        if ((q.t -= dt) < 0 || (q.a && !q.a.root.parent)) return (q.n.remove(), false);
+        const k = V.z > 1 ? -1 : 1;
+        V.x = Math.max(-0.8, Math.min(0.8, V.x * k));
+        V.y = V.z > 1 ? -0.5 : Math.max(-0.5, Math.min(0.56, V.y));
+      } else if ((q.t -= dt) < 0 || V.z > 1 || Math.abs(V.x) > 0.95 || V.y > 0.72 || V.y < -0.7 || (q.a && !q.a.root.parent))
+        return (q.n.remove(), false);
       const x = ((V.x + 1) * W) / 2;
       let y = ((1 - V.y) * Hh) / 2;
       // Two people side by side: stack what they say.

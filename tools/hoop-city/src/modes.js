@@ -504,7 +504,7 @@ export const modes = {
       this.match.arena.setFill(0.97);
       this.ui.root.classList.remove('home');
       this.zoom = 1;
-      this.orbit.x = this.orbit.y = 0;
+      this.lookReset();
       fn();
     });
   },
@@ -657,13 +657,13 @@ export const modes = {
       pitch: clamp(Math.asin(off.y / off.length()), -0.05, 1.4),
       fov: cam.fov,
     });
-    this.orbit.x = this.orbit.y = 0;
+    this.lookReset();
     this.ui.clear();
     this.ui.root.classList.add('photo');
     const exit = () => {
       this.photo = null;
       this.ui.root.classList.remove('photo');
-      this.orbit.x = this.orbit.y = 0;
+      this.lookReset();
       this.zoom = this.opt.zoom;
       this.match.cutTo = 1;
       this.ui.close(p);

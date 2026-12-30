@@ -8,6 +8,10 @@ the files in `src/`, then rebuild:
 
 - `sim.js`: the match simulation (no DOM or WebGL, runs in Node). `season.js`: the league.
 - `match.js`, `arena.js`, `venues.js`, `human.js`, `anim.js`, `render.js`, `ballfx.js`: 3D presentation.
+  `render.js` owns the passes (shadows, floor mirror, contact shading, bloom); their shaders are
+  in `post.js`. `match.js` draws players and ball between two simulation steps (`mark`,
+  `between`), so motion is even at any screen refresh rate.
+- `look.js`: everything that turns the view: drag, stick, keys, wheel and mouse lock.
 - `menus.js`: title, main menu and its branches (`hub`), game setup (role, matchup, options), settings.
 - `main.js`: app core, options and the frame loop. It mixes in `day.js` (game-day
   timeline and grading), `hud.js`, `menus.js`, `panels.js` (pick settling, box score,
@@ -43,7 +47,7 @@ the files in `src/`, then rebuild:
   `amenities.js`: what you can do at each counter, and the elevator ride. `fun.js`: yard games
   and the fitting room. `courtgames.js`: PIG, HORSE, Around the World, Knockout, 21, shoot around.
 - `life.js`: walkers, lines, restrooms and crowd moments. `crowd.js`: lines and milling people.
-  `chat.js`: talk bubbles and chants. `stars.js`: the (made up) celebrities courtside.
+  `chat.js`: talk bubbles and chants. `say.js`: the bubble you type yourself (never leaves the device). `stars.js`: the (made up) celebrities courtside.
 - `records.js`: club records and the attendance they draw. `fantasy.js`: fantasy on the phone.
 - Men, women or coed: `league`, `sexOf` and `asSex` in `data.js`; `mine` and `boss` in `people.js`.
 - `arrive.js`: getting to work, the short walk-in and prep before the first shift of the day.
@@ -75,7 +79,9 @@ Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 - `net.js`, `link.js`, `pad/`: phones as controllers. `pad/` builds to
   `controller/hoop-city.html` (not a game, so not at the root). A linked phone appears to
   `input.js` as one more gamepad. The public PeerJS service introduces the two devices, and is
-  only contacted once the Phone controller panel is opened.
+  only contacted once the Phone controller panel is opened (or after a reload with phones in
+  use, so they can come straight back). In play the phone shows stick, look pad and labeled
+  buttons; in a menu it shows the menu's own items (`menuList` in `ui.js`).
 - `bake/` contains the scripts that packed `assets/human.bin.gz` and `assets/tex`.
 
 ## Asset licenses

@@ -723,7 +723,7 @@ export class World extends Floor {
         [cx, cy, cz],
         b ? [b.x * 0.8, 1.2, b.z * 0.8] : [this.x - s * a, this.o.y + (k === 'ring' ? 1.1 : 0.9) - c.y * 2.6, this.z - q * a],
         k === 'ring' ? 52 : 46,
-        this.app.input.look.some(Boolean) ? 14 : 6,
+        lerp(6, 30, this.app.lookK),
       ],
     });
   }
@@ -1510,10 +1510,10 @@ export const roveMixin = {
       }
     }
     this.match.group.visible = !v;
-    this.stage.venue(!!v);
+    this.stage.venue(!!v, Math.max(v?.group.userData.walls?.w || 34, v?.group.userData.walls?.d || 0));
     this.tvOff();
     if (v) this.tvOn();
-    this.orbit.x = this.orbit.y = 0;
+    this.lookReset();
     this.ui.root.classList.toggle('venue', !!v);
   },
 };

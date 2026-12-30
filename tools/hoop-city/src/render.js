@@ -1,7 +1,9 @@
 // Renderer with three quality tiers, planar floor reflections and a small HDR
 // post chain (bloom, vignette, color grade).
 import * as T from 'three';
+import { aoPass, aoBlur } from './post.js';
 
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const VS = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const pass = (fs, u) =>
   new T.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 v;' + fs, uniforms: u, depthTest: false, depthWrite: false });
@@ -32,6 +34,8 @@ export class Stage {
     this.rim.position.set(0, 7, -16);
     this.hemi = new T.HemisphereLight(0xeaf1ff, 0x7a5636, 0.75);
     this.scene.add(s, s.target, this.fill, this.rim, this.hemi);
+    // Lights reach the mirror pass too, which only draws layers 1 and up.
+    for (const l of [s, this.fill, this.rim, this.hemi]) l.layers.enable(1);
     this.scene.environment = this._env();
     this.scene.environmentIntensity = 0.55;
     this.q = 'high';
@@ -49,12 +53,21 @@ export class Stage {
       { t: { value: null }, d: { value: new T.Vector2() } },
     );
     this.mOut = pass(
-      `uniform sampler2D t,b1,b2;uniform float fade,ex,time;void main(){vec3 c=texture2D(t,v).rgb;c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
+      `uniform sampler2D t,b1,b2,ao;uniform float fade,ex,time,aok;void main(){vec3 c=texture2D(t,v).rgb;float a=mix(1.,texture2D(ao,v).r,aok*(1.-smoothstep(.9,1.7,max(c.r,max(c.g,c.b)))));c*=mix(vec3(a),vec3(1.),(1.-a)*c*.6);c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
       gl_FragColor=vec4(c*ex,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       vec3 g=gl_FragColor.rgb;float l=dot(g,vec3(.3,.59,.11));g=mix(vec3(l),g,1.12);g=mix(g,g*g*(3.-2.*g),.18);g+=(fract(sin(dot(v*vec2(1271.,911.)+time,vec2(12.98,78.2)))*43758.5)-.5)*.012;gl_FragColor=vec4(g*(1.-fade),1.);}`,
-      { t: { value: null }, b1: { value: null }, b2: { value: null }, fade: { value: 0 }, ex: { value: 1 }, time: { value: 0 } },
+      {
+        t: { value: null },
+        b1: { value: null },
+        b2: { value: null },
+        ao: { value: null },
+        aok: { value: 0 },
+        fade: { value: 0 },
+        ex: { value: 1 },
+        time: { value: 0 },
+      },
     );
     this.mOut.toneMapped = true;
     this.rc = new T.PerspectiveCamera();
@@ -81,7 +94,10 @@ export class Stage {
     return e;
   }
   // The court has broadcast lighting; indoor sets use a softer front key.
-  venue(on) {
+  venue(on, size = 34) {
+    // Shadows as sharp as the place allows: small rooms get the whole map.
+    this.room = on ? clamp(size / 2 + 1.5, 7, 17) : 0;
+    this.fk = null;
     this.rim.intensity = on ? 0 : 0.55;
     this.fill.position.set(on ? 6 : -9, on ? 9 : 12, on ? 12 : -8);
     this.fill.intensity = on ? 0.55 : 0.9;
@@ -89,6 +105,22 @@ export class Stage {
     this.sun.intensity = on ? 1.9 : 2.35;
     this.sun.position.set(on ? -4 : 5, 20, on ? 12 : 9);
     this.scene.background.setHex(on ? 0x0b1220 : 0x05070a);
+  }
+  // Centre the shadows on a point (or on the court, for null).
+  focus(p) {
+    const s = this.sun,
+      c = s.shadow.camera,
+      r = this.room || (p ? 9 : 0),
+      // Whole steps, so edges do not crawl as you walk.
+      q = p ? p.map(v => Math.round(v * 2) / 2) : [0, 0, 0],
+      k = q.join() + r;
+    if (k === this.fk) return;
+    this.fk = k;
+    s.target.position.set(...q);
+    s.position.set((this.room ? -4 : 5) + q[0], 20 + q[1], (this.room ? 12 : 9) + q[2]);
+    s.target.updateMatrixWorld();
+    Object.assign(c, { left: -(r || 17), right: r || 17, top: r || 12, bottom: -(r || 12) });
+    c.updateProjectionMatrix();
   }
   setQuality(q) {
     this.q = q;
@@ -112,7 +144,8 @@ export class Stage {
     this.r.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    for (const k of ['hdr', 'b0', 'b1', 'b2', 'b3', 'ref']) {
+    for (const k of ['hdr', 'b0', 'b1', 'b2', 'b3', 'ref', 'a0', 'a1']) {
+      this[k]?.depthTexture?.dispose();
       this[k]?.dispose();
       this[k] = null;
     }
@@ -120,7 +153,13 @@ export class Stage {
       H = Math.max(2, Math.floor(h * dpr)),
       rt = (a, b, o = {}) => new T.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: T.HalfFloatType, depthBuffer: false, ...o });
     if (this.q !== 'low') {
-      this.hdr = rt(W, H, { depthBuffer: true, samples: this.q === 'high' ? 4 : 2 });
+      this.hdr = rt(W, H, { depthBuffer: true, samples: this.q === 'high' ? 4 : 2, depthTexture: new T.DepthTexture(W, H, T.UnsignedIntType) });
+      const ao = { type: T.UnsignedByteType, format: T.RedFormat };
+      this.a0 = rt(W / 2, H / 2, ao);
+      this.a1 = rt(W / 2, H / 2, ao);
+      this.mAo?.dispose();
+      this.mAo = aoPass(pass, this.q);
+      this.mAoB ??= aoBlur(pass);
       this.b0 = rt(W / 4, H / 4);
       this.b1 = rt(W / 4, H / 4);
       this.b2 = rt(W / 10, H / 10);
@@ -133,14 +172,40 @@ export class Stage {
     this.r.setRenderTarget(rt);
     this.r.render(this.qs, this.qc);
   }
+  // Ambient occlusion from the depth of the frame just drawn. See post.js.
+  occlude() {
+    const c = this.camera,
+      A = this.mAo.uniforms,
+      B = this.mAoB.uniforms,
+      { width: w, height: h } = this.a0;
+    A.d.value = B.d.value = this.hdr.depthTexture;
+    A.iP.value.copy(c.projectionMatrixInverse);
+    B.iP.value.copy(c.projectionMatrixInverse);
+    A.px.value.set(1 / w, 1 / h);
+    A.s.value = c.projectionMatrix.elements[5] * 0.5;
+    this._quad(this.mAo, this.a0);
+    B.t.value = this.a0.texture;
+    B.px.value.set(1 / w, 0);
+    this._quad(this.mAoB, this.a1);
+    B.t.value = this.a1.texture;
+    B.px.value.set(0, 1 / h);
+    this._quad(this.mAoB, this.a0);
+  }
   reflect(arena) {
     const c = this.camera,
       v = this.rc;
-    if (c.position.y < 0.1) return; // mirror the camera in the floor plane: S * world * S
+    const y = arena.y || 0;
+    if (c.position.y < y + 0.1) return; // mirror the camera in the floor plane: S * world * S
     c.updateMatrixWorld();
     v.matrixAutoUpdate = v.matrixWorldAutoUpdate = false;
     const F = (this.flip ??= new T.Matrix4().makeScale(1, -1, 1));
     v.matrixWorld.copy(F).multiply(c.matrixWorld).multiply(F);
+    v.matrixWorld.elements[13] += 2 * y;
+    this.clip[0].constant = -y;
+    // Layer 1: people, hoops and the ball. 2: the concourses. 0: everything, for small rooms.
+    v.layers.set(1);
+    if (arena.deck) v.layers.enable(2);
+    if (arena.all) v.layers.enable(0);
     v.matrixWorldInverse.copy(v.matrixWorld).invert();
     v.projectionMatrix.copy(c.projectionMatrix);
     v.projectionMatrixInverse.copy(c.projectionMatrixInverse);
@@ -220,6 +285,7 @@ export class Stage {
     }
     r.setRenderTarget(this.hdr);
     r.render(this.scene, this.camera);
+    this.occlude();
     this.mBright.uniforms.t.value = this.hdr.texture;
     this._quad(this.mBright, this.b0);
     const bl = (a, b, x, y) => {
@@ -235,6 +301,8 @@ export class Stage {
     bl(this.b2, this.b3, 0, 2);
     const u = this.mOut.uniforms;
     u.t.value = this.hdr.texture;
+    u.ao.value = this.a0.texture;
+    u.aok.value = this.aoOff ? 0 : 1;
     u.b1.value = this.b0.texture;
     u.b2.value = this.b3.texture;
     u.fade.value = this.fade;

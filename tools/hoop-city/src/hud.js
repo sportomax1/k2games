@@ -11,6 +11,7 @@ import { HEAT } from './ballfx.js';
 const V = new T.Vector3();
 const ICON = {
   walk: 'M13 4m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 21l3-6l3 3v4M11 15l1-6l-4 2l-1 4M12 9l3 3l4 1',
+  say: 'M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5',
   pause: 'M8 5v14M16 5v14',
   cam: 'M3 7h11v10H3zM14 11l7-4v10l-7-4',
   replay: 'M4 12a8 8 0 1 0 3-6.2M4 4v5h5',
@@ -42,6 +43,7 @@ export const hudMixin = {
     this.tools = h(
       'div.tools',
       {},
+      (this.bSay = B(ICON.say, 'Say something', () => this.openSay())),
       (this.bWalk = B(ICON.walk, 'Walk around the building', () => this.roveKey())),
       (this.bTac = B(ICON.tactics, 'Tactics and substitutions', () => this.tactics())),
       (this.bRep = B(ICON.replay, 'Instant replay', () => this.replay(), '.opt')),
@@ -280,7 +282,7 @@ export const hudMixin = {
     if (!['player', 'team', 'watch'].includes(this.shift?.role)) return;
     if (this.day.two) return this.ui.toast('Two players share the broadcast camera');
     const m = this.match;
-    this.orbit.x = this.orbit.y = 0;
+    this.lookReset();
     this.set('cam', CAMS[(CAMS.indexOf(m.camMode) + 1) % CAMS.length]);
     this.ui.toast(`${m.camMode} camera`);
   },

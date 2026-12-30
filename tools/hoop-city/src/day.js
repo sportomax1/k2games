@@ -69,7 +69,7 @@ export const dayMixin = {
     this.day.live = false;
     this.match.arena.setFill(k === 'pre' ? this.day.fill * 0.7 : k === 'post' ? this.day.fill * 0.8 : this.day.fill);
     this.match.buzz = clamp((this.day.crowd || 0) * 0.3, -0.1, 0.2);
-    this.orbit.x = this.orbit.y = 0;
+    this.lookReset();
     this.zoom = this.opt.zoom;
     this.saveDay(k);
     // Quick and two-player games go from tip-off to the final with no stops.
@@ -115,8 +115,7 @@ export const dayMixin = {
     const key = s => {
       if (s === 'move') return touch ? 'Left half' : pad ? 'Left stick' : ['up', 'left', 'down', 'right'].map(q => keyName(I.keys[q][0])).join('');
       if (s === 'num') return touch ? 'Tap' : pad ? 'D-pad' : '1–5';
-      if (s === 'look')
-        return pad ? 'Right stick' : touch ? 'Right half' : ['looku', 'lookl', 'lookd', 'lookr'].map(q => keyName(I.keys[q][0])).join('');
+      if (s === 'look') return pad ? 'Right stick' : touch ? 'Right half' : 'Drag mouse';
       if (s === 'drag') return pad ? 'Stick, A' : 'Drag';
       if (s === 'tap') return pad ? 'D-pad' : touch ? 'Tap' : 'Click';
       if (s === 'sprint' && touch) return 'Push past edge';
@@ -327,9 +326,9 @@ export const dayMixin = {
       });
     }
     if (this.match) this.match.group.visible = !v;
-    this.stage.venue(!!v);
+    this.stage.venue(!!v, Math.max(v?.group.userData.walls?.w || 34, v?.group.userData.walls?.d || 0));
     v ? this.tvOn() : this.tvOff();
-    this.orbit.x = this.orbit.y = 0;
+    this.lookReset();
   },
   finishShift() {
     const s = this.shift;

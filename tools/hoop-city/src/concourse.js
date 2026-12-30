@@ -1,5 +1,6 @@
 // Everything a visitor walks through: the steps up the aisles, the doorways, the
 // concourse with its shops and offices, and the escalators to the upper deck.
+import { mirror } from './post.js';
 import * as T from 'three';
 import { mergeBoxes } from './arena.js';
 import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS, SKY, GATE, LIFTS } from './ring.js';
@@ -174,8 +175,9 @@ export function concourse(ar, band, low) {
       g.add(m);
       return m;
     };
-  const tile = tiles('#8d939c', '#838992', 8, 512);
-  fl(13, HALL.o + 0.4, HALL.y - 0.005, lam(0xffffff, { map: tile, side: T.DoubleSide }), 6);
+  const tile = tiles('#8d939c', '#838992', 8, 512),
+    polish = mirror(new T.MeshStandardMaterial({ map: tile, side: T.DoubleSide, roughness: 0.42, envMapIntensity: 0.5 }), ar.hallRU, 0.15, 0.5, 1.4);
+  fl(13, HALL.o + 0.4, HALL.y - 0.005, polish, 6);
   fl(15.9, 16.2, HALL.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
   const back = m => ((m.side = T.BackSide), m);
   inn.add(band(13.02, HALL.y, 7.65, back(lam(0x59626f)), 1, PORTS, PORT_W + 0.14));
@@ -319,7 +321,7 @@ export function concourse(ar, band, low) {
       g.add(d);
     }
   // ---- the upper concourse: floor, a rail behind the last row, lights and stands
-  fl(SKY.i, SKY.o + 0.1, SKY.y - 0.005, lam(0xffffff, { map: tile, side: T.DoubleSide }), 6);
+  fl(SKY.i, SKY.o + 0.1, SKY.y - 0.005, polish, 6);
   fl(25, 25.25, SKY.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
   {
     const R1 = SECTIONS * 8,
@@ -525,4 +527,6 @@ export function concourse(ar, band, low) {
     }
   };
   ar.escTick(0.01);
+  // Seen in the polished floor (Stage.reflect).
+  g.traverse(o => o.layers.enable(2));
 }

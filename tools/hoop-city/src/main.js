@@ -25,6 +25,11 @@ import { tvMixin } from './tv.js';
 import { roveMixin, place } from './world.js';
 import { guide } from './ring.js';
 import * as T from 'three';
+import { lookMixin } from './look.js';
+import { sayMixin } from './say.js';
+import { everyone } from './people.js';
+import { ROOM_RU } from './venues.js';
+import { HALL, SKY } from './ring.js';
 
 const V = new T.Vector3();
 const coarse = matchMedia('(pointer:coarse)').matches;
@@ -71,6 +76,7 @@ const DEF = {
   replay: true,
   haptics: true,
   look: 1,
+  invert: false,
   picks: true,
   halftime: 'report',
   home: 4,
@@ -86,7 +92,6 @@ class App {
     this.applyStudio(load('k2-studio', null));
     this.career = load('k2-hoopcity-career', {});
     this.day = { fill: 0.92 };
-    this.orbit = { x: 0, y: 0 };
     this.zoom = 1;
     this.time = 0;
     this.mode = 'boot';
@@ -119,7 +124,7 @@ class App {
     this.ui = new UI(this);
     this.buildHud();
     this.chat = new Chat(this);
-    this.gestures();
+    this.lookInit();
     addEventListener('resize', () => {
       this.stage.resize();
       this.shift?.R?.size();
@@ -350,7 +355,7 @@ class App {
     if (!c.isConnected) this.fader.after(c);
     c.width = Math.round(d.width / 2);
     c.height = Math.round(d.height / 2);
-    this.stage.render(this.venue ? null : this.match.arena, 0);
+    this.stage.render(this.surface(), 0);
     c.getContext('2d').drawImage(d, 0, 0, c.width, c.height);
     c.style.transition = 'none';
     c.style.opacity = 1;
@@ -374,6 +379,8 @@ class App {
     if (s === 'shoot' && !this.roving && this.shift?.hands && !this.shift.keepShoot)
       return this.shift.hands.down(this.shift.hands.cur.x, this.shift.hands.cur.y);
     if (s === 'ahead') return this.lookAhead();
+    if (s === 'mouse') return this.toggleLock();
+    if (s === 'say') return this.openSay();
     if (s === 'roam') return this.roveKey();
     this.act?.down(s, 0);
   }
@@ -397,103 +404,6 @@ class App {
     }
     this.act?.choice(i);
   }
-  get zoomRange() {
-    return this.photo ? [0.25, 2.2] : [0.6, 1.6];
-  }
-  // On foot the camera turns all the way round.
-  get free() {
-    return !!this.act?.o?.box;
-  }
-  // Swing round behind yourself and look where you are facing. Again to go back.
-  lookAhead() {
-    const a = this.act;
-    if (!this.free || !a.me) return;
-    const x = wrap(a.me.root.rotation.y + Math.PI - (a.base0?.() || 0));
-    this.orbit.x = Math.abs(wrap(x - this.orbit.x)) < 0.12 ? 0 : x;
-    this.orbit.y = 0;
-  }
-  // A tap on the scene: use what is there, or walk to it.
-  tap(x, y) {
-    const H = this.ui.modal || this.intro || this.photo ? null : this.act?.hands;
-    if (H?.down(x, y, 'touch')) H.up();
-  }
-  gestures() {
-    const c = this.stage.r.domElement,
-      P = new Map();
-    let pd = 0;
-    const kind = e => (e.pointerType === 'mouse' ? 'mouse' : 'touch');
-    // While a job uses its hands, presses go there first and only then to the camera.
-    const hands = () => (this.ui.modal || this.intro || this.photo ? null : this.act?.hands);
-    let hid = null,
-      eye = null;
-    // On touch a drag on the right half turns the view; a tap still goes to the job.
-    const lift = e => {
-      if (e.pointerId === eye?.id) {
-        if (e.type === 'pointerup' && eye.far < 9 && performance.now() - eye.t < 300) this.tap(eye.x, eye.y);
-        eye = null;
-      }
-      if (e.pointerId !== hid) return;
-      hid = null;
-      this.act?.hands?.up();
-    };
-    c.addEventListener('pointerdown', e => {
-      this.audio.start();
-      const look = e.pointerType !== 'mouse' && this.ui.eye && !this.ui.modal && !this.intro,
-        turn = look || e.button === 2;
-      if (look && !eye) eye = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), far: 0 };
-      if (hid == null && !turn && hands()?.down(e.clientX, e.clientY, kind(e))) {
-        hid = e.pointerId;
-        try {
-          c.setPointerCapture(hid);
-        } catch {}
-        return;
-      }
-      P.set(e.pointerId, [e.clientX, e.clientY]);
-      try {
-        c.setPointerCapture(e.pointerId);
-      } catch {}
-      if (P.size === 2) {
-        const [a, b] = [...P.values()];
-        pd = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      }
-    });
-    c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('pointermove', e => {
-      if (e.pointerId === hid || (hid == null && !P.size && e.pointerType === 'mouse')) {
-        const L = e.getCoalescedEvents?.() || [];
-        for (const q of L.length ? L : [e]) hands()?.move(q.clientX, q.clientY, kind(e));
-        if (e.pointerId === hid) return;
-      }
-      const q = P.get(e.pointerId);
-      if (!q) return;
-      const dx = e.clientX - q[0],
-        dy = e.clientY - q[1];
-      q[0] = e.clientX;
-      q[1] = e.clientY;
-      if (e.pointerId === eye?.id) eye.far = Math.max(eye.far, Math.hypot(e.clientX - eye.x, e.clientY - eye.y));
-      if (P.size === 1) {
-        // Half a phone screen is enough to look right behind you.
-        const v = this.opt.look * (e.pointerId === eye?.id ? 1.6 : 1);
-        this.orbit.x = this.free ? wrap(this.orbit.x - dx * 0.006 * v) : clamp(this.orbit.x - dx * 0.004 * v, -3.2, 3.2);
-        this.orbit.y = clamp(this.orbit.y + dy * 0.003 * v, -0.6, 0.9);
-      } else if (P.size === 2) {
-        const [a, b] = [...P.values()],
-          d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (pd) this.zoom = clamp((this.zoom * pd) / d, ...this.zoomRange);
-        pd = d;
-      }
-    });
-    for (const k of ['pointerup', 'pointercancel']) c.addEventListener(k, e => (lift(e), P.delete(e.pointerId)));
-    addEventListener(
-      'wheel',
-      e => {
-        if (this.ui.modal && this.mode !== 'home' && !this.photo) return;
-        this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0009), ...this.zoomRange);
-      },
-      { passive: true },
-    );
-  }
-
   // ---- frame ------------------------------------------------------------------------
   frame(now) {
     requestAnimationFrame(t => this.frame(t));
@@ -530,6 +440,7 @@ class App {
       this.acc += dt;
       let n = 0;
       while (this.acc >= 1 / 60 && n++ < 4) {
+        m.mark(sim);
         sim.step(1 / 60);
         this.acc -= 1 / 60;
       }
@@ -552,18 +463,7 @@ class App {
     this.poseTick(dt);
     this.preview?.update(dt);
     if (this.cup) this.cup.rotation.y += dt * 0.5;
-    const look = this.input.look.map(v => v * this.opt.look);
-    if (paused || this.photo || this.mode === 'practice' || home);
-    else if (this.free) {
-      this.orbit.x = wrap(this.orbit.x - look[0] * dt * 2.7);
-      this.orbit.y = clamp(this.orbit.y + look[1] * dt * 1.5, -0.6, 0.9);
-    } else if (this.venue) {
-      this.orbit.x = clamp(this.orbit.x - look[0] * dt * 1.5, -0.5, 0.5);
-      this.orbit.y = clamp(this.orbit.y + look[1] * dt * 1.2, -0.3, 0.6);
-    } else if (this.day.live && s?.role !== 'fan') {
-      this.orbit.x = clamp(this.orbit.x - look[0] * dt * 1.8, -1.1, 1.1);
-      this.orbit.y = clamp(this.orbit.y + look[1] * dt * 1.2, -0.5, 0.9);
-    }
+    this.lookTick(dt, paused || this.photo || this.mode === 'practice' || home);
     if (!paused && s && !this.intro && this.shift === s) {
       s.t += dt;
       const r = this.roving;
@@ -604,7 +504,7 @@ class App {
     if (this.venue) {
       if (!paused) this.venue.update(dt);
       this.tvTick(paused ? 0 : dt, !run);
-    } else m.update(paused ? 0 : dt, sim, { ring: this.shift?.ring && !this.roving && this.opt.ring && !this.intro, frozen: !run });
+    } else m.update(paused ? 0 : dt, sim, { u: this.acc * 60, ring: this.shift?.ring && !this.roving && this.opt.ring && !this.intro, frozen: !run });
     this.confetti?.(dt);
     this.audio.crowd(
       this.venue
@@ -668,7 +568,44 @@ class App {
     this.hud();
     this.link.tick(dt);
     this.ui.pinUpdate(cam, V);
-    this.stage.render(this.venue ? null : this.match.arena, dt);
+    const hid = this.inTheWay();
+    this.stage.render(this.surface(), dt);
+    for (const r of hid) r.visible = true;
+  }
+  // Whoever stands right in front of the lens is left out of this frame, so nobody's head fills
+  // the screen. Portraits and close-ups on purpose are left alone.
+  inTheWay() {
+    const L = [];
+    if (this.hero || this.photo || this.intro || this.match.rep || (this.mode === 'home' && this.ui.modal)) return L;
+    const c = this.stage.camera.position,
+      me = this.act?.me?.root,
+      S = this.sim.S,
+      mine = this.shift?.ring && !this.roving ? this.match.on[S.active]?.h.root : null,
+      look = r => {
+        if (!r.visible || r === me || r === mine) return;
+        const p = r.position,
+          dy = c.y - p.y;
+        if (dy < -0.2 || dy > 2.5 || Math.hypot(c.x - p.x, c.z - p.z) > 1.15) return;
+        r.visible = false;
+        L.push(r);
+      };
+    if (mine) for (const m of this.match.men.values()) look(m.h.root);
+    if (mine || me) for (const a of everyone) look(a.root);
+    return L;
+  }
+  // The shiny floor in view, for the mirror pass: the court, a room, or the concourse you are on.
+  surface() {
+    const p = this.act?.p,
+      A = this.match.arena;
+    if (this.venue) {
+      this.stage.focus(null);
+      return this.venue.group.userData.shine ? { RU: ROOM_RU, y: 0, all: 1 } : null;
+    }
+    const up = p?.lv === 'hall' || (p?.lv === 'up' && p.o >= SKY.i),
+      y = up ? (p.lv === 'hall' ? HALL.y : SKY.y) : 0;
+    // The sun's shadow map covers the court; upstairs it follows you instead.
+    this.stage.focus(up ? [this.act.x, y, this.act.z] : null);
+    return up ? { RU: A.hallRU, y, deck: 1 } : A;
   }
   adapt(raw) {
     if (this.opt.gfx !== 'auto' || document.hidden || navigator.webdriver) return;
@@ -691,7 +628,7 @@ class App {
   }
 }
 // Object.assign would run the getters, so copy property descriptors instead.
-for (const mixin of [showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin, roveMixin])
+for (const mixin of [lookMixin, sayMixin, showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin, roveMixin])
   Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(mixin));
 
 const app = new App();

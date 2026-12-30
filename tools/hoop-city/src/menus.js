@@ -183,10 +183,13 @@ export const menusMixin = {
       off = 1;
       removeEventListener('keydown', key);
       clearInterval(poll);
+      // Already playing: the title is long gone, so this press belongs to the game.
+      if (this.mode !== 'home') return;
       this.audio.start();
       this.home();
     };
     const key = e => {
+      if (this.mode !== 'home') return go();
       if (e.code === 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
       go();
@@ -996,7 +999,16 @@ export const menusMixin = {
             v => this.set('look', v),
             v => Math.round(v * 100) + '%',
           ),
-          'Dragging, right stick and look keys',
+          'Mouse, dragging, right stick and look keys',
+        ),
+        row(
+          'Invert up and down',
+          toggle(this.opt.invert, v => this.set('invert', v)),
+        ),
+        row(
+          'Mouse look',
+          toggle(this.wantLock, v => v !== this.wantLock && this.toggleLock()),
+          'The mouse turns the view without holding a button. Click for the main action, right-click for the second',
         ),
         h('h3', {}, 'Keyboard'),
         row(
@@ -1107,7 +1119,7 @@ export const menusMixin = {
           D('Everyone else', 'Labeled buttons change with the job. Numbers 1 to 5 or the D-pad pick options, and you can tap objects in the scene.'),
           D(
             'Look around',
-            'Right stick on a controller, J L I K, or a drag with the mouse (right button at a desk). V, R3 or the eye button looks straight ahead. Pinch or scroll to zoom. Look speed is under Controls.',
+            'Right stick on a controller, J L I K, or a drag with the mouse (right button when a job uses the pointer). B locks the mouse so moving it turns your head, click acts and Esc pauses. V, R3 or the eye button looks straight ahead. Pinch or scroll to zoom. Look speed is under Controls.',
           ),
           D(
             'Two players',
@@ -1120,6 +1132,10 @@ export const menusMixin = {
           D(
             `Sound and vibration${k('mute')}`,
             'The speaker button mutes everything at once, any time. Volume, crowd, music and vibration strength are under Sound and feel.',
+          ),
+          D(
+            `Say something${k('say')}`,
+            'Type anything and it shows in a bubble over your head. People nearby may answer, and a good chant can catch on. It stays on this device.',
           ),
           D(
             'Arcade',

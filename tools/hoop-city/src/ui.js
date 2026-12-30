@@ -126,6 +126,38 @@ export class UI {
       this.app.input.feel('tick');
     }
   }
+  // The open menu as a list, for a linked phone: [label, value, kind, chosen, focused].
+  menuList() {
+    const w = this.stack.at(-1)?.w;
+    if (!w) return null;
+    const words = e => (e ? e.textContent.replace(/\s+/g, ' ').trim() : ''),
+      L = this.focusables(w).slice(0, 80);
+    this.mlist = L;
+    return {
+      title: words(w.querySelector('h1,h2')).slice(0, 48),
+      L: L.map(e => {
+        const r = e.closest('.row'),
+          name = r ? words(r.querySelector('span')?.firstChild) : '',
+          own = (e.ariaLabel || words(e.querySelector('b,strong')) || words(e) || e.placeholder || '').slice(0, 60),
+          on = e.matches('.on,.sel,.now,[aria-pressed=true]') ? 1 : 0,
+          f = e === document.activeElement ? 1 : 0;
+        if (e.type === 'range') return [name, words(r?.querySelector('output')), 'r', 0, f];
+        if (e.tagName === 'SELECT') return [name || own, words(e.selectedOptions[0]), 'r', 0, f];
+        if (e.type === 'checkbox') return [name, e.checked ? 'On' : 'Off', 'b', 0, f];
+        return [name && name !== own ? `${name}: ${own}` : own === '×' ? 'Close' : own, '', 'b', on, f];
+      }),
+    };
+  }
+  // The phone chose item n. Its label comes along, in case the menu changed on the way.
+  pickItem(n, label, d) {
+    const e = this.mlist?.[n],
+      now = this.menuList();
+    if (!e || this.mlist[n] !== e || now?.L[n]?.[0] !== label) return;
+    e.focus({ preventScroll: true });
+    e.scrollIntoView({ block: 'nearest' });
+    if (d) return this.nav(d, 0);
+    if (!/^(range|text)$/.test(e.type) && e.tagName !== 'SELECT') e.click();
+  }
   accept() {
     const a = document.activeElement;
     if (a && a !== document.body && this.stack.at(-1)?.w.contains(a)) {
@@ -236,17 +268,29 @@ export class UI {
           h('b', {}, l),
           h('kbd', {}, I.hint(s)),
         );
+        // Slide off a held button and the view turns while it stays down.
+        let hold = null;
+        b.addEventListener('pointermove', e => {
+          if (!hold || !this.eye || e.pointerType === 'mouse') return;
+          const dx = e.clientX - hold[0],
+            dy = e.clientY - hold[1];
+          if (!hold[2] && Math.hypot(dx, dy) < 22) return;
+          hold = [e.clientX, e.clientY, 1];
+          this.app.addTurn(-dx * 0.0096 * this.app.opt.look, dy * 0.0045 * this.app.opt.look);
+        });
         b.addEventListener('pointerdown', e => {
           e.preventDefault();
           try {
             b.setPointerCapture(e.pointerId);
           } catch {}
           b.classList.add('on');
+          hold = [e.clientX, e.clientY, 0];
           I.feel(s === 'shoot' ? 'tap' : 'tick');
           I.press(s);
         });
         for (const q of ['pointerup', 'pointercancel'])
           b.addEventListener(q, () => {
+            hold = null;
             b.classList.remove('on');
             I.release(s);
           });

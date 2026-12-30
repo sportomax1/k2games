@@ -94,6 +94,7 @@ export class Walk extends Station {
     // The same press path as the drag jobs, so taps on the floor become walking.
     let on = false;
     this.hands = {
+      walk: true,
       cur: { x: 0, y: 0 },
       down: (x, y) => {
         on = true;
@@ -348,7 +349,8 @@ export class Walk extends Station {
       }
     } else x = z = 0;
     const v = o.speed * (I.sprint ? 1.45 : 1) * (this.slow || 1) * (stop ? 0 : 1),
-      e = 1 - Math.exp(-dt * 11);
+      // Quick off the mark, quicker to stop.
+      e = 1 - Math.exp(-dt * (Math.hypot(x, z) * v < Math.hypot(this.vx, this.vz) ? 14 : 9));
     this.vx += (x * v - this.vx) * e;
     this.vz += (z * v - this.vz) * e;
     const ox = this.x,
@@ -362,7 +364,7 @@ export class Walk extends Station {
     if (sp > 0.35 && !this.sub) m.yaw = Math.atan2(rx, rz);
     else if (!this.sub && this.at && (this.work || this.actT > 0))
       m.yaw = Math.atan2(this.sx(this.at) + (this.at.fx || 0) - this.x, this.sz(this.at) + (this.at.fz || 0) - this.z);
-    const dy = wrap(m.yaw - m.root.rotation.y) * Math.min(1, dt * 12);
+    const dy = wrap(m.yaw - m.root.rotation.y) * (1 - Math.exp(-dt * 12));
     m.root.rotation.y += dy;
     m.root.position.set(this.x, o.y || 0, this.z);
     this.actT = (this.actT || 0) - dt;
@@ -447,7 +449,7 @@ export class Walk extends Station {
       CP.set(tx * (c.sx ?? 1), c.h * zoom + (o.y || 0), o.flip ? Math.max(-13.5, tz - c.d * zoom) : tz + c.d * zoom);
       CL.set(tx, (c.ly ?? 0.9) + (o.y || 0), tz - (c.ahead ?? 0.6) * (o.flip ? -1 : 1));
       this.swing(CP, CL);
-      return this.m.camera(cam, dt, this.sim, { mode: 'Custom', pose: [CP.toArray(), CL.toArray(), c.f, this.app.orbit.x ? 8 : 5] });
+      return this.m.camera(cam, dt, this.sim, { mode: 'Custom', pose: [CP.toArray(), CL.toArray(), c.f, lerp(5, 30, this.app.lookK)] });
     }
     const s = (this.cs ??= { x: tx, z: tz }),
       e = 1 - Math.exp(-dt * 5);

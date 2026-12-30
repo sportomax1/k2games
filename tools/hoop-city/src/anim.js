@@ -1265,6 +1265,9 @@ export class Animator {
     this.h = human;
     this.cur = blank();
     this.tgt = blank();
+    this.vel = blank();
+    this.acc = [0, 0];
+    this.land = 0;
     this.phase = Math.random();
     this.t = Math.random() * 50;
     this.first = true;
@@ -1310,8 +1313,20 @@ export class Animator {
     this.ball = null;
     if (this.action && ACTION_LEN[this.action] && this.at > ACTION_LEN[this.action]) this.action = null;
     for (const k of KEYS) p[k] = 0;
+    const ox = this.vx,
+      oz = this.vz;
     this.vx += (vx / sc - this.vx) * Math.min(1, dt * 14);
     this.vz += (vz / sc - this.vz) * Math.min(1, dt * 14);
+    // How hard they are speeding up, braking or cutting, sideways and forwards.
+    const eA = 1 - Math.exp(-dt * 9),
+      aim = [(this.vx - ox) / Math.max(dt, 0.004) + this.vz * yawRate, (this.vz - oz) / Math.max(dt, 0.004) - this.vx * yawRate];
+    aim.forEach((v, i) => (this.acc[i] += (clamp(v, -14, 14) - this.acc[i]) * eA));
+    if (this.y > 0.12) this.up = Math.max(this.up || 0, this.y);
+    else if (this.up && this.y < 0.02) {
+      this.land = Math.min(1, this.up * 1.6);
+      this.up = 0;
+    }
+    this.land *= Math.exp(-dt * 7);
     const turn = Math.min(1.2, Math.abs(yawRate) * 0.22),
       v = Math.hypot(this.vx, this.vz),
       mv = Math.max(v, turn),
@@ -1372,6 +1387,17 @@ export class Animator {
     p.sz = -dx * 0.1 * run - s1 * 0.03 * act;
     p.cl = p.cr = br * 0.01;
     const sw = c1 * lerp(0.42, 0.95, run) * act * clamp(v / 1.2) * (0.35 + 0.65 * Math.abs(dz)) * Math.sign(dz || 1);
+    // Weight goes into the push: lean into a start, sit back to brake, bank through a turn.
+    const [ax, az] = this.acc,
+      ln = this.action || this.dribble ? 0.6 : 1;
+    p.sx += clamp(az * 0.02, -0.13, 0.17) * ln;
+    p.hrx += clamp(az * 0.008, -0.05, 0.07) * ln;
+    p.hy -= Math.min(0.07, Math.hypot(ax, az) * 0.006) * ln + this.land * 0.13;
+    p.sx += this.land * 0.16;
+    p.sz -= clamp(ax * 0.016, -0.17, 0.17) * ln;
+    p.hrz -= clamp(ax * 0.009, -0.09, 0.09) * ln;
+    // Eyes and shoulders lead a turn.
+    p.ny += clamp(yawRate * 0.09, -0.4, 0.4) * act;
     p.lax = 0.06 + sw - 0.12 * run;
     p.rax = 0.06 - sw - 0.12 * run;
     p.laz = lerp(0.17, 0.24, run);
@@ -1481,13 +1507,34 @@ export class Animator {
     // through the body on its way to or from the origin.
     for (const s of ['l', 'r'])
       for (const a of ['tx', 'ty', 'tz', 'po']) {
-        if (p['w' + s] < 0.001) p[s + a] = c[s + a];
-        else if (c['w' + s] < 0.02) c[s + a] = p[s + a];
+        if (p['w' + s] < 0.001) {
+          p[s + a] = c[s + a];
+          this.vel[s + a] = 0;
+        } else if (c['w' + s] < 0.02) {
+          c[s + a] = p[s + a];
+          this.vel[s + a] = 0;
+        }
       }
     const kA = this.first || this.noSmooth ? 1 : 1 - Math.exp(-dt * 15),
       kF = this.first ? 1 : 1 - Math.exp(-dt * 34);
     this.first = false;
-    for (const k of KEYS) c[k] += (p[k] - c[k]) * (FAST.has(k) ? kF : kA);
+    // Feet track closely. Everything else is a critically damped spring: the same lag as a plain
+    // fade, but it eases into a new pose instead of starting with a jerk.
+    const vl = this.vel,
+      W = 29,
+      eW = Math.exp(-W * dt);
+    for (const k of KEYS) {
+      if (FAST.has(k)) c[k] += (p[k] - c[k]) * kF;
+      else if (kA === 1) {
+        c[k] = p[k];
+        vl[k] = 0;
+      } else {
+        const d = c[k] - p[k],
+          j = (vl[k] + W * d) * dt;
+        c[k] = p[k] + (d + j) * eW;
+        vl[k] = (vl[k] - W * j) * eW;
+      }
+    }
     // The ball trails its target exactly as the hands do, so it stays in them.
     const B = this.ball;
     if (B) {
@@ -1495,14 +1542,22 @@ export class Animator {
       if (this.dribble && (!this.action || this.action === 'point')) {
         this.bo = this.bd ? this.bo.map(v => v * Math.exp(-dt * 16)) : B.map((v, i) => s[i] - v);
         this.bd = 1;
+        this.bv = null;
         B.forEach((v, i) => (s[i] = v + this.bo[i]));
       } else {
         this.bd = 0;
-        B.forEach((v, i) => (s[i] += (v - s[i]) * kA));
+        const bv = (this.bv ??= [0, 0, 0]);
+        B.forEach((v, i) => {
+          const d = s[i] - v,
+            j = (bv[i] + W * d) * dt;
+          s[i] = kA === 1 ? v : v + (d + j) * eW;
+          bv[i] = kA === 1 ? 0 : (bv[i] - W * j) * eW;
+        });
       }
       this.ball = s;
     } else {
       this.bs = null;
+      this.bv = null;
       this.bd = 0;
     }
     this.armK = 1 - Math.exp(-dt * 13);

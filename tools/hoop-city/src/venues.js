@@ -1,5 +1,6 @@
 // 3D sets for the jobs that happen away from the court. Each returns
 // {group, cam, actors, update(dt), ...handles used by its shift}.
+import { mirror, mirrorU } from './post.js';
 import * as T from 'three';
 import { Actor, npc } from './people.js';
 import { Hoop, courtCanvas, makeBall, cv, ctex, css, FONT, mergeBoxes, rng } from './arena.js';
@@ -10,9 +11,35 @@ import { clamp } from './anim.js';
 
 const PI = Math.PI;
 const mats = new Map();
+export const ROOM_RU = mirrorU();
+// Nothing real is one flat color: faint wear in the color and the shine of plain surfaces.
+export function grain(m, k = 1) {
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGr;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGr=position;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vGr;float gh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float gn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(gh(i),gh(i+vec3(1,0,0)),f.x),mix(gh(i+vec3(0,1,0)),gh(i+vec3(1,1,0)),f.x),f.y),mix(mix(gh(i+vec3(0,0,1)),gh(i+vec3(1,0,1)),f.x),mix(gh(i+vec3(0,1,1)),gh(i+vec3(1,1,1)),f.x),f.y),f.z);}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>\nfloat gr=gn(vGr*7.)*.6+gn(vGr*46.)*.4-.5;diffuseColor.rgb*=1.+gr*${(0.13 * k).toFixed(3)};`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+gr*${(0.3 * k).toFixed(3)},.04,1.);`,
+      );
+  };
+  m.customProgramCacheKey = () => 'grain' + k;
+  return m;
+}
 export const M = (c, r = 0.6, m = 0, o = {}) => {
   const k = [c, r, m, JSON.stringify(o)].join();
-  if (!mats.has(k)) mats.set(k, new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o }));
+  if (!mats.has(k)) mats.set(k, grain(new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o })));
   return mats.get(k);
 };
 export const glow = (c, k = 1) => {
@@ -79,6 +106,13 @@ export function tiles(a, b, n = 8, size = 512) {
 }
 export const room = (g, w, d, h, floor, wall, z0 = 0) => {
   g.userData.walls = { w, d, h, z: z0 };
+  // Hard floors mirror the room a little; carpet, grass and asphalt do not.
+  const k = clamp((0.86 - floor.roughness) * 0.42);
+  if (k > 0.01) {
+    floor = mirror(floor.clone(), ROOM_RU, k * 0.55, 0.12 + k * 1.6, 1.2 + floor.roughness * 2.4);
+    g.userData.shine = 1;
+  }
+  wall = wall.isMeshStandardMaterial && !wall.map ? grain(wall.clone(), 0.6) : wall;
   const f = add(g, new T.PlaneGeometry(w, d), floor, 0, 0, z0, -PI / 2);
   f.castShadow = false;
   const wl = add(g, new T.PlaneGeometry(w, h), wall, 0, h / 2, z0 - d / 2);

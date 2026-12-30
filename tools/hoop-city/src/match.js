@@ -157,6 +157,33 @@ export class Match {
   heights(t) {
     return this.rosters[t].map((p, r) => tall(look(this.clubs[t], r, p.pos)));
   }
+  // Remember where everybody was before a step of the simulation. The picture is drawn somewhere
+  // between two steps, so motion stays even at any refresh rate.
+  mark(sim) {
+    const S = sim.S,
+      b = S.ball;
+    this.was = { pl: S.pl.map(p => [p.x, p.y, p.z, p.ang, p.act]), b: [b.x, b.y, b.z, b.mode, b.owner, b.f] };
+  }
+  between(f, S, u) {
+    const w = this.was;
+    if (!w || u >= 1 || w.pl.length !== f.pl.length) return;
+    f.pl.forEach((p, i) => {
+      const [x, y, z, a, act] = w.pl[i];
+      if (Math.hypot(p.x - x, p.z - z) > 0.6) return;
+      p.x = lerp(x, p.x, u);
+      p.y = lerp(y, p.y, u);
+      p.z = lerp(z, p.z, u);
+      p.a = a + wrap(p.a - a) * u;
+      if (act === p.act) p.at -= (1 - u) / 60;
+    });
+    const [x, y, z, m, o, bf] = w.b,
+      b = S.ball;
+    if (m !== b.mode || o !== b.owner || Math.hypot(b.x - x, b.y - y, b.z - z) > 0.9) return;
+    f.b.x = lerp(x, f.b.x, u);
+    f.b.y = lerp(y, f.b.y, u);
+    f.b.z = lerp(z, f.b.z, u);
+    if (f.b.f > bf) f.b.f = lerp(bf, f.b.f, u);
+  }
   capture(sim) {
     const S = sim.S,
       b = S.ball,
@@ -450,6 +477,7 @@ export class Match {
     this.sim = sim;
     this.t += dt;
     const f = this.capture(sim);
+    if (o.u != null) this.between(f, sim.S, o.u);
     if (!o.frozen && ['live', 'dead', 'ft', 'inbound'].includes(sim.S.phase)) {
       this.rt = (this.rt || 0) + dt;
       if (this.rt > 1 / 32) {
@@ -463,12 +491,12 @@ export class Match {
     this.people(sim, dt);
     const S = sim.S,
       show = o.ring && !this.rep,
-      p = S.pl[S.active];
+      p = f.pl[S.active] || S.pl[S.active];
     this.ring.visible = this.arrow.visible = !!show;
     if (show) {
       this.ring.position.x = p.x;
       this.ring.position.z = p.z;
-      this.ringMat.uniforms.e.value = sim.rec(p).energy;
+      this.ringMat.uniforms.e.value = sim.rec(S.pl[S.active]).energy;
       const m = this.on[S.active];
       this.arrow.position.set(p.x, p.y + (m?.h.height || 2) + 0.35 + Math.sin(this.t * 5) * 0.04, p.z);
       this.arrow.rotation.y = this.t * 2;
@@ -623,16 +651,16 @@ export class Match {
       f = port ? 40 : 31;
       if (this.shotZoom && S.pl.some(q => q.shot)) f *= 0.88;
     }
-    const ob = this.orbit;
-    if (ob && (ob.x || ob.y) && m !== 'Replay' && (m !== 'Custom' || o.look)) {
-      const q = p
-          .clone()
-          .sub(l)
-          .applyAxisAngle(UP, clamp(ob.x, -1.1, 1.1)),
-        L = q.length();
-      q.y = Math.max(0.6 - l.y, q.y + clamp(ob.y, -0.5, 0.9) * L * 0.5);
-      p.copy(l).add(q.setLength(L));
-    }
+    // The turn you add goes on after the smoothing, so it answers at once.
+    const turn = () => {
+      const ob = this.orbit;
+      if (ob && (ob.x || ob.y) && m !== 'Replay' && (m !== 'Custom' || o.look)) {
+        const q = p.sub(l).applyAxisAngle(UP, clamp(ob.x, -1.1, 1.1)),
+          L = q.length();
+        q.y = Math.max(0.6 - l.y, q.y + clamp(ob.y, -0.5, 0.9) * L * 0.5);
+        p.copy(l).add(q.setLength(L));
+      }
+    };
     if (o.cut || this.cutTo) {
       c.p.copy(p);
       c.l.copy(l);
@@ -644,7 +672,9 @@ export class Match {
       c.l.lerp(l, Math.min(1, e * 1.25));
       c.f += (f - c.f) * e;
     }
-    cam.position.copy(c.p);
+    p = cam.position.copy(c.p);
+    l = c.l;
+    turn();
     if (this.shake > 0) {
       this.shake -= dt;
       if (this.calm) this.shake = 0;

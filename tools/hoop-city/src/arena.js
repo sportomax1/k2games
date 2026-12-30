@@ -1,4 +1,5 @@
 // The arena: hardwood, hoops, seating bowl with an instanced crowd, jumbotron, LEDs.
+import { mirror, mirrorU } from './post.js';
 import * as T from 'three';
 import { pack } from './assets.js';
 import { Human, shade } from './human.js';
@@ -499,20 +500,9 @@ export class Arena {
     tex.anisotropy = 16;
     this.floorTex = tex;
     const fm = (this.floorMat = new T.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0, envMapIntensity: 0.6 }));
-    this.RU = { uRef: { value: null }, uRM: { value: new T.Matrix4() }, uRk: { value: 0 } };
-    fm.onBeforeCompile = s => {
-      Object.assign(s.uniforms, this.RU);
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform mat4 uRM;varying vec4 vRf;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRf=uRM*modelMatrix*vec4(position,1.);');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D uRef;uniform float uRk;varying vec4 vRf;')
-        .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular*=.06;')
-        .replace(
-          '#include <opaque_fragment>',
-          `if(uRk>0.){vec2 ru=vRf.xy/vRf.w;vec3 rc=vec3(0.);float rw=0.;for(int i=-2;i<=2;i++)for(int j=-1;j<=1;j++){vec2 o=vec2(float(j)*.0016,float(i)*.0034);vec4 rs=texture2D(uRef,ru+o);rc+=rs.rgb;rw+=1.;}rc/=rw;float fr=.24+.55*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight=mix(outgoingLight,rc+outgoingLight*.55,fr*uRk);}\n#include <opaque_fragment>`,
-        );
-    };
+    this.RU = mirrorU();
+    mirror(fm, this.RU);
+    this.hallRU = mirrorU();
     const fl = (this.floor = new T.Mesh(new T.PlaneGeometry(32, 19), fm));
     fl.rotation.x = -PI / 2;
     fl.receiveShadow = true;

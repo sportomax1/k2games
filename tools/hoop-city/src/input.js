@@ -1,6 +1,6 @@
 import { FEEL, buzz, rumblePad } from './haptics.js';
 // One set of action slots for every role, fed by keyboard, gamepad and touch.
-export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam', 'ahead', 'mute'];
+export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam', 'ahead', 'mute', 'mouse', 'say'];
 export const SLOT_NAMES = {
   shoot: 'Shoot / main action',
   pass: 'Pass / second action',
@@ -14,6 +14,8 @@ export const SLOT_NAMES = {
   roam: 'Leave or return to your post',
   ahead: 'Look straight ahead',
   mute: 'Sound on or off',
+  mouse: 'Mouse look on or off',
+  say: 'Say something',
   up: 'Move up',
   down: 'Move down',
   left: 'Move left',
@@ -36,6 +38,8 @@ const base = {
   roam: ['KeyG'],
   ahead: ['KeyV'],
   mute: ['KeyM'],
+  mouse: ['KeyB'],
+  say: ['Enter', 'KeyN'],
   up: ['KeyW', 'ArrowUp'],
   down: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
