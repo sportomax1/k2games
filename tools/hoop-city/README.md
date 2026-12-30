@@ -32,6 +32,8 @@ the files in `src/`, then rebuild:
 - `doormen.js`: the guards on staff-only doors. `mini.js`: short on-the-spot tasks (mash,
   sequence, balance, find with the look stick, read and decide). `jobs-roam.js`: jobs that
   take calls all over the building and use them.
+- `arcade.js`: the arcade: six machines, the prize counter, and machines that break until
+  maintenance (or the house technician) repairs them. State lives on `app.day.broke`.
 - `jobs-build.js`: maintenance, the intern (short stints of other jobs) and the CFO.
 - `jobs-store.js`: the team store (`aisles.js` is its floor plan). `jobs-promo.js`: marketing.
   `jobs-home.js`: the fan at home. `office.js`: the business office set.
@@ -68,6 +70,12 @@ the files in `src/`, then rebuild:
 
 Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 
+- `haptics.js`: named vibration patterns for phones and controllers. `audio.js`: every sound is
+  synthesized; the `mute` slot silences all of it at once.
+- `net.js`, `link.js`, `pad/`: phones as controllers. `pad/` builds to
+  `controller/hoop-city.html` (not a game, so not at the root). A linked phone appears to
+  `input.js` as one more gamepad. The public PeerJS service introduces the two devices, and is
+  only contacted once the Phone controller panel is opened.
 - `bake/` contains the scripts that packed `assets/human.bin.gz` and `assets/tex`.
 
 ## Asset licenses
@@ -76,3 +84,6 @@ Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
   assets, released under CC0.
 - Barlow Condensed (`assets/fonts`): SIL Open Font License, see `OFL.txt`.
 - three.js r170 (`vendor/`): MIT.
+
+Libraries in `/vendor`: PeerJS 1.5.5 (MIT, `peerjs-LICENSE.txt`) and qrcode-generator 2.0.4
+(MIT, license in the file).

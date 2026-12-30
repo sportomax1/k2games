@@ -375,6 +375,14 @@ export class Walk extends Station {
       s = Math.sin(m.root.rotation.y);
     m.a.update(dt, rx * c - rz * s, rx * s + rz * c, dy / Math.max(dt, 0.001));
     this.stepT = (this.stepT || 0) + sp * dt;
+    // One sound per stride, longer when running.
+    if (this.stepT > (sp > 3.4 ? 1.25 : 0.78)) {
+      this.stepT = 0;
+      if (!this.sub) {
+        this.au.step(sp > 3.4, this.v ? !this.v.soft : 1);
+        if (sp > 3.4) this.app.input.feel('step');
+      }
+    }
     if (this.load) {
       rest(m, this.load, this.ldy);
     }

@@ -203,7 +203,6 @@ export class World extends Floor {
   doors() {
     SHOPS.forEach((s, n) => {
       const kit = s.to === 'kitchen';
-      if (s.play) return this.hoops('hall', 15.3, FRONTS[n]);
       this.put('hall', 14.9, FRONTS[n], kit || s.to === 'store' ? 2.55 : 0, {
         r: 1.5,
         y: 2.1,
@@ -271,6 +270,7 @@ export class World extends Floor {
           x: a.x,
           z: a.z,
           r: a.r,
+          game: a.game,
           y: 1.6,
           label: () => (a.done > this.t ? null : typeof a.label === 'function' ? a.label(this) : a.label),
           tap: () => {
@@ -1491,6 +1491,10 @@ export const roveMixin = {
   swapVenue(v, keep) {
     const o = this.venue;
     this.venue = v;
+    if (o !== v && this.mode !== 'home') {
+      this.audio.door();
+      this.input.feel('door');
+    }
     if (o && o !== v) {
       if (keep) o.group.visible = false;
       else o.dispose();

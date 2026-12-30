@@ -343,14 +343,15 @@ export const modes = {
     const info = h('div');
     const draw = () => {
       const n = pads();
-      const one = n > 1 ? 'Controller 1' : 'Keyboard: W A S D, Space, E, Q, F, left Shift';
+      const name = i => (this.input.pads()[i]?.phone ? 'Phone' : n > 1 ? `Controller ${i + 1}` : 'Controller');
+      const one = n > 1 ? name(0) : 'Keyboard: W A S D, Space, E, Q, F, left Shift';
       const two =
         o.dev === 'pad'
           ? n
             ? n > 1
-              ? 'Controller 2'
-              : 'Controller'
-            : 'Connect a controller and press any button'
+              ? name(1)
+              : name(0)
+            : 'Connect a controller, or link a phone below'
           : 'Keyboard: arrow keys, Enter to shoot, / pass, . steal, , skill, right Shift';
       info.replaceChildren(kv('Player 1', one), kv('Player 2', two));
     };
@@ -375,7 +376,7 @@ export const modes = {
           'Player 2 uses',
           seg(
             [
-              ['pad', 'Controller'],
+              ['pad', 'Controller or phone'],
               ['kb', 'Keyboard'],
             ],
             o.dev,
@@ -387,6 +388,7 @@ export const modes = {
       ],
       [
         btn('Change clubs', () => this.clubs(() => (this.home(), this.playMenu(), this.twoPlayer()))),
+        btn('Link a phone', () => this.phoneLink()),
         btn(
           'Tip off',
           () => {

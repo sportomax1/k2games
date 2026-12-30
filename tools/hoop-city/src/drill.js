@@ -84,7 +84,7 @@ export class Drill {
       else this.s.ui.toast(`${L.icon} ${L.name}`, this.level > 0 ? 'good' : '');
       if (this.level === 2) {
         app.audio.boom();
-        app.input.rumble(0.7, 160);
+        app.input.feel('good');
       }
     } else if (before === 2 && this.level < 1) this.s.ui.toast('Cooled off');
   }

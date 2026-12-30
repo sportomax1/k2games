@@ -140,7 +140,7 @@ export class PlayerLive extends Shift {
         if (e.q >= 1 && ++this.perfect === 5) this.app.trophy('perfect5');
       }
       if (this.app.opt.meter) this.ui.toast(two ? `Player ${n + 1}: ${t.toLowerCase()}` : t, e.q >= 1 ? 'good' : '');
-      if (e.q >= 1) this.app.input.rumble(0.5, 90, n);
+      if (e.q >= 1) this.app.input.feel('perfect', n);
     }
     if (e.k === 'score' && e.team === 0 && e.kind === 'dunk') {
       this.app.day.dunks = (this.app.day.dunks || 0) + 1;

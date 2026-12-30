@@ -10,7 +10,6 @@ import { gallery, BOX3 } from './suites.js';
 const PI = Math.PI;
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
 // What stands along the concourse wall. `to` names the room behind the door (see rooms.js).
-// `play` is something to do right there.
 export const SHOPS = [
   { to: 'kitchen', name: 'HOOP CITY EATS', c: 0xb9382c },
   { to: 'store', name: 'TEAM STORE', c: 0 },
@@ -19,7 +18,7 @@ export const SHOPS = [
   { to: 'kitchen', name: 'CORNER GRILL', c: 0xc9792b },
   { to: 'office', name: 'FRONT OFFICE', c: 0x3a3f58, staff: 1 },
   { to: 'press', name: 'MEDIA ROOM', c: 0x5b3a78, staff: 1 },
-  { play: 'hoops', name: 'HOOP SHOT ARCADE', c: 0x7a2f8a },
+  { to: 'arcade', name: 'THE ARCADE', c: 0x7a2f8a },
 ];
 // The stands of the upper concourse, against its outer wall.
 export const STANDS = [
@@ -251,11 +250,21 @@ export function concourse(ar, band, low) {
       }
       f.add(...L, new T.Mesh(box(4.9, 0.6, 0.6, -1.1, 0.3, 0.6), lam(0x8d6844)));
       door(2.55);
-    } else if (s.play) {
-      f.add(...arcade(box, lam, col));
     } else {
       door(-0.62, 1.2, -1);
       door(0.62, 1.2, 1);
+      if (s.to === 'arcade') {
+        // A machine either side of the doors, and light that draws you in.
+        for (const x of [-2.5, 2.5])
+          f.add(
+            new T.Mesh(
+              mergeBoxes([box(0.9, 0.9, 0.7, x, 0.45, 0.55), box(0.9, 1, 0.35, x, 1.4, 0.38), box(0.9, 0.26, 0.6, x, 1.95, 0.5)]),
+              lam(0x2a1f4a),
+            ),
+            new T.Mesh(box(0.7, 0.7, 0.02, x, 1.38, 0.57), glow(x < 0 ? 0x3da5ff : 0xff3da5, 1.3)),
+          );
+        f.add(new T.Mesh(box(7.2, 0.06, 0.06, 0, 2.3, 1.26), glow(0xff3da5, 1.8)));
+      }
       if (s.staff) {
         const q = sign(['STAFF ONLY'], 1.3, 0.24, '#8d2a22');
         q.position.set(-2.9, 1.7, 0.2);

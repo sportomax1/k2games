@@ -14,6 +14,8 @@ const ICON = {
   pause: 'M8 5v14M16 5v14',
   cam: 'M3 7h11v10H3zM14 11l7-4v10l-7-4',
   replay: 'M4 12a8 8 0 1 0 3-6.2M4 4v5h5',
+  on: 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+  off: 'M4 9h4l5-4v14l-5-4H4zM16.5 9.5l5 5M21.5 9.5l-5 5',
   skip: 'M5 5l8 7-8 7zM17 5v14',
   tactics: 'M5 5l5 5M10 5l-5 5M17 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M9 18c4 0 2-8 8-8',
 };
@@ -23,6 +25,9 @@ export const hudMixin = {
   buildHud() {
     const u = this.ui,
       B = (d, l, f, c = '') => h('button' + c, { type: 'button', title: l, 'aria-label': l, tabindex: '-1', onclick: f }, svg(d));
+    // Sound has its own button that stays put through menus, the home screen and play.
+    this.bMute = h('button.mute', { type: 'button', tabindex: '-1', onclick: () => this.toggleMute() });
+    this.muteIcon();
     this.fader = h('div.fade');
     this.bug = h('div.bug');
     this.chip = h('div.chip');
@@ -51,12 +56,28 @@ export const hudMixin = {
     u.root.insertBefore(this.plate2, u.touch);
     u.root.append(...this.meters.map(e => e.node));
     u.root.insertBefore(this.tools, u.toasts);
-    u.root.append(u.toasts, u.layer);
+    u.root.append(u.toasts, u.layer, this.bMute);
     this.tagE = [...Array(10)].map(() => {
       const e = h('span', { style: 'display:none' });
       this.names.append(e);
       return e;
     });
+  },
+  muteIcon() {
+    const on = this.opt.sound && this.opt.vol > 0,
+      l = on ? 'Mute sound' : 'Turn sound on';
+    this.bMute.replaceChildren(svg(on ? ICON.on : ICON.off));
+    this.bMute.title = l + ' (M)';
+    this.bMute.ariaLabel = l;
+    this.bMute.classList.toggle('off', !on);
+  },
+  // The score in one line, for a linked phone.
+  scoreLine() {
+    const S = this.sim.S,
+      m = this.match,
+      a = m.homeT,
+      c = Math.max(0, Math.ceil(S.clock));
+    return `${abbr(m.clubs[a])} ${S.score[a]}  ·  ${abbr(m.clubs[1 - a])} ${S.score[1 - a]}  ·  ${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`;
   },
   // Shot meter for controller n. It follows the shooter, or stays put if asked to.
   meter(p, c, ideal = 0.78, w = 0.08, n = 0) {

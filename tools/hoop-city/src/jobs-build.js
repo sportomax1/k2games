@@ -8,12 +8,13 @@ import { DEPT, Office } from './office.js';
 import { Walk, Floor } from './walk.js';
 import { World, Body, place, conduct, exitOf, VIA, WAYS } from './world.js';
 import { ringOf, SECTIONS, BANKS, PORTS, FRONTS, GATE, SKY } from './ring.js';
-import { PLACES } from './concourse.js';
+import { PLACES, SHOPS } from './concourse.js';
 import { mop } from './jobs-crew.js';
 import { pickOne, letter, shuffle } from './shift.js';
 import { clamp } from './anim.js';
 import { roles } from './data.js';
 import { makeShift } from './roles.js';
+import { GAMES, isDown, breakGame, mendGame } from './arcade.js';
 
 const steel = () => M(0xc9ced6, 0.25, 0.9);
 // ================= MAINTENANCE ======================================================
@@ -48,6 +49,7 @@ const JOBS = {
   door: ['Doorway sign is dead', 3, 'test'],
   led: ['Courtside board is down', 3, 'test'],
   rim: ['Rim is loose', 0, 'turn'],
+  game: ['Arcade machine down', 3, 'open'],
 };
 export class Maintenance extends World {
   setup() {
@@ -84,7 +86,7 @@ export class Maintenance extends World {
   }
   down(s) {
     if (s !== 'skill') return super.down(s);
-    const L = this.f.filter(q => !q.by && q !== this.next);
+    const L = this.f.filter(q => !q.by && !q.room && q !== this.next);
     if (this.pal.job || !L.length) return;
     this.pal.job = L.sort((a, b) => a.t - b.t)[0];
     this.pal.job.by = this.pal.name;
@@ -99,7 +101,7 @@ export class Maintenance extends World {
       u = ringOf(this.x, this.z).u * SECTIONS,
       by = (L, o) => shuffle(L).sort((p, q) => Math.abs(wr(p - u)) - Math.abs(wr(q - u)))[Math.min(L.length - 1, o)],
       wr = d => ((d + SECTIONS * 1.5) % SECTIONS) - SECTIONS / 2,
-      order = ['spill', 'esc', 'seat', 'bulb', 'up', 'door', 'led', ...(this.live ? ['seat'] : ['rim'])],
+      order = ['spill', 'game', 'esc', 'seat', 'bulb', 'up', 'door', 'led', ...(this.live ? ['seat'] : ['rim'])],
       k = order[this.no++ % order.length],
       n = { k, t: 1, n: 0, by: null };
     let lv = 'hall',
@@ -151,9 +153,18 @@ export class Maintenance extends World {
       o = -0.9;
       add(g, rbox(0.4, 0.3, 0.3, 0.02), M(0x4a5563, 0.5, 0.4), 0, 0.15, 0.2);
     }
+    if (k === 'game') {
+      // Inside the arcade: the way there is through its door, and the machine has its own spot.
+      if (this.f.some(q => q.room)) return;
+      n.room = 'arcade';
+      n.game = pickOne(GAMES.map((_, q) => q).filter(q => !isDown(this.app, q)));
+      breakGame(this.app, n.game);
+      o = 14.9;
+      i = FRONTS[SHOPS.findIndex(q => q.to === 'arcade')];
+    }
     let p = place(lv, o, i, d);
     if (k === 'rim') p = { lv: 'bowl', x: this.x > 0 ? 12.2 : -12.2, y: 0, z: 0.6 };
-    if (this.f.some(q => q.p.lv === p.lv && Math.hypot(q.p.x - p.x, q.p.z - p.z) < 3)) {
+    if (!n.room && this.f.some(q => q.p.lv === p.lv && Math.hypot(q.p.x - p.x, q.p.z - p.z) < 3)) {
       if (n.esc) n.esc.on = true;
       return;
     }
@@ -163,55 +174,56 @@ export class Maintenance extends World {
     g.lookAt(p.x * 2, p.y, p.z * 2);
     this.m.group.add(g);
     const [name, tl, how] = JOBS[k];
-    n.s = this.spot({
-      lv,
-      x: p.x,
-      z: p.z,
-      gy: p.y,
-      r: k === 'spill' ? 1.3 : 1.2,
-      y,
-      first: 0.2,
-      label: () =>
-        n.by
-          ? null
-          : this.tl !== tl
+    if (!n.room)
+      n.s = this.spot({
+        lv,
+        x: p.x,
+        z: p.z,
+        gy: p.y,
+        r: k === 'spill' ? 1.3 : 1.2,
+        y,
+        first: 0.2,
+        label: () =>
+          n.by
             ? null
-            : { turn: ['Hold to loosen', 'Hold to tighten'][n.n], wipe: 'Hold to mop', screw: 'Hold to screw it in', test: 'Test a wire' }[how],
-      tap: () => {
-        n.n++;
-        this.au.tone(320 + n.n * 110, 0.08, { v: 0.1 });
-        this.act('serve', 0.3);
-        if (n.n >= 5) this.fixed(n);
-      },
-      hold: () => {
-        if (how === 'test') return null;
-        if (how === 'wipe')
+            : this.tl !== tl
+              ? null
+              : { turn: ['Hold to loosen', 'Hold to tighten'][n.n], wipe: 'Hold to mop', screw: 'Hold to screw it in', test: 'Test a wire' }[how],
+        tap: () => {
+          n.n++;
+          this.au.tone(320 + n.n * 110, 0.08, { v: 0.1 });
+          this.act('serve', 0.3);
+          if (n.n >= 5) this.fixed(n);
+        },
+        hold: () => {
+          if (how === 'test') return null;
+          if (how === 'wipe')
+            return {
+              t: 2.2,
+              pose: 'crouchwork',
+              tick: (dt, q) => n.wet.scale.set(1.25 * (1 - q), 0.8 * (1 - q), 1),
+              stop: () => n.wet.scale.set(1.25, 0.8, 1),
+              done: () => this.fixed(n),
+            };
           return {
-            t: 2.2,
-            pose: 'crouchwork',
-            tick: (dt, q) => n.wet.scale.set(1.25 * (1 - q), 0.8 * (1 - q), 1),
-            stop: () => n.wet.scale.set(1.25, 0.8, 1),
-            done: () => this.fixed(n),
+            t: how === 'screw' ? 1.5 : 1.1,
+            green: 1,
+            at: how === 'screw' ? 0.84 : n.n ? 0.86 : 0.7,
+            w: 0.11,
+            pose: how === 'screw' ? 'serve' : 'crouchwork',
+            tick: (dt, q) => {
+              const c = Math.floor(q * 7);
+              if (c !== this.clk) this.au.click();
+              this.clk = c;
+            },
+            done: (q, ok) => {
+              if (!ok) return this.ui.toast(q > 0.8 ? 'Too far, ease off' : 'Not far enough', 'bad');
+              if (how === 'turn' && ++n.n < 2) return this.au.ok();
+              this.fixed(n);
+            },
           };
-        return {
-          t: how === 'screw' ? 1.5 : 1.1,
-          green: 1,
-          at: how === 'screw' ? 0.84 : n.n ? 0.86 : 0.7,
-          w: 0.11,
-          pose: how === 'screw' ? 'serve' : 'crouchwork',
-          tick: (dt, q) => {
-            const c = Math.floor(q * 7);
-            if (c !== this.clk) this.au.click();
-            this.clk = c;
-          },
-          done: (q, ok) => {
-            if (!ok) return this.ui.toast(q > 0.8 ? 'Too far, ease off' : 'Not far enough', 'bad');
-            if (how === 'turn' && ++n.n < 2) return this.au.ok();
-            this.fixed(n);
-          },
-        };
-      },
-    });
+        },
+      });
     n.name = name;
     n.tool = tl;
     this.f.push(n);
@@ -224,9 +236,16 @@ export class Maintenance extends World {
     else this.hit(n.k === 'esc' ? 'Escalator running again' : 'Fixed', 11 + Math.round(n.t * 8));
     this.drop(n);
   }
+  // A machine in the arcade is running again (arcade.js).
+  mended(i) {
+    const n = this.f.find(q => q.game === i);
+    if (n) this.fixed(n);
+    else this.happy('Working again');
+  }
   drop(n) {
     this.f = this.f.filter(q => q !== n);
-    this.unspot(n.s);
+    if (n.s) this.unspot(n.s);
+    if (n.room) mendGame(this.app, n.game);
     if (n.esc) n.esc.on = true;
     if (this.pal?.job === n) this.pal.job = null;
     n.g.removeFromParent();
@@ -235,7 +254,13 @@ export class Maintenance extends World {
   pins() {
     this.ui.pinSet(
       this.v
-        ? []
+        ? this.f
+            .filter(n => n.room === this.room)
+            .map(n => {
+              const q = GAMES[n.game];
+              n.tag = this.tag(h('span', {}, `${GEAR[n.tool][0]} ${q.name}`));
+              return { pos: new T.Vector3(q.x, 2.5, q.z), node: n.tag.node };
+            })
         : this.f
             .filter(n => n.lv === this.p.lv || n === this.next)
             .map(n => {
@@ -248,7 +273,9 @@ export class Maintenance extends World {
     this.pins();
   }
   want() {
-    return this.v ? null : this.next?.s;
+    const n = this.next;
+    if (n?.room) return this.room === n.room ? this.spots.find(q => q.game === n.game) : this.toward(n.room);
+    return this.v ? null : n?.s;
   }
   tick(dt) {
     if ((this.fT -= dt) < 0 && this.f.length < 3) {
@@ -282,8 +309,20 @@ export class Maintenance extends World {
     const n = this.next;
     if (this.guards || this.called) return this.task(this.guards ? 'Security is after you' : 'Get off the court');
     this.task(
-      n ? (this.tl !== n.tool ? `Take the ${GEAR[n.tool][1].toLowerCase()}` : this.v ? 'Head back out' : n.name) : 'All quiet',
-      n && !this.v ? { hall: 'On the concourse', up: 'Upper deck, take the escalator', bowl: 'Down in the bowl' }[n.lv] : '',
+      n
+        ? this.tl !== n.tool
+          ? `Take the ${GEAR[n.tool][1].toLowerCase()}`
+          : this.v && n.room !== this.room
+            ? 'Head back out'
+            : n.name
+        : 'All quiet',
+      n?.room
+        ? this.room === n.room
+          ? `Open up ${GAMES[n.game].name}`
+          : 'In the arcade, lower concourse'
+        : n && !this.v
+          ? { hall: 'On the concourse', up: 'Upper deck, take the escalator', bowl: 'Down in the bowl' }[n.lv]
+          : '',
     );
   }
   home() {}

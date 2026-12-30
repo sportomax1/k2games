@@ -28,6 +28,16 @@ export class UI {
     this.root.append(this.pins, this.hud, this.touch, this.toasts, this.layer);
     this.stack = [];
     this._touch();
+    // Every button in a menu answers with a sound and a tap, however it was pressed.
+    this.layer.addEventListener('click', e => {
+      const b = e.target.closest('button,input,select');
+      if (!b || b.disabled) return;
+      app.audio.start();
+      if (b.matches('.x,.hub-b')) app.audio.close();
+      else if (b.matches('.cta')) app.audio.go();
+      else app.audio.press();
+      app.input.feel('tap');
+    });
   }
   // ---- panels
   open(node, { back, cls = '', dim = true } = {}) {
@@ -113,6 +123,7 @@ export class UI {
       best.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       p.last = best;
       this.app.audio.click();
+      this.app.input.feel('tick');
     }
   }
   accept() {
@@ -201,6 +212,7 @@ export class UI {
   }
   // actions: {slot: label}; opts: [{label, icon}] numbered choices; stick: show move control
   controls({ slots = {}, choices = [], stick = false, eye = false } = {}) {
+    this.cur = { slots, choices };
     const I = this.app.input,
       k = JSON.stringify([slots, stick, eye, I.dev, I.padMap, I.ps, I.keys]),
       k2 = JSON.stringify([choices, I.dev, I.ps]),
@@ -230,6 +242,7 @@ export class UI {
             b.setPointerCapture(e.pointerId);
           } catch {}
           b.classList.add('on');
+          I.feel(s === 'shoot' ? 'tap' : 'tick');
           I.press(s);
         });
         for (const q of ['pointerup', 'pointercancel'])
@@ -257,6 +270,7 @@ export class UI {
                 disabled: !!c.off,
                 onpointerdown: e => {
                   e.preventDefault();
+                  I.feel('tap');
                   this.app.choice(i);
                 },
               },

@@ -10,6 +10,7 @@ import { Match } from './match.js';
 import { Sim } from './sim.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
+import { Link } from './link.js';
 import { UI, css, h } from './ui.js';
 import { teams, rosters, custom, league, applyLeague, typed, hoops } from './data.js';
 import { clamp, lerp } from './anim.js';
@@ -57,6 +58,8 @@ const DEF = {
   refs: true,
   sound: true,
   vol: 0.8,
+  crowdVol: 1,
+  musicVol: 1,
   voice: true,
   intro: 'short',
   introStyle: 'variety',
@@ -90,6 +93,7 @@ class App {
     this.stage = new Stage(document.getElementById('gl'));
     this.audio = new Audio();
     this.audio.voice = this.opt.voice;
+    this.audio.mix(this.opt.crowdVol, this.opt.musicVol);
     this.audio.set(this.opt.sound, this.opt.vol);
     this.input = new Input(
       {
@@ -105,11 +109,13 @@ class App {
         },
         back: () => this.ui.back(),
         modal: () => this.ui.modal,
+        mute: () => this.toggleMute(),
         pad: on => this.ui.toast(on ? 'Controller connected' : 'Controller disconnected'),
       },
       load('k2-hoopcity-keys', {}),
     );
     this.input.haptics = this.opt.haptics;
+    this.input.link = this.link = new Link(this);
     this.ui = new UI(this);
     this.buildHud();
     this.chat = new Chat(this);
@@ -127,6 +133,14 @@ class App {
   autopause() {
     if (['day', 'event'].includes(this.mode) && this.shift && !this.ui.modal && !navigator.webdriver) this.pauseMenu();
   }
+  toggleMute() {
+    const on = !this.opt.sound || !this.opt.vol;
+    if (on && !this.opt.vol) this.opt.vol = DEF.vol;
+    this.audio.start();
+    this.set('sound', on);
+    if (on) this.audio.ok();
+    this.ui.toast(on ? 'Sound on' : 'Sound off');
+  }
   set(k, v) {
     this.opt[k] = v;
     save('k2-hoopcity-prefs', this.opt);
@@ -136,7 +150,9 @@ class App {
     const o = this.opt,
       m = this.match;
     this.audio.voice = o.voice;
+    this.audio.mix(o.crowdVol, o.musicVol);
     this.audio.set(o.sound, o.vol);
+    this.muteIcon?.();
     this.input.haptics = o.haptics;
     if (league.mode !== o.league || league.you !== o.you) {
       Object.assign(league, { mode: o.league, you: o.you });
@@ -532,6 +548,7 @@ class App {
       }
     }
     this.chat.tick(dt);
+    if (!paused && !home) this.pulseTick(dt);
     this.poseTick(dt);
     this.preview?.update(dt);
     if (this.cup) this.cup.rotation.y += dt * 0.5;
@@ -649,6 +666,7 @@ class App {
     else if (this.intro) this.ui.controls({ slots: { shoot: 'Skip intro' } });
     else if (!s) this.ui.controls({});
     this.hud();
+    this.link.tick(dt);
     this.ui.pinUpdate(cam, V);
     this.stage.render(this.venue ? null : this.match.arena, dt);
   }

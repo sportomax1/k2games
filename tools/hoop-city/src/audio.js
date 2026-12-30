@@ -5,6 +5,7 @@ export class Audio {
     this.vol = 0.8;
     this.voice = true;
     this.crowdK = 0.2;
+    this.crowdV = this.musicK = 1;
   }
   start() {
     if (this.c) {
@@ -20,7 +21,7 @@ export class Audio {
     this.out.connect(cmp);
     cmp.connect(c.destination);
     this.music = c.createGain();
-    this.music.gain.value = 0.55;
+    this.music.gain.value = 0.55 * this.musicK;
     this.music.connect(this.out);
     const n = (this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)),
       d = n.getChannelData(0);
@@ -60,7 +61,14 @@ export class Audio {
     };
     this.bed = [bed(420, 0.6, 0.22, 0.7), bed(950, 0.8, 0.2, 1), bed(2100, 1, 0.07, 1.15)];
   }
+  // Crowd and music against everything else.
+  mix(crowd = 1, music = 1) {
+    this.crowdV = crowd;
+    this.musicK = music;
+    this.music?.gain.setTargetAtTime(0.55 * music, this.c.currentTime, 0.05);
+  }
   set(on, vol) {
+    if (this.on && !on) window.speechSynthesis?.cancel();
     this.on = on;
     if (vol != null) this.vol = vol;
     if (this.out) this.out.gain.setTargetAtTime(on ? this.vol : 0, this.c.currentTime, 0.05);
@@ -70,7 +78,7 @@ export class Audio {
     this.crowdK += (k - this.crowdK) * Math.min(1, dt * 4);
     const t = this.c.currentTime,
       v = this.crowdK;
-    this.bed.forEach((b, i) => b.a.gain.setTargetAtTime(b.g * (i ? Math.pow(v, 1.4) : 0.12 + v * 0.8), t, 0.12));
+    this.bed.forEach((b, i) => b.a.gain.setTargetAtTime(this.crowdV * b.g * (i ? Math.pow(v, 1.4) : 0.12 + v * 0.8), t, 0.12));
     this.bed[1].fl.frequency.setTargetAtTime(800 + v * 500, t, 0.2);
   }
   tone(f, d, o = {}) {
@@ -143,6 +151,67 @@ export class Audio {
   }
   click() {
     this.tone(720, 0.05, { type: 'triangle', v: 0.09 });
+  }
+  // ---- menus
+  press() {
+    this.tone(520, 0.05, { type: 'triangle', v: 0.1, to: 640 });
+  }
+  go() {
+    this.tone(440, 0.07, { type: 'triangle', v: 0.13 });
+    this.tone(660, 0.14, { type: 'triangle', v: 0.13, at: 0.06 });
+  }
+  close() {
+    this.tone(480, 0.07, { type: 'triangle', v: 0.09, to: 330 });
+  }
+  join() {
+    [523, 659, 784].forEach((f, i) => this.tone(f, 0.16, { type: 'triangle', v: 0.13, at: i * 0.08 }));
+  }
+  // ---- walking around and handling things
+  // hard: a bare floor (court, concourse), else carpet or grass.
+  step(run, hard = 1) {
+    this.burst(hard ? 420 + Math.random() * 160 : 240, 1.1, 0.055, run ? 0.13 : 0.075, { rate: 1.2 });
+    if (hard) this.burst(2600, 1.5, 0.018, 0.03);
+  }
+  door() {
+    this.burst(700, 0.8, 0.24, 0.12, { to: 260, a: 0.05 });
+    this.tone(150, 0.09, { v: 0.16, to: 90, at: 0.2 });
+  }
+  ding() {
+    this.tone(1319, 0.5, { v: 0.12, rev: 1 });
+    this.tone(1047, 0.7, { v: 0.12, at: 0.22, rev: 1 });
+  }
+  grab() {
+    this.burst(1500, 1, 0.05, 0.1, { to: 2600 });
+  }
+  drop() {
+    this.tone(170, 0.08, { to: 90, v: 0.2 });
+    this.burst(800, 0.9, 0.05, 0.1);
+  }
+  // ---- on the ball
+  whoosh() {
+    this.burst(900, 1.2, 0.14, 0.12, { to: 2400, a: 0.03 });
+  }
+  catch() {
+    this.burst(650, 0.9, 0.05, 0.2);
+    this.tone(180, 0.05, { v: 0.12, to: 120 });
+  }
+  snatch() {
+    this.burst(1300, 0.9, 0.07, 0.28);
+    this.tone(330, 0.09, { type: 'triangle', v: 0.12, to: 520, at: 0.03 });
+  }
+  warm(fire) {
+    this.burst(500, 0.6, fire ? 0.9 : 0.5, fire ? 0.35 : 0.18, { to: 2600, a: 0.15, rev: 1 });
+    if (fire) this.tone(110, 0.6, { type: 'sawtooth', v: 0.12, to: 330 });
+  }
+  cold() {
+    [1760, 1480, 1175].forEach((f, i) => this.tone(f, 0.3, { v: 0.05, at: i * 0.09, rev: 1 }));
+  }
+  tick() {
+    this.tone(1250, 0.045, { type: 'square', v: 0.045 });
+  }
+  thump(v = 1) {
+    this.tone(64, 0.14, { to: 42, v: 0.3 * v });
+    this.tone(58, 0.16, { to: 38, v: 0.22 * v, at: 0.17 });
   }
   ok() {
     this.tone(660, 0.09, { v: 0.14, type: 'triangle' });

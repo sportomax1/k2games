@@ -128,12 +128,16 @@ export class Hands {
         this.from = [x, y];
         this.dep = this.where(t, new T.Vector3());
         t.onGrab?.(t);
-        this.app.audio.click();
-        this.app.input.rumble(0.2, 40);
+        this.app.audio.grab();
+        this.app.input.feel('grab');
       } else if (t.hold) {
+        this.app.input.feel('tick');
         this.pressed = t;
         t.hold(t);
-      } else t.tap?.(t);
+      } else {
+        this.app.input.feel('tick');
+        t.tap?.(t);
+      }
       return true;
     }
     for (const b of this.boards) {
@@ -192,10 +196,12 @@ export class Hands {
     if (d && !(tapped && t.auto)) {
       const ok = d.take ? d.take(t) : true;
       if (ok) {
-        this.app.input.rumble(0.4, 60);
+        this.app.audio.drop();
+        this.app.input.feel('drop');
         if (d.put(t) === false) t.back = 1;
       } else {
         t.back = 1;
+        this.app.input.feel('nope');
         d.no?.(t);
       }
     } else if (tapped && t.auto) t.auto(t);

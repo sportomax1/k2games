@@ -1,5 +1,6 @@
 // The rooms behind the doors: every workplace in the building, open to visitors.
 // box: where you can walk. start and exit are inside the room. staff: roles that belong there.
+import { Arcade, ARCADE_BOX, ARCADE_BLOCKS, ARCADE_ACTS } from './arcade.js';
 import { LOCKER_FUN } from './lockerfun.js';
 import * as T from 'three';
 import { Actor, coachSpec, npcSpec } from './people.js';
@@ -419,6 +420,15 @@ export const ROOMS = {
   },
 };
 Object.assign(ROOMS, {
+  arcade: {
+    name: 'the arcade',
+    make: (app, c) => new Arcade(app.sel.home, c, app),
+    box: ARCADE_BOX,
+    blocks: ARCADE_BLOCKS,
+    exit: [1.5, 3.6],
+    cam: { h: 4, d: 5.6, f: 50, k: 0.3, cz: -2, ahead: 1.4, lim: [-4.6, 4.6], port: 1.35 },
+    acts: ARCADE_ACTS,
+  },
   restaurant: {
     name: 'The Baseline',
     job: 'bartender',

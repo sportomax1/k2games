@@ -58,18 +58,20 @@ export class Mini {
       this.p += 1 / (g.n || 14);
       s.act(g.pose || 'serve', 0.35);
       s.au.tone(300 + this.p * 420, 0.04, { v: 0.1 });
+      s.app.input.feel('tick');
       if (this.p >= 1) this.end(true);
     } else if (g.k === 'seq' && KEYS.includes(k)) {
       const q = KEYS.indexOf(k);
       if (q !== this.list[this.i]) {
         this.slips = (this.slips || 0) + 1;
         s.au.tone(170, 0.14, { v: 0.14 });
-        s.app.input.rumble(0.4, 90);
+        s.app.input.feel('nope');
         if (this.slips > 1) this.end(false);
         return;
       }
       s.act(g.poses?.[q] || 'highfive', 0.45);
       s.au.tone(420 + this.i * 90, 0.08, { v: 0.12 });
+      s.app.input.feel('tap');
       g.step?.(this.i);
       if (++this.i >= this.list.length) this.end(true);
       else this.draw();
@@ -83,6 +85,7 @@ export class Mini {
       }
       s.act(g.pose || 'handsup', 0.6);
       s.au.tone(520 + this.i * 120, 0.1, { v: 0.14 });
+      s.app.input.feel('good');
       if (++this.i >= (g.n || 1)) return this.end(true);
       this.x = -1;
       this.v = 0;

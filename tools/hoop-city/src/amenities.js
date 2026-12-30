@@ -342,6 +342,7 @@ export class Ride {
     this.go = 1;
     this.t = 0;
     this.T = i === this.at ? 0.3 : 0.9 + Math.abs(i - this.at) * 0.75;
+    w.after?.(this.T, () => w.au.ding());
     if (!this.hi && Math.random() < 0.5)
       w.ui.toast(
         pickOne(['“Going up?”', '“Heard the kitchen has new nachos”', '“Is that Vera Valentine down there?”', '“What section are you in?”']),

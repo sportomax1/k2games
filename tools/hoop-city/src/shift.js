@@ -128,14 +128,14 @@ export class Shift {
     this.pts += n + Math.min(10, this.streak);
     this.ui.toast(txt, 'good');
     this.au.ok();
-    this.app.input.rumble(0.3, 80);
+    this.app.input.feel('good');
   }
   miss(txt) {
     this.bad++;
     this.streak = 0;
     this.ui.toast(txt, 'bad');
     this.au.bad();
-    this.app.input.rumble(0.7, 160);
+    this.app.input.feel('bad');
   }
   grade() {
     const n = this.good + this.bad;

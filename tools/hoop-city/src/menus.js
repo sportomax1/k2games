@@ -4,6 +4,8 @@ import { recordText, turnout, crowdWord } from './records.js';
 import { h, css, seg, row, toggle, range, pick } from './ui.js';
 import { teams, roles, hoops, PHASES, PHASE_NAME, nick, logo } from './data.js';
 import { letter } from './shift.js';
+import qrcode from '../../../vendor/qrcode-2.0.4.mjs';
+import { canBuzz } from './haptics.js';
 import { SLOT_NAMES, PRESETS, PADMAPS, keyName, SLOTS } from './input.js';
 import { CAMS } from './match.js';
 import { save } from './store.js';
@@ -258,6 +260,7 @@ export const menusMixin = {
         ['My team', 'Names, colors, faces, hair and shoes, with a live preview', () => this.studio()],
         ['Career', 'Trophies, best grades and totals', () => this.trophyRoom()],
         ['Settings', 'Rules, picture, on-screen help, sound and controls', () => this.settings()],
+        ['Phone controller', 'Scan a code and play with a phone, or hand one to a friend', () => this.phoneLink()],
         ['How to play', 'The basics, with the buttons you are using now', () => this.help()],
       ],
       { top: 1 },
@@ -649,6 +652,7 @@ export const menusMixin = {
       ['On screen', 'Name tags, shot meter, text size and tips', go('screen')],
       ['Sound and feel', 'Volume, announcer and vibration', go('sound')],
       ['Controls', 'Keys, controller layout and touch buttons', () => this.controlsPanel()],
+      ['Phone controller', 'Use a phone or tablet as a controller', () => this.phoneLink()],
     ];
     if (this.mode === 'home') return this.hub('Settings', L, { sub: 'Saved on this device' });
     this.panel(
@@ -863,16 +867,98 @@ export const menusMixin = {
         tg('picks', 'Fan predictions', 'Virtual credits, no real value'),
       ],
       sound: () => [
-        tg('sound', 'Sound'),
+        tg('sound', 'Sound', 'M on a keyboard, or the speaker button at any time'),
         row(
           'Volume',
           range(0, 1, 0.05, o.vol, S('vol'), v => Math.round(v * 100) + '%'),
         ),
+        row(
+          'Crowd',
+          range(0, 1.5, 0.05, o.crowdVol, S('crowdVol'), v => Math.round(v * 100) + '%'),
+        ),
+        row(
+          'Music',
+          range(0, 1.5, 0.05, o.musicVol, S('musicVol'), v => Math.round(v * 100) + '%'),
+        ),
         tg('voice', 'Announcer voice'),
-        tg('haptics', 'Vibration'),
+        row(
+          'Vibration',
+          seg(
+            [
+              [false, 'Off'],
+              ['light', 'Light'],
+              [true, 'Full'],
+            ],
+            o.haptics,
+            S('haptics', v => v && this.input.feel('perfect')),
+          ),
+          canBuzz || this.input.pads().length ? 'Phones and controllers that support it' : 'For controllers and linked phones',
+        ),
       ],
     }[key]();
     this.panel(GROUPS[key], 'Saved on this device', body, [h('button.btn.cta', { type: 'button', onclick: () => this.ui.close() }, 'Done')]);
+  },
+  // A code to scan: the phone that opens it becomes a controller.
+  phoneLink() {
+    const L = this.link,
+      body = h('div.plink'),
+      foot = h('button.btn', { type: 'button', onclick: () => (L.stop(), this.ui.close()) }, 'Disconnect phones');
+    let shown;
+    const qr = text => {
+      const q = qrcode(0, 'M');
+      q.addData(text);
+      q.make();
+      const n = q.getModuleCount(),
+        k = 8,
+        c = h('canvas.qr', { width: (n + 8) * k, height: (n + 8) * k, role: 'img', 'aria-label': 'Code to scan with a phone camera' }),
+        x = c.getContext('2d');
+      x.fillStyle = '#fff';
+      x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = '#000';
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * k, (i + 4) * k, k, k);
+      return c;
+    };
+    const draw = () => {
+      if (shown && !body.isConnected) return (L.onchange = null);
+      shown = 1;
+      foot.style.display = L.pads.length ? '' : 'none';
+      if (L.state === 'error')
+        return body.replaceChildren(
+          h('p', {}, 'Could not reach the service that introduces the two devices. Check the internet connection.'),
+          h('button.btn.cta', { type: 'button', onclick: () => L.start() }, 'Try again'),
+        );
+      if (L.state !== 'ready') return body.replaceChildren(h('p', { role: 'status' }, 'Getting a code'));
+      const link = h('span.plink-u', {}, L.url.split('#')[0].replace(/^https?:\/\//, ''));
+      body.replaceChildren(
+        qr(L.url),
+        h(
+          'div',
+          {},
+          h('ol', {}, h('li', {}, 'Point the phone’s camera at the code.'), h('li', {}, 'Open the link. It connects by itself.')),
+          h('p', {}, 'No camera? Open ', link, ' and type'),
+          h('strong.code', {}, L.code),
+          h(
+            'p.plink-s',
+            { role: 'status' },
+            L.pads.length ? `Connected: ${L.pads.length} ${L.pads.length > 1 ? 'phones' : 'phone'}` : 'Waiting for a phone',
+          ),
+          h(
+            'p',
+            {},
+            L.local
+              ? 'This copy of the game is running from this computer only, so a phone cannot open the link. Play it from its web address instead.'
+              : 'Works best with both on the same Wi-Fi. Up to four phones. In Two players, pick Controller or phone for player 2.',
+          ),
+        ),
+      );
+    };
+    L.onchange = draw;
+    draw();
+    this.panel('Phone controller', 'Play with a phone or tablet in your hands', body, [
+      foot,
+      h('button.btn.cta', { type: 'button', onclick: () => this.ui.close() }, 'Done'),
+    ]);
+    L.start();
   },
   controlsPanel() {
     const I = this.input,
@@ -1027,6 +1113,18 @@ export const menusMixin = {
             'Two players',
             'Head to head or on the same team, with a controller each or both on one keyboard: player 2 uses the arrow keys, Enter, slash, full stop and comma.',
           ),
+          D(
+            'Phone as a controller',
+            'Phone controller in the main or pause menu shows a code. Scan it with a phone and its buttons follow whatever job you are doing.',
+          ),
+          D(
+            `Sound and vibration${k('mute')}`,
+            'The speaker button mutes everything at once, any time. Volume, crowd, music and vibration strength are under Sound and feel.',
+          ),
+          D(
+            'Arcade',
+            'On the lower concourse: six machines, tickets and a prize counter. Credits have no real value. If one is out of order, tell the staff, or work maintenance and fix it.',
+          ),
           D('Season', 'Ten clubs, a table and playoffs. Work any job on game day or simulate the game.'),
           D('Contests', 'Three-point racks, a dunk contest, and clutch moments to rescue.'),
           D('Photo mode', 'In the pause menu. Orbit, zoom, change the lens and save a picture.'),
@@ -1094,6 +1192,12 @@ export const menusMixin = {
             )
           : null,
         item('Photo mode', () => this.photoMode()),
+        item(this.opt.sound ? 'Sound: on' : 'Sound: off', e => {
+          const b = e.currentTarget;
+          this.toggleMute();
+          b.textContent = this.opt.sound ? 'Sound: on' : 'Sound: off';
+        }),
+        item('Phone controller', () => this.phoneLink()),
         item('Settings', () => this.settings()),
         item('Controls and help', () => this.help()),
         s && day && !this.day.quick

@@ -1,5 +1,6 @@
+import { FEEL, buzz, rumblePad } from './haptics.js';
 // One set of action slots for every role, fed by keyboard, gamepad and touch.
-export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam', 'ahead'];
+export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam', 'ahead', 'mute'];
 export const SLOT_NAMES = {
   shoot: 'Shoot / main action',
   pass: 'Pass / second action',
@@ -12,6 +13,7 @@ export const SLOT_NAMES = {
   pause: 'Pause',
   roam: 'Leave or return to your post',
   ahead: 'Look straight ahead',
+  mute: 'Sound on or off',
   up: 'Move up',
   down: 'Move down',
   left: 'Move left',
@@ -33,6 +35,7 @@ const base = {
   pause: ['Escape', 'KeyP'],
   roam: ['KeyG'],
   ahead: ['KeyV'],
+  mute: ['KeyM'],
   up: ['KeyW', 'ArrowUp'],
   down: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
@@ -111,7 +114,8 @@ export class Input {
     this.touch = { x: 0, y: 0, run: false };
     // The second stick: where you look. Right stick or look keys; on touch the right half of the screen drags.
     this.look = [0, 0];
-    this.pb = [];
+    // What each controller held last frame, by its index.
+    this.pbs = {};
     this.move = { x: 0, y: 0 };
     this.capture = null;
     this.padOn = saved.padOn ?? true;
@@ -143,6 +147,10 @@ export class Input {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.code !== 'Escape') return;
       this.setDev('kb');
       const s = this.slot(e.code);
+      if (s === 'mute') {
+        e.preventDefault();
+        return e.repeat ? null : this.h.mute();
+      }
       if (this.h.modal()) {
         const d = {
           ArrowUp: [0, -1],
@@ -203,9 +211,15 @@ export class Input {
       true,
     );
   }
-  // Connected controllers in play order; none while controllers are switched off.
+  // Connected controllers in play order, then linked phones (link.js).
   pads() {
-    return this.padOn ? [...(navigator.getGamepads?.() || [])].filter(g => g && g.connected) : [];
+    return [...(this.padOn ? [...(navigator.getGamepads?.() || [])].filter(g => g && g.connected) : []), ...(this.link?.pads || [])];
+  }
+  // The one being used right now: whoever presses something takes over, otherwise nothing changes.
+  active(L) {
+    const busy = g => g.buttons.some(b => b.pressed || b.value > 0.45) || g.axes.some(v => Math.abs(v) > 0.5),
+      now = L.find(g => g.index === this.padIdx);
+    return (now && busy(now) && now) || L.find(busy) || now || L[0];
   }
   stickOf(g) {
     const x = g.axes[0] || 0,
@@ -257,22 +271,24 @@ export class Input {
     const pads = this.pads(),
       p2 = this.p2,
       pad2 = this.second === 'pad' ? pads[pads.length > 1 ? 1 : 0] : null,
-      gp = this.h.modal() ? pads.find(g => g.buttons.some(b => b.pressed) || Math.abs(g.axes[1]) > 0.5) || pads[0] : pads.find(g => g !== pad2);
+      gp = this.active(this.h.modal() ? pads : pads.filter(g => g !== pad2));
     this.poll2(pad2);
     let gx = 0,
       gy = 0,
       rx = 0,
       ry = 0;
     if (gp) {
-      // A different controller taking over must not fire the buttons it is already holding.
       if (gp.index !== this.padIdx) {
+        // Let go of whatever the last controller was holding.
+        const old = this.pbs[this.padIdx];
+        for (const s of SLOTS) if (old?.[this.padIndex(s)] && this.held.delete(s)) this.h.up(s);
         this.padIdx = gp.index;
-        this.pb = gp.buttons.map(b => b.pressed || b.value > 0.45);
       }
+      const pb = this.pbs[gp.index] || [];
       this.ps = /playstation|dualshock|dualsense|054c/i.test(gp.id);
       const B = gp.buttons.map(b => b.pressed || b.value > 0.45),
-        pr = i => B[i] && !this.pb[i],
-        rl = i => !B[i] && this.pb[i];
+        pr = i => B[i] && !pb[i],
+        rl = i => !B[i] && pb[i];
       let x = gp.axes[0] || 0,
         y = gp.axes[1] || 0;
       const m = Math.hypot(x, y);
@@ -318,8 +334,9 @@ export class Input {
           if (pr(b)) this.h.choice(n, true);
         });
       }
-      this.pb = B;
     }
+    for (const g of pads) this.pbs[g.index] = g.buttons.map(b => b.pressed || b.value > 0.45);
+    this.link?.flush();
     const k = s => (this.held.has(s) ? 1 : 0);
     let x = k('right') - k('left') + gx + this.touch.x,
       y = k('down') - k('up') + gy + this.touch.y;
@@ -363,15 +380,22 @@ export class Input {
     p.move.y = m > 1 ? y / m : y;
     p.sprint = p.held.has('sprint');
   }
+  // Play a feel (haptics.js) in player n's hands.
+  feel(name, n = 0) {
+    this.pulse(FEEL[name], n);
+  }
   rumble(a = 0.5, ms = 120, n = 0) {
-    if (this.haptics === false) return;
-    const L = this.pads(),
-      g = n ? L[L.length > 1 ? 1 : 0] : this.second === 'pad' && L.length < 2 ? null : L[0];
-    g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: a, weakMagnitude: a * 0.6 }).catch?.(() => {});
-    if (this.dev === 'touch' && this.haptics !== false)
-      try {
-        navigator.vibrate?.(ms * 0.3);
-      } catch {}
+    this.pulse([[a, ms]], n);
+  }
+  pulse(L, n = 0) {
+    if (!this.haptics || !L) return;
+    const k = this.haptics === 'light' ? 0.5 : 1,
+      P = this.pads(),
+      two = this.second === 'pad' ? P[P.length > 1 ? 1 : 0] : null,
+      g = n ? two : this.dev === 'pad' ? P.find(q => q.index === this.padIdx && q !== two) || P.find(q => q !== two) : null;
+    if (g?.phone) this.link.feel(g, L, k);
+    else if (g) rumblePad(g, L, k);
+    else if (!n && this.dev === 'touch') buzz(L, k);
   }
   save() {
     return { keys: this.keys, padMap: this.padMap, dead: this.dead, padOn: this.padOn, force: this.force };

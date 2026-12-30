@@ -1,7 +1,7 @@
 // The show around the game: posing the real players for huddles and warm-ups,
 // line-up introductions, commentary and sound for match events, celebrations.
 import * as T from 'three';
-import { teams, abbr } from './data.js';
+import { teams, abbr, hoops } from './data.js';
 import { clamp, lerp } from './anim.js';
 import { HEAT, heat } from './ballfx.js';
 
@@ -216,7 +216,12 @@ export const showMixin = {
           'custodian',
           'scout',
         ].includes(this.shift?.role);
+    this.feelEvent(e);
     if (near) {
+      if (e.k === 'pass') A.whoosh();
+      if (e.k === 'catch') A.catch();
+      if (e.k === 'steal') A.snatch();
+      if (e.k === 'streak' && Math.abs(e.run) <= 3) e.run >= 2 ? A.warm(e.run > 2) : e.run <= -2 && A.cold();
       if (e.k === 'bounce') A.bounce(0.5);
       if (e.k === 'swish') A.swish();
       if (e.k === 'rim') A.rim();
@@ -241,7 +246,6 @@ export const showMixin = {
         );
       if (e.kind === 'dunk' && e.team === 0) {
         this.match.shake = 0.35;
-        this.input.rumble(0.9, 220);
       }
       if (
         this.opt.replay &&
@@ -296,6 +300,50 @@ export const showMixin = {
       );
     }
     if (e.k === 'final') this.finalHorn();
+  },
+  // Big moments you can feel. On the court it is your own hands; elsewhere only the building shakes.
+  feelEvent(e) {
+    const S = this.sim.S,
+      I = this.input,
+      R = this.shift?.role,
+      mine = hoops(R) && !this.roving;
+    if (e.k === 'period' || e.k === 'final') return I.feel('horn');
+    if (this.venue) return;
+    if (!mine) {
+      if (e.k === 'score' && e.kind === 'dunk' && ['fan', 'coach', 'referee', 'mascot', 'cheer', 'hype'].includes(R)) I.feel('bump');
+      if (e.k === 'foul' && R === 'referee') I.feel('whistle');
+      return;
+    }
+    // Which person on this couch the player belongs to, if any.
+    const who = p => (p == null || !S.pl[p] ? null : this.sim.humans.find(u => S.pl[S[u.k]] === S.pl[p]));
+    const at = (p, name) => {
+      const u = who(p);
+      if (u) I.feel(name, u.n);
+      return u;
+    };
+    if (e.k === 'score') at(e.p, e.kind === 'dunk' ? 'dunk' : e.pts === 3 ? 'three' : 'swish') || (e.ast >= 0 && at(e.ast, 'good'));
+    else if (e.k === 'catch' || e.k === 'rebound') at(e.p, e.k === 'catch' ? 'catch' : 'bump');
+    else if (e.k === 'steal' || e.k === 'block') {
+      at(e.p, e.k);
+      if (e.on != null) at(e.on, 'bad');
+    } else if (e.k === 'foul') at(e.p, 'whistle');
+    else if (e.k === 'miss') at(e.p, 'rim');
+    else if (e.k === 'streak' && Math.abs(e.run) <= 3) at(e.p, e.run > 2 ? 'fire' : e.run === 2 ? 'warm' : e.run <= -2 ? 'nope' : '');
+  },
+  // The last seconds: the shot clock ticks, and a close finish has a heartbeat.
+  pulseTick(dt) {
+    const S = this.sim.S,
+      mine = hoops(this.shift?.role) && !this.roving;
+    if (!mine || S.phase !== 'live' || this.match.rep) return;
+    const s = Math.ceil(Math.min(this.opt.shotClock ? S.shot : 99, S.clock));
+    if (s !== this.lastS && s <= 5 && s > 0) this.audio.tick();
+    this.lastS = s;
+    this.beatT = (this.beatT || 0) - dt;
+    if (S.q >= (this.sim.o.format === 'halves' ? 2 : 4) && S.clock < 20 && Math.abs(S.score[0] - S.score[1]) <= 4 && this.beatT <= 0) {
+      this.beatT = 0.55 + S.clock * 0.02;
+      this.audio.thump();
+      this.input.feel('beat');
+    }
   },
   finalHorn() {
     const S = this.sim.S,
