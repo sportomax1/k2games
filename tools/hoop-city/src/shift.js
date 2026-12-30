@@ -142,8 +142,12 @@ export class Shift {
     this.app.input.feel('bad');
   }
   grade() {
-    const n = this.good + this.bad;
-    return n ? clamp(Math.round(((100 * this.good) / n) * Math.min(1, 0.55 + (this.good / (this.target || 8)) * 0.5)), 0, 100) : 0;
+    const n = this.good + this.bad,
+      // A fixed target is written for a one-minute shift; shorter and longer ones move it.
+      T = Math.max(1, (this.target || 8) * (this.timed || !this.dur ? 1 : clamp(this.dur / 60, 0.5, 1.5))),
+      v = this.good / T;
+    // Meeting the target is an A. The last few points are for going well past it.
+    return n ? clamp(Math.round(((100 * this.good) / n) * (0.55 + 0.37 * Math.min(1, v) + 0.16 * clamp(v - 1, 0, 0.5))), 0, 100) : 0;
   }
   result() {
     return { grade: this.grade(), lines: [['Handled', this.good], ['Missed', this.bad], ['Best streak', this.best], ...this.lines] };

@@ -57,6 +57,7 @@ export class Maintenance extends World {
     this.title = 'Fix the building';
     this.goal = 'Follow the arrow. Pick the right tool, then fix it.';
     this.target = Math.max(3, Math.round(this.dur / 17));
+    this.timed = 1;
     const a = new Actor({ ...npcSpec(2), cache: 'maint', top: 0xe58a2b, bottom: 0x2b3950, cap: 0xe58a2b, outfit: 'casual' });
     this.out(a, place('hall', 15.6, 4.6));
     this.tl = 0;
@@ -587,6 +588,7 @@ export class CFO extends Walk {
     this.title = 'Business office';
     this.goal = 'Walk desk to desk. Set prices to match demand and keep the shelves full.';
     this.target = Math.max(4, Math.round(this.dur / 13));
+    this.timed = 1;
     const v = this.venue(new Office(this.app.sel.home, this.m.arena.color, w => this.app.tvSet(w)));
     this.roam(new Actor(coachSpec(1, 0x26324a)), {
       x: 0,

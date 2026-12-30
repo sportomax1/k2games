@@ -727,7 +727,7 @@ export const roles = {
     icon: '🙌',
     goal: 'Cheer, call it right, catch a shirt.',
     award: 'Superfan',
-    phases: { pre: 'Courtside rounds', live1: 'Cheer', half: 'Half-court challenge', live2: 'Cheer', post: 'One last lap' },
+    phases: { pre: 'Courtside rounds', live1: 'Cheer', half: 'Fan contests', live2: 'Cheer', post: 'One last lap' },
   },
   couch: {
     name: 'Fan at Home',

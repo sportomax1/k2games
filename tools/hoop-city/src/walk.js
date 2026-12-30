@@ -242,7 +242,7 @@ export class Walk extends Station {
         ...(l ? { shoot: l } : this.idleAct && !this.at ? { shoot: this.idleAct() } : {}),
         ...(q ? { pass: q } : {}),
         ...(this.mates && !(this.callT > 0) ? { skill: `Ask ${this.mates[0].name}` } : {}),
-        ...(this.help1?.label ? { timeout: this.help1.label } : {}),
+        ...(this.help1?.label ? { timeout: this.help1.label } : this.lost1 ? { timeout: 'Walk me there' } : {}),
         ...this.extra?.(),
       },
     };
@@ -250,6 +250,7 @@ export class Walk extends Station {
   down(s) {
     if (this.qm) return this.qm.down(s);
     if (s === 'timeout' && this.help1?.label) return this.help1.take();
+    if (s === 'timeout' && this.lost1) return this.lead();
     if (s === 'pass') return this.second2?.();
     if (s === 'skill' && this.mates) return this.callMates();
     if (s !== 'shoot') return this.other?.(s);
@@ -257,11 +258,19 @@ export class Walk extends Station {
   }
   use() {
     const s = this.at;
-    if (!s || !s.label?.()) return this.idleUse?.();
+    if (!s || !s.label?.()) return this.idleUse ? this.idleUse() : this.fidget();
     this.used = (this.used || 0) + 1;
     const h = s.hold?.();
     if (h) this.work = { s, h, p: 0 };
     else s.tap?.(s);
+  }
+  // Nothing to use here: have a little fun instead, and somebody close by joins in.
+  fidget() {
+    if (this.load || this.actT > 0 || this.frozen) return;
+    const k = ['wave', 'handsup', 'fistpump', 'dance1', 'flex'][(this.fd = (this.fd ?? -1) + 1) % 5];
+    this.act(k, 1);
+    this.au.tone(520 + (this.fd % 5) * 70, 0.06, { v: 0.07 });
+    if (this.live && this.fd % 5 === 4) this.m.arena.cheer(0.55, 1.2);
   }
   up(s) {
     if (s === 'shoot' && this.work) this.stopWork();
@@ -281,7 +290,41 @@ export class Walk extends Station {
     this.mates?.forEach(m => m.update(dt));
     this.qm?.tick(dt);
     this.helpTick(dt);
+    this.lostTick(dt);
     this.mark(dt);
+  }
+  // Nothing done for a while with somewhere to be: say what to press, and offer to walk you there.
+  lostTick(dt) {
+    const n = this.good + this.bad + (this.used || 0);
+    if (n !== this.lostN || this.work || this.qm || this.sub || this.fin) {
+      this.lostN = n;
+      this.lostT = 0;
+      this.lost1 = false;
+      if (n !== this.leadN) this.led1 = false;
+      return;
+    }
+    this.lostT = (this.lostT || 0) + dt;
+    const w = this.want?.();
+    if (this.led1) {
+      const I = this.app.input.move;
+      if (!w || Math.hypot(I.x, I.y) > 0.3 || this.frozen || this.guards) return (this.led1 = false);
+      this.ready1?.();
+      this.goal2 = { s: w, x: this.sx(w), z: this.sz(w), t: 0 };
+      return;
+    }
+    const far = w && !this.frozen && !this.guards && (this.hid(w) || this.dist(w) > (w.r || 1));
+    this.lost1 = !!far && this.lostT > [7, 12, 16][this.app.opt.level];
+    if (this.lost1 && !(this.lostS > this.t - 40)) {
+      this.lostS = this.t;
+      this.ui.toast('Follow the yellow arrow, or use “Walk me there”');
+    }
+  }
+  lead() {
+    this.lost1 = false;
+    this.led1 = true;
+    this.leadN = this.lostN;
+    this.lostT = 0;
+    this.au.click();
   }
   // Something small to do while the arrow has nowhere to send you.
   helpTick(dt) {

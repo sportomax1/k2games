@@ -8,6 +8,7 @@ import { Animator, clamp, lerp } from './anim.js';
 import { teams, logo, nick, abbr, city } from './data.js';
 import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, SKY, off, near } from './ring.js';
 import { concourse } from './concourse.js';
+import { Rafters } from './rafters.js';
 
 export const COURT = { L: 14.3256, W: 7.62, RIMX: 12.7254, RIMY: 3.05, R3: 7.239, C3: 6.7056, FT: 8.5344, KEY: 2.4384, BOARD: 13.105 };
 const PI = Math.PI,
@@ -972,27 +973,8 @@ export class Arena {
       M = new T.Matrix4();
     L.forEach((p, i) => im.setMatrixAt(i, M.makeTranslation(...p)));
     g.add(im);
-    // banners
-    const [c, x] = cv(256, 512);
-    x.fillStyle = css(this.color);
-    x.fillRect(0, 0, 256, 512);
-    x.strokeStyle = '#ffd34d';
-    x.lineWidth = 12;
-    x.strokeRect(14, 14, 228, 484);
-    x.fillStyle = '#fff';
-    x.textAlign = 'center';
-    x.font = '110px system-ui';
-    x.fillText(logo(teams[this.team][0]), 128, 170);
-    x.font = `900 54px ${FONT}`;
-    x.fillText('CITY', 128, 290);
-    x.fillText('CHAMPIONS', 128, 345, 210);
-    const bm = new T.MeshLambertMaterial({ map: ctex(c), side: T.DoubleSide });
-    for (let i = 0; i < 6; i++)
-      for (const z of [-15, 15]) {
-        const b = new T.Mesh(new T.PlaneGeometry(1.7, 3.4), bm);
-        b.position.set(-11 + i * 4.4, 19.6, z);
-        g.add(b);
-      }
+    this.rafters = new Rafters(this.team, this.color, this.accent, low);
+    g.add(this.rafters.group);
     // moving spotlights: soft cones used for intros and shows
     this.beams = [];
     const bg = new T.CylinderGeometry(0.18, 1.7, 20, 24, 1, true);
@@ -1034,6 +1016,7 @@ export class Arena {
     this.escTick(dt);
     this.t += dt;
     this.U.uT.value = this.t;
+    this.rafters.tick(dt);
     if ((this.hold = (this.hold || 0) - dt) < 0) this.exT = lerp(this.exT, this.base ?? 0.22, Math.min(1, dt * 0.8));
     this.ex += (this.exT - this.ex) * Math.min(1, dt * 3.5);
     this.U.uEx.value = this.ex;

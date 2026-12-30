@@ -303,6 +303,7 @@ export const TROPHIES = [
   ['clutchall', '❄️', 'Closer', 'Beat every clutch scenario'],
   ['three', '👌', 'Rack master', 'Win the three-point contest'],
   ['dunk', '🚀', 'Above the rim', 'Win the dunk contest'],
+  ['fanfav', '🥳', 'Crowd favorite', 'Win every fan contest'],
   ['playoffs', '📈', 'Playoff bound', 'Reach the playoffs'],
   ['champ', '👑', 'Champions', 'Win the title'],
   ['picks3', '🔮', 'Called it', 'Get three picks right in one night'],
@@ -579,7 +580,7 @@ export const BRIEF = {
   fan: {
     pre: 'Get a foam finger, two autographs and a selfie with Hoopy, then choose your seat. Your seat is your camera tonight.',
     live: 'Chant on defense, cheer the makes and start the wave. When a T-shirt flies, get under it. Your phone has picks, a camera, the group chat, food to your seat and live stats.',
-    half: 'You are the lucky fan: layup, free throw, three, then one from half court.',
+    half: 'You got picked out of the crowd. Choose your contest: the half-court challenge, a dizzy bat race, musical chairs, a dance-off, or a hunt for the legends in the rafters.',
     post: 'One last lap. Take a selfie from the top, start a chant on the concourse, find your friend in the crowd.',
   },
   dj: {

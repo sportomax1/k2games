@@ -66,6 +66,7 @@ export class Custodian extends World {
       ? 'Sweep the rows, bag the trash, check the restrooms.'
       : 'Follow the arrow. Walk through litter to sweep it up; hold for the rest.';
     this.target = Math.max(3, Math.round(this.dur / 13));
+    this.timed = 1;
     this.out(castOf(this.app, 'custodian').a, place('hall', 18, 14.4));
     this.broom = mop();
     this.carry(this.broom);

@@ -50,6 +50,7 @@ export class Scout extends World {
       ? 'Stay close, keep your prospect in view, and note what they do.'
       : 'Follow the arrow and find out more about each prospect.';
     this.target = Math.max(3, Math.round(this.dur / (this.live ? 9 : 14)));
+    this.timed = 1;
     this.out(castOf(this.app, 'scout').a, { lv: 'bowl', x: 2, z: 8.9 });
     const d = this.app.day;
     // The same three all night, one of them on the bench side of things.

@@ -184,12 +184,14 @@ export class Photo extends Floor {
   }
   // Judged a moment later, once we know what the picture caught.
   judge(s) {
+    // How far off the peak still counts. Fingers are slower than eyes.
+    const W = [1.35, 1, 0.75][this.app.opt.level];
     let best = null,
       q = 0.12;
     for (const e of this.log) {
       const dt = Math.abs(e.t - s.t);
-      if (dt > 0.75) continue;
-      const v = MOMENT[e.k][1] * (0.4 * (1 - dt / 0.75) + 0.6 * s.f[e.p]) * (s.f[e.p] > 0.05 ? 1 : 0.35);
+      if (dt > W) continue;
+      const v = MOMENT[e.k][1] * (0.4 * (1 - dt / W) + 0.6 * s.f[e.p]) * (s.f[e.p] > 0.05 ? 1 : 0.35);
       if (v > q) {
         q = v;
         best = { e, dt };
@@ -330,7 +332,8 @@ export class Photo extends Floor {
   }
   // Judged on your best work, not on how often you pressed the button.
   result() {
-    const n = this.target,
+    // Half a shift is not the time for a full roll of keepers.
+    const n = Math.max(3, Math.round(this.target * (this.live ? clamp(this.dur / 60, 0.5, 1.3) : 1))),
       L = [...this.mine].sort((a, b) => b.q - a.q).slice(0, n),
       avg = L.reduce((a, s) => a + s.q, 0) / n,
       pics = L.filter(s => s.src).slice(0, 3);

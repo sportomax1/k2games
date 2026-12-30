@@ -831,7 +831,7 @@ export class Sim {
     const S = this.S,
       i = S.inf;
     if (!['live', 'dead'].includes(S.phase)) return null;
-    const ok = i && S.t - i.t < 3.2 && i.type === type;
+    const ok = i && S.t - i.t < (this.refT || 3.2) && i.type === type;
     S.inf = null;
     if (ok) {
       const by = S.pl[i.by];
@@ -1939,7 +1939,7 @@ export class Sim {
         }
       }
     }
-    if (S.inf && S.t - S.inf.t > 3.2) {
+    if (S.inf && S.t - S.inf.t > (this.refT || 3.2)) {
       this.ev('missedcall', { ...S.inf });
       S.inf = null;
     }

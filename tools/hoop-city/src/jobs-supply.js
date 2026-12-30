@@ -29,6 +29,7 @@ export class Logistics extends World {
     this.title = post ? 'Collect the empties' : 'Restock run';
     this.goal = post ? 'Pick up empty crates and bring them back to the dock.' : 'Load the right crate, take the elevator, unload.';
     this.target = Math.max(2, Math.round(this.dur / 26));
+    this.timed = 1;
     this.out(castOf(this.app, 'logistics').a, place('hall', 23, DOCK));
     this.o.speed *= 1.3;
     this.f = [];

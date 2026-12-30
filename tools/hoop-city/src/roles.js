@@ -26,6 +26,7 @@ import { Concessions } from './jobs-stand.js';
 import { Store } from './jobs-store.js';
 import { Marketing } from './jobs-promo.js';
 import { Couch } from './jobs-home.js';
+import { FanShow } from './fancontest.js';
 import { FanPre, halfCourt, DJLive, MascotLive, Trampoline, CamOp, Studio, Stars, Rounds } from './jobs-show.js';
 import { Recovery, Autographs, Board, Handshakes, RefCheck, ReplayRoom } from './jobs-court.js';
 import { keyName } from './input.js';
@@ -413,7 +414,11 @@ class CoachLive extends Shift {
     const o = this.sim.o,
       cyc = (k, L) => {
         o[k] = L[(L.indexOf(o[k]) + 1) % L.length];
-        this.moves++;
+        // Changing everything at once is not coaching: give a call time to work.
+        if (this.t - (this.lastMv ?? -9) > 5) {
+          this.moves++;
+          this.lastMv = this.t;
+        } else this.fuss = (this.fuss || 0) + 1;
         this.au.click();
         this.c.play('point', { hold: 0.6 });
       };
@@ -539,10 +544,21 @@ class CoachLive extends Shift {
     const d = this.S.score[0] - this.S.score[1] - this.d0,
       low = Math.min(...this.S.lineup[0].map(r => this.sim.bench[0][r].energy));
     return {
-      grade: clamp(Math.round(66 + (d - this.ex * 0.25) * 2.4 + low * 16 + Math.min(8, this.moves)), 5, 100),
+      grade: clamp(
+        Math.round(
+          46 +
+            clamp((d - this.ex * 0.25) * 2, -24, 24) +
+            low * 12 +
+            Math.min(4, this.moves) * 4 +
+            Math.min(4, this.good) * 4 -
+            Math.min(12, (this.fuss || 0) * 2),
+        ),
+        5,
+        100,
+      ),
       lines: [
         ['Margin on your watch', (d > 0 ? '+' : '') + d],
-        ['Adjustments', this.moves],
+        ['Adjustments', this.moves + (this.fuss > 2 ? ', and too many at once' : '')],
         ['Lowest legs', Math.round(low * 100) + '%'],
         ['Timeouts left', this.S.to[0]],
       ],
@@ -694,6 +710,8 @@ class RefLive extends Shift {
     this.title = 'Officiate';
     this.goal = 'Stay near the play. Call the violation you see, fast.';
     this.sim.ref = true;
+    // New officials get longer to make up their mind, and a nudge toward who did it.
+    this.sim.refT = [5, 3.2, 2.8][this.app.opt.level];
     this.r = this.m.refs[0];
     this.m.userRef = 0;
     this.r.at(0, 5.5, Math.PI);
@@ -724,7 +742,6 @@ class RefLive extends Shift {
   event(e) {
     if (e.k === 'missedcall')
       this.miss(`Missed: ${{ foul: 'foul', travel: 'travel', '3sec': 'three seconds' }[e.type]} on #${this.sim.info(this.S.pl[e.by]).number}`);
-    if (e.k === 'infraction') this.hintT = 0;
     if (e.k === 'foul' && this.t > (this.beefT ?? 12)) {
       this.beef = 9;
       this.beefT = this.t + 30;
@@ -750,6 +767,12 @@ class RefLive extends Shift {
   update(dt) {
     this.cd = (this.cd || 0) - dt;
     this.beef = Math.max(0, (this.beef || 0) - dt);
+    const bad = this.app.opt.level ? null : this.S.inf,
+      see = bad && this.S.t - bad.t > 0.35 ? bad.by : -1;
+    if (see !== (this.saw ?? -1)) {
+      this.saw = see;
+      this.ui.pinSet(see < 0 ? [] : [{ pos: () => V.set(this.S.pl[see].x, 2.5, this.S.pl[see].z), icon: '👀', label: 'What was that?', cls: 'hot' }]);
+    }
     this.mini?.tick(dt);
     const I = this.app.input,
       c = this.app.stage.camera,
@@ -794,6 +817,7 @@ class RefLive extends Shift {
   }
   end() {
     this.sim.ref = false;
+    this.ui.pinSet([]);
     this.mini?.close();
     this.m.userRef = null;
     this.r.a.stop();
@@ -1693,6 +1717,7 @@ const SHOW = {
   fan: { half: ['Fan cam', 'house', 116, 'FAN CAM'] },
 };
 let HalfCourt, Shows;
+export const halfShot = () => (HalfCourt ??= halfCourt(Drill));
 export function makeShift(app, role, key) {
   const live = key.startsWith('live');
   app.lockTo(role);
@@ -1711,7 +1736,7 @@ export function makeShift(app, role, key) {
       if (live) return new FanLive(app, key);
       if (key === 'pre') return new FanPre(app, key);
       if (key === 'post') return new Memories(app, key);
-      if (key === 'half') return new (HalfCourt ??= halfCourt(Drill))(app, key);
+      if (key === 'half') return new FanShow(app, key, null, halfShot());
       break;
     case 'dj':
       if (live) return new DJLive(app, key);

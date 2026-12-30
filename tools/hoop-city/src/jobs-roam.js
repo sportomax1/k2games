@@ -26,6 +26,7 @@ export class Calls extends World {
     this.title = title;
     this.goal = goal;
     this.target = Math.max(4, Math.round(this.dur / 15));
+    this.timed = 1;
     this.out(actor, p);
     this.f = [];
     this.gone1 = [];
@@ -576,6 +577,11 @@ export class Vendor extends Calls {
     this.tray = i;
     this.au.click();
     this.hold1();
+  }
+  // Being walked there includes taking the right thing.
+  ready1() {
+    const n = this.next;
+    if (n && this.stock[n.food] && this.tray !== n.food) this.choice(n.food);
   }
   // The right food in your hands, and some of it left.
   can(f) {

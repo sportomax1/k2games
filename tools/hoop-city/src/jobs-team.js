@@ -298,6 +298,9 @@ const CARE = {
 export class Assist extends Floor {
   setup() {
     this.title = 'Bench duty';
+    // Low graphics leaves the bench empty, but here the bench is the job.
+    this.m.bench1 = true;
+    for (let i = 5; i < 9; i++) this.m.man(0, i);
     this.goal = 'Water, towels, ice and tape. Fresh legs win fourth quarters.';
     this.target = 12;
     this.stage = true;

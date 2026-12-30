@@ -61,6 +61,7 @@ export class Bartender extends Walk {
     this.title = { pre: 'Set up the bar', half: 'Halftime rush', post: 'Close out' }[this.key] || 'Behind the bar';
     this.goal = post ? 'Water for the regulars, then close up.' : 'ID first, wristband, then pour. Two drinks is the limit.';
     this.target = Math.max(4, Math.round(this.dur / (this.key === 'half' ? 8 : 10)));
+    this.timed = 1;
     this.venue(new Restaurant(this.app.sel.home, this.m.arena.color, this.app, 1));
     this.roam(new Actor({ ...npcSpec(2), cache: 'bartender', outfit: 'casual', top: 0x17191e, bottom: 0x17191e }), {
       x: -2.6,

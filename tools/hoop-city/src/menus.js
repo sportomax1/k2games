@@ -325,6 +325,7 @@ export const menusMixin = {
       'My club',
       [
         ['Edit teams', 'Names, colors, faces, hair and shoes, with a live preview', () => this.studio()],
+        ['Hall of Fame', 'Retired numbers and championship banners of every club', () => this.hallOfFame()],
         ['Career', 'Trophies, your rank in every job, best grades and totals', () => this.trophyRoom()],
       ],
       { sub: `${this.credits()} credits` },

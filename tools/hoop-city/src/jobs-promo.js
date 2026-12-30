@@ -29,6 +29,7 @@ export class Marketing extends World {
     this.title = 'Marketing';
     this.goal = 'Get people talking. Follow the arrow, or pick your own route.';
     this.target = Math.max(4, Math.round(this.dur / 12));
+    this.timed = 1;
     this.out(new Actor({ ...npcSpec(5), cache: 'promo', top: 0xd6336c, bottom: 0x20242c, outfit: 'casual' }), place('hall', 16, 1.6));
     this.f = [];
     this.fT = 0.2;

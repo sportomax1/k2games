@@ -146,6 +146,7 @@ export class Couch extends Walk {
     this.title = this.live ? 'Watch party' : { pre: 'Before the party', half: 'Halftime at home', post: 'After the party' }[this.key];
     this.goal = this.live ? 'Sit down and call each possession. Get up when something needs you.' : 'Follow the arrow and get the place ready.';
     this.target = this.live ? 10 : Math.max(5, Math.round(this.dur / 9));
+    this.timed = 1;
     const C = this.m.arena.color,
       v = this.venue(new LivingRoom(this.app.sel.mine, C, w => this.app.tvSet(w))),
       K = this.m.kits[0];

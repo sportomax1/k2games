@@ -1224,7 +1224,11 @@ export class BoxOffice extends Station {
     this.next();
   }
   next() {
-    const i = Math.floor(Math.random() * 4),
+    // A sold-out area gets a held-back block released, so there is always somewhere to send them.
+    this.left.forEach((q, k) => q < 4 && Math.random() < 0.35 && (this.left[k] += 12));
+    const open = [0, 1, 2, 3].filter(k => this.left[k] >= (k === 3 ? 2 : 4));
+    if (!open.length) open.push(0) && (this.left[0] += 20);
+    const i = pickOne(open),
       n = i === 3 ? 2 : 1 + Math.floor(Math.random() * 4),
       g = new T.Group();
     this.who?.forEach(a => a.dispose());
@@ -1265,12 +1269,19 @@ export class BoxOffice extends Station {
       this.miss(`$${c} is over their budget`);
       return false;
     }
+    if (this.left[i] < q.n) {
+      this.ui.toast(`${z.n} is sold out`, 'bad');
+      return false;
+    }
     this.left[i] -= q.n;
+    this.seated = (this.seated || 0) + 1;
     this.rev += c;
     this.au.cash();
     this.m.arena.highlight(z.s);
     this.after(0.9, () => this.m.arena.highlight(null));
-    i === q.i ? this.hit(`Sold ${q.n}, $${c}`, 14) : (this.good++, (this.pts += 4), this.ui.toast('Sold, but not what they pictured'));
+    i === q.i
+      ? this.hit(`Sold ${q.n}, $${c}`, 14)
+      : ((this.good += 0.5), (this.bad += 0.25), (this.streak = 0), (this.pts += 4), this.ui.toast('Sold, but not what they pictured'));
     this.next();
   }
   run(dt) {
@@ -1302,8 +1313,8 @@ export class BoxOffice extends Station {
     return {
       grade: this.grade(),
       lines: [
-        ['Parties seated', this.good],
-        ['Lost', this.bad],
+        ['Parties seated', this.seated || 0],
+        ['Lost', Math.floor(this.bad)],
         ['Gate revenue', '$' + this.rev],
       ],
     };

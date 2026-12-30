@@ -33,6 +33,7 @@ export class Store extends Walk {
     this.title = 'Team store';
     this.goal = 'You are on the register. Scan, take payment, bag it.';
     this.target = Math.max(5, Math.round(this.dur / 9));
+    this.timed = 1;
     const K = this.m.kits[this.m.homeT],
       v = this.venue(new Shop(this.app.sel.home, this.m.arena.color, K.accent || 0xffc72c)),
       g = v.group;

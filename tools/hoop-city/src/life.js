@@ -1,5 +1,6 @@
 // The building is never still. Famous faces at courtside, people up and down the aisles,
 // lines at the counters, and moments that invite you to join in.
+import { askLegend } from './rafters.js';
 import { Actor, npc, npcSpec } from './people.js';
 import { spotAt, KIOSKS, SHOPS, STANDS } from './concourse.js';
 import { FRONTS, SKY, HALL, BANKS, SECTIONS } from './ring.js';
@@ -313,6 +314,7 @@ export class Moments {
     if (q.k === 'quiz') {
       const [t, a, b, ans] = pickOne(QUIZ);
       g = { k: 'pick', t: 8, title: t, card: [['For', '5 credits']], opts: [a, b], ans };
+      if (Math.random() < 0.6) g = { ...g, ...askLegend(w.app.sel.home, pickOne) };
     }
     this.o.play(g, ok => {
       if (!ok) return (w.ui.toast('Next time'), w.au.aww());

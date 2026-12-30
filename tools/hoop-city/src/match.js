@@ -300,7 +300,7 @@ export class Match {
       if (!seen.has(m)) {
         const i = n[m.t]++,
           st = this.arena.benchSeats(m.t ? 1 : -1)[i];
-        m.h.root.visible = !!st && this.q !== 'low' && !(m.t === 0 && m.r === this.gone);
+        m.h.root.visible = !!st && (this.q !== 'low' || (this.bench1 && !m.t)) && !(m.t === 0 && m.r === this.gone);
         if (!m.h.root.visible) continue;
         m.h.root.position.set(st[0], 0, st[1] + 0.08);
         m.h.root.rotation.y = 0;

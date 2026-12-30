@@ -8,7 +8,9 @@ import { teams, roles, PHASE_NAME, abbr, nick, city, logo } from './data.js';
 import { Season } from './season.js';
 import { TROPHIES, CLUTCH } from './content.js';
 import { ThreeContest, DunkContest } from './contests.js';
-import { PlayerLive } from './roles.js';
+import { PlayerLive, halfShot } from './roles.js';
+import { FanShow, FANS, fanWins } from './fancontest.js';
+import { hangTitle, legacy } from './rafters.js';
 import { letter } from './shift.js';
 import { M } from './venues.js';
 import { clamp } from './anim.js';
@@ -287,6 +289,12 @@ export const modes = {
     if (d.seeds?.includes(d.club)) this.trophy('playoffs');
     if (d.champion === d.club) {
       this.trophy('champ');
+      if (!d.hung) {
+        d.hung = 1;
+        this.season.save();
+        hangTitle(d.club);
+        if (this.match.arena.team === d.club) this.match.arena.rafters.draw();
+      }
       if (this.mode === 'day') this.raiseTrophy();
     }
   },
@@ -426,6 +434,12 @@ export const modes = {
           ),
           card('🚀', 'Dunk contest', 'Five dunks to choose from, five judges', () => this.contestPick('dunk'), this.trophies_().dunk ? '🏆' : ''),
         ),
+        h('h3', {}, 'Fan contests'),
+        h(
+          'div.roles',
+          {},
+          FANS.map(f => card(f.icon, f.label, f.sub, () => this.startContest('fan', f.k), fanWins()[f.k] ? '✓' : '')),
+        ),
         h('h3', {}, 'Clutch moments'),
         h(
           'div.roles',
@@ -512,6 +526,7 @@ export const modes = {
   startContest(type, i) {
     this.startEvent({ type, i }, () => {
       this.phase = 'pre';
+      if (type === 'fan') return this.beginShift(i === 'shot' ? new (halfShot())(this, 'half') : new FanShow(this, 'half', i), 'fan');
       this.beginShift(new (type === 'three' ? ThreeContest : DunkContest)(this, i), 'player');
     });
   },
@@ -537,10 +552,12 @@ export const modes = {
     const again = () => (ev.type === 'clutch' ? this.startClutch(ev.c) : this.startContest(ev.type, ev.i));
     const leave = () => this.goHome().then(() => this.contests());
     if (ev.type !== 'clutch') {
-      const won = result.place === 1;
+      const fan = ev.type === 'fan' && FANS.find(f => f.k === ev.i),
+        won = result.place === 1;
+      if (won && ev.i === 'shot') write('k2-hoopcity-fan', { ...fanWins(), shot: 1 });
       this.panel(
-        won ? 'Champion' : 'Contest over',
-        ev.type === 'three' ? 'Three-point contest' : 'Dunk contest',
+        won ? (fan ? 'Winner' : 'Champion') : 'Contest over',
+        fan ? fan.label : ev.type === 'three' ? 'Three-point contest' : 'Dunk contest',
         result.lines.map(([a, b]) => kv(a, b)),
         [btn('All contests', leave), btn('Go again', again, '.cta')],
         { cls: 'slim', x: false, back: leave },
@@ -602,6 +619,41 @@ export const modes = {
       write('k2-hoopcity-totals', t);
     }
     return t;
+  },
+  // Who and what hangs from the roof, for any club.
+  hallOfFame(t = this.sel.mine) {
+    const L = legacy(t),
+      years = a => (a.length ? a.join(', ') : 'Still waiting');
+    this.panel(
+      'Hall of Fame',
+      `${teams[t][1]}. These banners hang in the arena at every home game`,
+      [
+        h(
+          'label.kv',
+          {},
+          h('span', {}, 'Club'),
+          h(
+            'select',
+            { 'aria-label': 'Club', onchange: e => this.hallOfFame(+e.target.value) },
+            teams.map((q, i) => h('option', { value: i, selected: i === t }, `${q[1]}`)),
+          ),
+        ),
+        h('h3', {}, 'Retired numbers'),
+        h(
+          'div.roles',
+          {},
+          L.hall.map(p =>
+            h('div.role', {}, h('i', {}, '#' + p.n), h('b', {}, p.name), h('em', {}, p.pos), h('small', {}, `${p.from}–${p.to}. ${p.why}`)),
+          ),
+        ),
+        h('h3', {}, 'Banners'),
+        kv('World champions', years(L.titles)),
+        kv('Conference champions', years(L.conf)),
+        L.mine.length ? kv('Won by you', years(L.mine)) : h('p', {}, 'Win the season with this club and your own banner goes up.'),
+      ],
+      [btn('Done', () => this.ui.close(), '.cta')],
+      { cls: 'wide' },
+    );
   },
   trophyRoom() {
     const all = this.trophies_();

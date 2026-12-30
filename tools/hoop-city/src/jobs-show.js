@@ -296,6 +296,8 @@ export function halfCourt(Drill) {
     result() {
       return {
         grade: clamp(30 + this.good * 18 - this.bad * 3, 0, 100),
+        // The last one is the one that counts.
+        place: this.cash >= 500 ? 1 : 2,
         lines: [
           ['Shots made', this.good],
           ['Winnings', '$' + this.cash],
@@ -316,7 +318,7 @@ export class DJLive extends Walk {
   setup() {
     this.title = 'Arena DJ';
     this.goal = 'Watch the game, pull the right record and drop it.';
-    this.target = 7;
+    this.target = 11;
     this.keepShoot = true;
     const g = (this.g = new T.Group()),
       col = this.m.arena.color;
