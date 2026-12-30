@@ -17,6 +17,8 @@ import { menusMixin } from './menus.js';
 import { modes } from './modes.js';
 import { panels } from './panels.js';
 import { tvMixin } from './tv.js';
+import { roveMixin, place } from './world.js';
+import { guide } from './ring.js';
 import * as T from 'three';
 
 const V = new T.Vector3();
@@ -292,8 +294,10 @@ class App {
       return;
     }
     if (s === 'camera') return this.venue ? this.tvCycle() : this.cycleCam();
-    if (s === 'shoot' && this.shift?.hands && !this.shift.keepShoot) return this.shift.hands.down(this.shift.hands.cur.x, this.shift.hands.cur.y);
-    this.shift?.down(s, 0);
+    if (s === 'shoot' && !this.roving && this.shift?.hands && !this.shift.keepShoot)
+      return this.shift.hands.down(this.shift.hands.cur.x, this.shift.hands.cur.y);
+    if (s === 'roam') return this.roveKey();
+    this.act?.down(s, 0);
   }
   down2(s) {
     if (!this.day.two || this.intro || this.ui.modal || this.match?.rep) return;
@@ -302,18 +306,18 @@ class App {
   choice(i, pad) {
     this.audio.start();
     if (this.intro || this.ui.modal) return;
-    const c = this.shift?.controls?.().choices;
+    const c = this.act?.controls?.().choices;
     if (c && (i >= c.length || c[i].off)) return;
-    if (!c && this.shift?.hands && pad) {
+    if (!c && this.act?.hands && pad) {
       const d = [
         [0, -1],
         [1, 0],
         [0, 1],
         [-1, 0],
       ][i];
-      return d && this.shift.hands.jump(...d);
+      return d && this.act.hands.jump?.(...d);
     }
-    this.shift?.choice(i);
+    this.act?.choice(i);
   }
   get zoomRange() {
     return this.photo ? [0.25, 2.2] : [0.6, 1.6];
@@ -324,12 +328,12 @@ class App {
     let pd = 0;
     const kind = e => (e.pointerType === 'mouse' ? 'mouse' : 'touch');
     // While a job uses its hands, presses go there first and only then to the camera.
-    const hands = () => (this.ui.modal || this.intro || this.photo ? null : this.shift?.hands);
+    const hands = () => (this.ui.modal || this.intro || this.photo ? null : this.act?.hands);
     let hid = null;
     const lift = e => {
       if (e.pointerId !== hid) return;
       hid = null;
-      this.shift?.hands?.up();
+      this.act?.hands?.up();
     };
     c.addEventListener('pointerdown', e => {
       this.audio.start();
@@ -428,7 +432,7 @@ class App {
     for (const e of ev) {
       m.event(e, sim);
       if (!home) {
-        s?.event(e);
+        this.act?.event(e);
         this.pickEvent(e);
         this.call(e);
       }
@@ -443,8 +447,10 @@ class App {
     }
     if (!paused && s && !this.intro && this.shift === s) {
       s.t += dt;
-      s.hands?.update(dt);
-      s.update(dt);
+      const r = this.roving;
+      if (r) r.t += dt;
+      else s.hands?.update(dt);
+      (r || s).update(dt);
       if (this.shift === s) {
         const L = this.left();
         if (s.fin || (L === 0 && !s.fly && !s.tapHold)) this.finishShift();
@@ -479,7 +485,7 @@ class App {
     if (this.venue) {
       if (!paused) this.venue.update(dt);
       this.tvTick(paused ? 0 : dt, !run);
-    } else m.update(paused ? 0 : dt, sim, { ring: this.shift?.ring && this.opt.ring && !this.intro, frozen: !run });
+    } else m.update(paused ? 0 : dt, sim, { ring: this.shift?.ring && !this.roving && this.opt.ring && !this.intro, frozen: !run });
     this.confetti?.(dt);
     this.audio.crowd(
       this.venue
@@ -531,13 +537,13 @@ class App {
           2.2,
         ],
       });
-    } else if (!this.intro) this.shift.camera(dt);
+    } else if (!this.intro) this.act.camera(dt);
   }
   draw(dt) {
     const s = this.shift,
       cam = this.stage.camera;
     cam.updateMatrixWorld();
-    if (!this.ui.modal && s && !this.intro) this.ui.controls(this.match.rep && !s.tape ? { slots: { shoot: 'Skip replay' } } : s.controls());
+    if (!this.ui.modal && s && !this.intro) this.ui.controls(this.match.rep && !s.tape ? { slots: { shoot: 'Skip replay' } } : this.act.controls());
     else if (this.intro) this.ui.controls({ slots: { shoot: 'Skip intro' } });
     else if (!s) this.ui.controls({});
     this.hud();
@@ -565,11 +571,12 @@ class App {
   }
 }
 // Object.assign would run the getters, so copy property descriptors instead.
-for (const mixin of [showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin])
+for (const mixin of [showMixin, dayMixin, hudMixin, menusMixin, modes, panels, tvMixin, roveMixin])
   Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(mixin));
 
 const app = new App();
 window.hoopCity = app;
+app.ring = { guide, place };
 app.start().catch(e => {
   console.error(e);
   const p = document.querySelector('#boot p');

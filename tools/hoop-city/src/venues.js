@@ -193,9 +193,104 @@ export const FOOD = {
     add(g, mergeBoxes(k), M(0xffffff, 0.5));
     return g;
   },
+  // n: how far along it is, from the bottom bun up.
+  burger(n = 5) {
+    const g = new T.Group(),
+      bun = M(0xc98a3e, 0.6);
+    if (n > 0) add(g, cyl(0.062, 0.056, 0.022, 30), bun, 0, 0.012, 0);
+    if (n > 1) add(g, cyl(0.064, 0.064, 0.02, 28), M(0x4a2415, 0.7), 0, 0.034, 0);
+    if (n > 2) add(g, rbox(0.108, 0.006, 0.108, 0.003), M(0xffb321, 0.4), 0, 0.048, 0, 0, 0.6);
+    if (n > 3) {
+      const l = add(g, new T.TorusGeometry(0.052, 0.014, 8, 34), M(0x58a83a, 0.7), 0, 0.056, 0, PI / 2),
+        q = l.geometry.attributes.position;
+      for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) * 0.5 + Math.sin(i * 2.1) * 0.005);
+      l.geometry.computeVertexNormals();
+      add(g, cyl(0.05, 0.05, 0.008, 28), M(0xc9382c, 0.4), 0, 0.062, 0);
+    }
+    if (n > 4) {
+      add(g, new T.SphereGeometry(0.064, 34, 14, 0, 7, 0, PI / 2), bun, 0, 0.066, 0).scale.y = 0.62;
+      const r = rng(5),
+        k = [];
+      for (let i = 0; i < 26; i++) {
+        const a = r() * 6.28,
+          e = 0.35 + r() * 1.1;
+        k.push(
+          new T.SphereGeometry(0.0032, 6, 5).translate(
+            Math.cos(a) * Math.cos(e) * 0.064,
+            0.066 + Math.sin(e) * 0.041,
+            Math.sin(a) * Math.cos(e) * 0.064,
+          ),
+        );
+      }
+      add(g, mergeBoxes(k), M(0xf7ecd0, 0.7));
+    }
+    return g;
+  },
+  // cheese: 0 to 1, top: jalapeños on
+  nachos(cheese = 1, top = 1) {
+    const g = new T.Group(),
+      r = rng(9),
+      k = [];
+    add(g, rbox(0.19, 0.03, 0.14, 0.012), M(0xf2f4f7, 0.6), 0, 0.015, 0);
+    for (let i = 0; i < 26; i++) {
+      const e = new T.CylinderGeometry(0.03, 0.03, 0.004, 3);
+      e.rotateX(r() * 1.4 - 0.7)
+        .rotateY(r() * 6)
+        .rotateZ(r() * 1.2 - 0.6);
+      k.push(e.translate((r() - 0.5) * 0.12, 0.04 + r() * 0.03, (r() - 0.5) * 0.08));
+    }
+    add(g, mergeBoxes(k), M(0xe9b44c, 0.8));
+    if (cheese > 0.05) add(g, new T.SphereGeometry(0.06, 26, 12), M(0xffa91f, 0.25), 0, 0.062, 0).scale.set(1.05 * cheese, 0.34, 0.75 * cheese);
+    if (top)
+      for (let i = 0; i < 6; i++)
+        add(g, new T.TorusGeometry(0.011, 0.004, 6, 14), M(0x3f8f34, 0.5), Math.cos(i * 1.7) * 0.036, 0.084, Math.sin(i * 1.7) * 0.024, PI / 2);
+    return g;
+  },
+  fries() {
+    const g = new T.Group(),
+      r = rng(4),
+      k = [];
+    add(g, rbox(0.1, 0.1, 0.05, 0.012), M(0xc9242b, 0.6), 0, 0.05, 0);
+    for (let i = 0; i < 24; i++)
+      k.push(
+        new T.BoxGeometry(0.009, 0.08, 0.009)
+          .rotateZ(r() * 0.4 - 0.2)
+          .rotateX(r() * 0.3 - 0.15)
+          .translate((r() - 0.5) * 0.078, 0.108 + r() * 0.022, (r() - 0.5) * 0.03),
+      );
+    add(g, mergeBoxes(k), M(0xf4c451, 0.7));
+    return g;
+  },
+  icecream(n = 1) {
+    const g = new T.Group(),
+      pts = [];
+    add(g, cyl(0.035, 0.012, 0.1, 24), M(0xd39a52, 0.85), 0, 0.05, 0);
+    for (let i = 0; i <= 60 * n; i++) {
+      const u = i / 60,
+        a = u * 19;
+      pts.push(new T.Vector3(Math.cos(a) * 0.024 * (1 - u), 0.108 + u * 0.07, Math.sin(a) * 0.024 * (1 - u)));
+    }
+    if (pts.length > 4) add(g, new T.TubeGeometry(new T.CatmullRomCurve3(pts), 90, 0.0165, 10), M(0xfff4e2, 0.35));
+    return g;
+  },
 };
 
 export class Kitchen extends Venue {
+  prices(P) {
+    const N = {
+        burger: 'BURGER',
+        nachos: 'NACHOS',
+        fries: 'FRIES',
+        icecream: 'ICE CREAM',
+        popcorn: 'POPCORN',
+        hotdog: 'HOT DOG',
+        soda: 'SODA',
+        pretzel: 'PRETZEL',
+      },
+      L = Object.keys(N).map(k => `${N[k]} ${P[k]}`);
+    this.menu.clear();
+    this.menu.add(sign([L.slice(0, 4).join('    '), L.slice(4).join('    ')], 5, 0.9, '#11151c', '#ffe9b8'));
+  }
   constructor(club, color) {
     super(club);
     const g = this.group,
@@ -204,14 +299,15 @@ export class Kitchen extends Venue {
       C = css(color);
     room(g, 16, 12, 4.2, new T.MeshStandardMaterial({ map: tiles('#8d9299', '#838890'), roughness: 0.4 }), M(0x5c636e, 0.85), -1.5);
     g.children[0].material.map.repeat.set(8, 6);
-    add(g, rbox(5.4, 0.95, 0.8, 0.03), M(color, 0.55), 0, 0.475, -0.45);
-    add(g, rbox(5.6, 0.06, 0.98, 0.025), M(0xe7e9ec, 0.22, 0.1), 0, 0.98, -0.45);
+    add(g, rbox(7.4, 0.95, 0.8, 0.03), M(color, 0.55), -0.6, 0.475, -0.45);
+    add(g, rbox(7.6, 0.06, 0.98, 0.025), M(0xe7e9ec, 0.22, 0.1), -0.6, 0.98, -0.45);
     const s1 = sign(['HOOP CITY EATS'], 4.4, 0.7, C);
     s1.position.set(0, 3.35, -7.42);
     g.add(s1);
-    const mb = sign(['POPCORN 6    HOT DOG 7', 'SODA 4    PRETZEL 5'], 3.4, 0.9, '#11151c', '#ffe9b8');
-    mb.position.set(0, 2.45, -7.42);
-    g.add(mb);
+    this.menu = new T.Group();
+    this.menu.position.set(0, 2.4, -7.42);
+    g.add(this.menu);
+    this.prices({ burger: 11, nachos: 9, fries: 6, icecream: 5, popcorn: 6, hotdog: 7, soda: 4, pretzel: 5 });
     for (const x of [-5.4, 5.4]) {
       const p = sign([logo(teams[club][0]), nick(club)], 1.9, 2.4, C, '#fff', { size: 0.7 });
       p.position.set(x, 1.8, -7.41);
@@ -301,8 +397,86 @@ export class Kitchen extends Venue {
       0,
     ).castShadow = false;
     add(pw, cyl(0.12, 0.24, 0.08, 32), M(0xd8a640, 0.3, 0.7), 0, 0.69, 0);
+    // Two side counters and an island in the middle: the hot kitchen.
+    const top = M(0xe7e9ec, 0.22, 0.1),
+      body = M(0x3a424d, 0.5, 0.3);
+    for (const [x, z, w, d] of [
+      [-4.45, 1.8, 0.9, 3.7],
+      [4.45, 1.8, 0.9, 3.7],
+      [0, 2.1, 2.7, 0.8],
+    ]) {
+      add(g, rbox(w, 0.92, d, 0.03), body, x, 0.46, z);
+      add(g, rbox(w + 0.08, 0.06, d + 0.08, 0.02), top, x, 0.96, z);
+    }
+    pc.position.set(-4.4, 0.99, 0.6);
+    pc.rotation.y = PI / 2;
+    gr.position.set(-4.37, 0.99, 1.85);
+    gr.rotation.y = PI / 2;
+    sf.position.set(4.4, 0.99, 0.6);
+    sf.rotation.y = -PI / 2;
+    pw.position.set(4.4, 0.99, 1.85);
+    // fryer: a basket on an arm over hot oil
+    const fr = (this.fry = new T.Group());
+    fr.position.set(-4.4, 0.99, 3.1);
+    fr.rotation.y = PI / 2;
+    g.add(fr);
+    add(fr, rbox(0.62, 0.2, 0.5, 0.02), steel, 0, 0.1, 0);
+    add(fr, rbox(0.52, 0.01, 0.4, 0.004), M(0xd99a2b, 0.1), 0, 0.2, 0);
+    this.basket = new T.Group();
+    add(this.basket, rbox(0.34, 0.14, 0.26, 0.01), new T.MeshStandardMaterial({ color: 0xaab2bb, wireframe: true }), 0, 0, 0);
+    add(this.basket, cyl(0.012, 0.012, 0.34, 10), dark, 0, 0.06, 0.28, PI / 2 - 0.3);
+    this.chips = add(this.basket, rbox(0.3, 0.09, 0.22, 0.02), M(0xf6e3a1, 0.8), 0, 0, 0);
+    this.basket.position.y = 0.4;
+    fr.add(this.basket);
+    // soft-serve machine
+    const ic = (this.ice = new T.Group());
+    ic.position.set(4.4, 0.99, 3.1);
+    ic.rotation.y = -PI / 2;
+    g.add(ic);
+    add(ic, rbox(0.5, 0.74, 0.42, 0.04), M(0xf3f5f7, 0.3), 0, 0.37, -0.06);
+    add(ic, rbox(0.4, 0.2, 0.02, 0.01), M(0xf08fb3, 0.4), 0, 0.6, 0.155);
+    add(ic, cyl(0.022, 0.014, 0.08, 16), steel, 0, 0.42, 0.2);
+    add(ic, cyl(0.01, 0.01, 0.14, 10), dark, 0, 0.5, 0.22, 0.4);
+    this.cone = new T.Group();
+    this.cone.position.set(0, 0.2, 0.2);
+    ic.add(this.cone);
+    // griddle, and the board where burgers come together
+    const gd = (this.griddle = new T.Group());
+    gd.position.set(-0.75, 0.99, 2.1);
+    g.add(gd);
+    add(gd, rbox(0.62, 0.1, 0.56, 0.02), steel, -0.22, 0.05, 0);
+    add(gd, rbox(0.56, 0.014, 0.48, 0.005), M(0x24282e, 0.35, 0.6), -0.22, 0.105, 0);
+    add(gd, rbox(0.36, 0.03, 0.42, 0.01), M(0xb98a55, 0.7), 0.36, 0.015, 0);
+    this.build = new T.Group();
+    this.build.position.set(0.36, 0.032, 0.02);
+    this.build.scale.setScalar(1.5);
+    gd.add(this.build);
+    // chip warmer and cheese pump
+    const nc = (this.nach = new T.Group());
+    nc.position.set(0.75, 0.99, 2.1);
+    g.add(nc);
+    add(nc, rbox(0.34, 0.46, 0.34, 0.02), M(0xdff1ff, 0.04, 0, { transparent: true, opacity: 0.16, depthWrite: false }), 0.36, 0.25, 0).castShadow =
+      false;
+    add(nc, rbox(0.36, 0.05, 0.36, 0.02), M(0xc0262b, 0.4), 0.36, 0.49, 0);
+    add(
+      nc,
+      new T.SphereGeometry(0.16, 20, 12),
+      new T.MeshStandardMaterial({ color: 0xe9b44c, roughness: 0.9, bumpMap: tiles('#fff', '#666', 18, 256), bumpScale: 5 }),
+      0.36,
+      0.1,
+      0,
+    ).scale.y = 0.9;
+    add(nc, cyl(0.09, 0.09, 0.24, 28), steel, -0.32, 0.12, 0);
+    add(nc, cyl(0.012, 0.012, 0.14, 10), steel, -0.32, 0.3, 0);
+    add(nc, cyl(0.012, 0.012, 0.18, 10), steel, -0.24, 0.35, 0, 0, 0, PI / 2);
+    this.pump = add(nc, cyl(0.035, 0.035, 0.03, 18), M(0xffb321, 0.4), -0.32, 0.39, 0);
+    this.dish = new T.Group();
+    this.dish.position.set(-0.05, 0.005, 0.05);
+    this.dish.scale.setScalar(1.35);
+    nc.add(this.dish);
     // tray
     this.tray = new T.Group();
+    this.tray.visible = false;
     this.tray.position.set(0.05, 1.015, -0.2);
     g.add(this.tray);
     add(this.tray, rbox(0.56, 0.02, 0.36, 0.009), M(color, 0.5), 0, 0.01, 0);

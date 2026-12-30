@@ -80,8 +80,8 @@ export class Walk extends Station {
     let best = null,
       m = 90;
     for (const s of this.spots) {
-      if (s.label && !s.label()) continue;
-      V.set(this.sx(s), s.y * 0.6, this.sz(s)).project(this.app.stage.camera);
+      if (this.hid(s) || (s.label && !s.label())) continue;
+      V.set(this.sx(s), s.y * 0.6 + (s.gy || 0), this.sz(s)).project(this.app.stage.camera);
       const d = Math.hypot((V.x * 0.5 + 0.5) * innerWidth - x, (0.5 - V.y * 0.5) * innerHeight - y);
       if (d < m) {
         m = d;
@@ -109,6 +109,15 @@ export class Walk extends Station {
     this.au.tone(620, 0.1, { v: 0.1 });
     this.mates.forEach(m => m.call());
     this.ui.toast(`${this.mates.map(m => m.name).join(' and ')} ${this.mates.length > 1 ? 'are' : 'is'} on it`, 'good');
+  }
+  // Spots on another level or in another room are out of reach.
+  hid() {
+    return false;
+  }
+  // Stick to world directions. Seen from the far side of the court, left and right swap over.
+  stick(I) {
+    const fl = this.o.flip ? -1 : 1;
+    return [I.move.x * fl, I.move.y * fl];
   }
   sx(s) {
     return typeof s.x === 'function' ? s.x() : s.x;
@@ -177,41 +186,12 @@ export class Walk extends Station {
     this.mates?.forEach(m => m.update(dt));
     this.mark(dt);
   }
-  steer(dt) {
-    const I = this.app.input,
-      o = this.o,
-      stop = this.work || this.frozen;
-    // Seen from the far side of the court, left and right swap over.
-    const fl = o.flip ? -1 : 1;
-    let x = I.move.x * fl,
-      z = I.move.y * fl;
-    if (Math.hypot(x, z) > 0.15) this.goal2 = null;
-    else if (this.goal2 && !stop) {
-      const g = this.goal2;
-      if (g.s) {
-        g.x = this.sx(g.s);
-        g.z = this.sz(g.s);
-      }
-      const [wx, wz] = this.way(g.x, g.z),
-        dx = wx - this.x,
-        dz = wz - this.z,
-        d = Math.hypot(dx, dz);
-      g.t += dt;
-      if (g.s && this.at === g.s && this.dist(g.s) < g.s.r * 0.8) {
-        this.goal2 = null;
-        this.use();
-      } else if ((d < 0.12 && wx === g.x && wz === g.z) || g.t > 12) this.goal2 = null;
-      else {
-        x = dx / Math.max(d, 0.5);
-        z = dz / Math.max(d, 0.5);
-      }
-    } else x = z = 0;
-    const v = o.speed * (I.sprint ? 1.45 : 1) * (this.slow || 1) * (stop ? 0 : 1),
-      e = 1 - Math.exp(-dt * 11);
-    this.vx += (x * v - this.vx) * e;
-    this.vz += (z * v - this.vz) * e;
-    const ox = this.x,
-      oz = this.z;
+  route(x, z) {
+    return this.way(x, z);
+  }
+  // Walls, furniture and the edge of the job.
+  place(dt, ox, oz) {
+    const o = this.o;
     this.x = clamp(this.x + this.vx * dt, o.box[0], o.box[2]);
     this.z = clamp(this.z + this.vz * dt, o.box[1], o.box[3]);
     const r = 0.3;
@@ -231,9 +211,44 @@ export class Walk extends Station {
       }
     }
     this.bound?.();
+  }
+  steer(dt) {
+    const I = this.app.input,
+      o = this.o,
+      stop = this.work || this.frozen;
+    let [x, z] = this.stick(I);
+    if (Math.hypot(x, z) > 0.15) this.goal2 = null;
+    else if (this.goal2 && !stop) {
+      const g = this.goal2;
+      if (g.s) {
+        g.x = this.sx(g.s);
+        g.z = this.sz(g.s);
+      }
+      const [wx, wz] = this.route(g.x, g.z, g.s),
+        dx = wx - this.x,
+        dz = wz - this.z,
+        d = Math.hypot(dx, dz);
+      g.t += dt;
+      if (g.s && this.at === g.s && this.dist(g.s) < g.s.r * 0.8) {
+        this.goal2 = null;
+        this.use();
+      } else if ((d < 0.12 && wx === g.x && wz === g.z) || g.t > 12) this.goal2 = null;
+      else {
+        x = dx / Math.max(d, 0.5);
+        z = dz / Math.max(d, 0.5);
+      }
+    } else x = z = 0;
+    const v = o.speed * (I.sprint ? 1.45 : 1) * (this.slow || 1) * (stop ? 0 : 1),
+      e = 1 - Math.exp(-dt * 11);
+    this.vx += (x * v - this.vx) * e;
+    this.vz += (z * v - this.vz) * e;
+    const ox = this.x,
+      oz = this.z;
+    this.place(dt, ox, oz);
     const m = this.me,
-      rx = (this.x - ox) / Math.max(dt, 0.001),
-      rz = (this.z - oz) / Math.max(dt, 0.001),
+      ride = this.ride || [0, 0],
+      rx = (this.x - ox - ride[0]) / Math.max(dt, 0.001),
+      rz = (this.z - oz - ride[1]) / Math.max(dt, 0.001),
       sp = Math.hypot(rx, rz);
     if (sp > 0.35) m.yaw = Math.atan2(rx, rz);
     else if (this.at && (this.work || this.actT > 0))
@@ -258,7 +273,7 @@ export class Walk extends Station {
     let best = null,
       bd = 9;
     for (const q of this.spots) {
-      if (q.label && !q.label()) continue;
+      if (this.hid(q) || (q.label && !q.label())) continue;
       const dx = this.sx(q) - this.x,
         dz = this.sz(q) - this.z,
         d = Math.hypot(dx, dz);
@@ -292,11 +307,11 @@ export class Walk extends Station {
   mark() {
     const g = this.work ? null : this.want?.();
     this.arrow.visible = !!g;
-    if (g) this.arrow.position.set(this.sx(g), (g.y || 1.5) + 0.25 + Math.sin(this.t * 5) * 0.07 + (this.o.y || 0), this.sz(g));
-    this.comp.visible = !!g && this.dist(g) > 2.2;
+    if (g) this.arrow.position.set(this.sx(g), (g.y || 1.5) + 0.25 + Math.sin(this.t * 5) * 0.07 + (g.gy ?? this.o.y ?? 0), this.sz(g));
+    this.comp.visible = !!g && (this.hid(g) || this.dist(g) > 2.2);
     if (g) {
-      const [x, z] = this.way(this.sx(g), this.sz(g));
-      this.comp.position.set(this.x, 0.03 + (this.o.y || 0), this.z);
+      const [x, z] = this.route(this.sx(g), this.sz(g), g);
+      this.comp.position.set(this.x, 0.05 + (this.o.y || 0), this.z);
       this.comp.rotation.y = Math.atan2(x - this.x, z - this.z);
     }
     this.disc.visible = !!this.at;
@@ -328,7 +343,7 @@ export class Walk extends Station {
     s.z += (tz - s.z) * e;
     const k = port ? c.port || 1.3 : 1;
     cam.position.set(s.x, c.h * zoom * k, s.z + c.d * zoom * k);
-    cam.lookAt(s.x, 0.9, s.z - (c.ahead ?? 0.6));
+    cam.lookAt(s.x, c.ly ?? 0.9, s.z - (c.ahead ?? 0.6));
     cam.fov = port ? Math.min(74, c.f * 1.3) : c.f;
     cam.updateProjectionMatrix();
   }
@@ -368,6 +383,26 @@ export class Floor extends Walk {
       if (a < b) this.x += Math.min(a, st) * Math.sign(this.x || 1);
       else this.z += Math.min(b, st);
     };
+  }
+  // Keep pushing at the edge of the job and you simply walk off it. See world.js.
+  place(dt, ox, oz) {
+    const nx = this.x + this.vx * dt,
+      nz = this.z + this.vz * dt,
+      [bx, bz, cx, cz] = this.o.box;
+    super.place(dt, ox, oz);
+    const I = this.app.input.move,
+      out = nx < bx || nx > cx || nz < bz || nz > cz,
+      line = this.closed && Math.hypot(this.x - nx, this.z - nz) > 0.02 && Math.abs(nx) < 14.75 && nz < 8.15 && !out;
+    this.leanT = (out || line) && Math.hypot(I.x, I.y) > 0.6 && !this.work ? (this.leanT || 0) + dt : 0;
+    if (this.leanT > 0.45) {
+      this.leanT = 0;
+      this.app.rove?.();
+    }
+  }
+  // Is this where the job happens?
+  zone(x, z) {
+    const [bx, bz, cx, cz] = this.o.box;
+    return x >= bx - 0.02 && x <= cx + 0.02 && z >= bz - 0.02 && z <= cz + 0.02 && !(this.closed && Math.abs(x) < 14.7 && z < 8.1 && z > -7.9);
   }
   // Shows may use the floor while play is stopped.
   get closed() {

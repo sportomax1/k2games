@@ -98,6 +98,18 @@ export const PRESS = {
     ['What is the secret to a smooth night?', 'How were the aisles?'],
     ['“Know the sections and wait for a whistle.”', '“Point in a general direction.”', '“Let them sit anywhere.”'],
   ],
+  cfo: [
+    ['How do you set a fair price?', 'Did the numbers add up?'],
+    ['“Follow demand, and never run out.”', '“Whatever they will pay.”', '“I rounded everything up.”'],
+  ],
+  maintenance: [
+    ['What breaks first on a big night?', 'Is everything working?'],
+    ['“Escalators. That’s why I start there.”', '“If it moves, I hit it.”', '“I turned off the alarms.”'],
+  ],
+  intern: [
+    ['What do you want to learn tonight?', 'Which job was the hardest?'],
+    ['“All of it. Put me anywhere.”', '“Where the snacks are.”', '“I hid in the upper deck.”'],
+  ],
   gm: [
     ['What are your priorities tonight?', 'Did the money go to the right place?'],
     ['“Fund what the night actually needs.”', '“Spend all of it.”', '“I didn’t check on the players.”'],
@@ -152,6 +164,7 @@ export function objectives(role, key) {
       if (live)
         return [
           handled(12, '%n good calls'),
+          line('Baskets posted', 6, 'Post 6 baskets'),
           clean(3),
           { t: 'Lose less than 6 seconds', test: r => parseFloat(r.lines.find(l => l[0] === 'Time lost')?.[1]) < 6 },
         ];
@@ -162,6 +175,16 @@ export function objectives(role, key) {
     case 'replay':
       if (live) return [line('Replays cut', 3, 'Cut 3 replays'), handled(8, '%n good marks and cuts'), clean(3)];
       return [grade(76, 'B'), grade(90, 'A')];
+    case 'maintenance':
+      return [handled(3, 'Finish %n repairs'), handled(5, 'Finish %n repairs'), clean(0)];
+    case 'cfo':
+      return [
+        line('Share of the best possible', 70, 'Make 70% of the best possible profit'),
+        line('Happy fans', 70, 'Keep 70% of fans happy'),
+        { t: 'Never sell out', test: r => parseFloat(r.lines.find(l => l[0] === 'Sell-outs')?.[1]) === 0 },
+      ];
+    case 'intern':
+      return [line('Areas tried', 3, 'Try 3 areas'), line('Areas tried', 5, 'Try 5 areas'), line('Departments', 3, 'Help 3 different departments')];
     case 'gm':
       if (live || key === 'post') break;
       return [
@@ -335,7 +358,17 @@ export const CONTROLS = {
     pre: [...WALK('Hold to record'), ['pass', 'Zoom']],
     all: DRAG('Draw on the screen, move clips'),
   },
-  concessions: { all: [...WALK('Take food, hold to pour, serve'), ['camera', 'Game picture size']] },
+  maintenance: { all: [...WALK('Hold and let go in the green, or tap to test'), ['num', 'Pick a tool'], ['skill', 'Radio your partner']] },
+  cfo: {
+    all: [
+      ['move', 'Walk between desks'],
+      ['shoot', 'Raise the price'],
+      ['pass', 'Lower the price'],
+      ['skill', 'Order stock'],
+    ],
+  },
+  intern: { all: [...WALK('Help out at the area you are standing in'), ['roam', 'Leave that job early']] },
+  concessions: { all: [...WALK('Grill, flip, build, pour, pump, serve'), ['camera', 'Game picture size']] },
   parking: { all: [...WALK('Lead, park, wave cars out'), ['camera', 'Game picture size']] },
   store: { all: [...WALK('Take, hand over, ring it up'), ['camera', 'Game picture size']] },
   assistant: { half: DRAG('Move ice, water and tape to where it hurts'), all: WALK('Take supplies, hand them over') },
@@ -344,6 +377,7 @@ export const CONTROLS = {
       ['shoot', 'Start and stop the clock'],
       ['pass', 'Reset the shot clock to 24'],
       ['skill', 'Reset it to 14'],
+      ['num', 'Post 1, 2 or 3 points'],
       ['move', 'Step to the horn or the foul paddles'],
     ],
     all: WALK('Hold to run the clock, let go on the mark'),
@@ -447,8 +481,17 @@ export const BRIEF = {
     post: 'Put the night’s clips in order, then draw up the big play.',
   },
   concessions: {
-    all: 'Run the kitchen: grab food, pour sodas, scoop popcorn and carry it to the right customer. The game is on the screens above.',
+    all: 'You cook it and you serve it. Grill and flip patties, build burgers, pump cheese on nachos, lift fries when they are golden, then carry the tray to the right customer.',
     half: 'The whole concourse is hungry at once.',
+  },
+  maintenance: {
+    all: 'Calls come in from every level. Follow the arrow, ride the escalators, bring the right tool and fix it by hand. A stopped escalator still works as stairs.',
+  },
+  cfo: {
+    all: 'Four desks: tickets, food, parking and merch. Demand moves all night. Raise a price when the line is long, cut it when buyers leave, and order before you run out. Your prices show up at the counter and in the store.',
+  },
+  intern: {
+    all: 'Your badge opens every door. Walk up to any area and you take over its job for about 40 seconds, then move on. You are graded on how many areas you try, how different they are, and how well you do.',
   },
   parking: {
     pre: 'Meet cars at the gate and lead them on foot to a bay in the right zone, up to three at a time.',
@@ -474,7 +517,7 @@ export const BRIEF = {
   },
   clock: {
     pre: 'Test the clocks at both baskets and at the table. Hold to run, let go on the mark.',
-    live: 'The real clock listens to you. Start it on the catch, stop it on the whistle, and reset the shot clock to 24 on a new possession or 14 on an offensive rebound. In dead time, sound the horn and show the foul paddles.',
+    live: 'The real clock listens to you. Start it on the catch, stop it on the whistle, and reset the shot clock to 24 on a new possession or 14 on an offensive rebound. Post every basket: the board only shows what you put up. In dead time, sound the horn and show the foul paddles.',
   },
   stats: {
     live: 'Each team has its own screen. When something happens, step to that team’s screen, pick the player and log what they did. At a timeout, run the sheet to the coach.',

@@ -6,6 +6,7 @@ import { makeShift, Watch, press } from './roles.js';
 import { letter } from './shift.js';
 import { SLOT_NAMES, keyName } from './input.js';
 import { objectives, CONTROLS, BRIEF } from './content.js';
+import { conduct } from './world.js';
 import { clamp } from './anim.js';
 import { save, TIED } from './store.js';
 
@@ -245,6 +246,7 @@ export const dayMixin = {
     this.ui.root.classList.toggle('venue', !!s.v);
   },
   clearShift(keep) {
+    this.roveEnd();
     const s = this.shift;
     if (s) {
       try {
@@ -252,6 +254,9 @@ export const dayMixin = {
         s.hands?.dispose();
         s.hands = null;
         s.note?.remove();
+        // Stopped in the middle of an intern's stint: the intern goes too.
+        s.internOf?.end();
+        s.internOf?.note?.remove();
       } catch (e) {
         console.error(e);
       }
@@ -287,7 +292,9 @@ export const dayMixin = {
     const s = this.shift;
     if (!s || s.closing) return;
     s.closing = 1;
+    if (s.internOf) return s.internOf.back(s);
     const r = s.result();
+    if (r) conduct(r, s.trouble);
     if (r?.lines && s.team) r.lines.push(['Done by coworkers', s.team]);
     const role = s.role;
     const k = this.phase;
@@ -341,7 +348,7 @@ export const dayMixin = {
     const foot = practice
       ? [btn('Home', () => this.goHome()), btn('Run it again', () => this.practice(), '.cta')]
       : [
-          btn(live ? 'Another round' : 'Redo shift', again, '', live && over),
+          btn(live ? 'Another round' : 'Redo shift', again, '', (live && over) || this.day.banned === k),
           btn(live && !over ? 'Sim to ' + (k === 'live1' ? 'halftime' : 'the final') : 'Continue', go, '.cta'),
         ];
     const where = practice ? 'practice gym' : PHASE_NAME[k].toLowerCase();

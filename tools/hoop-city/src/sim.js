@@ -734,6 +734,33 @@ export class Sim {
       S.ball.owner = -1;
     }
   }
+  // Somebody who is not playing walks into the game: play stops and picks up where it was.
+  interrupt(delay = 1.8) {
+    const S = this.S;
+    if (!['live', 'inbound'].includes(S.phase)) return S.phase === 'dead';
+    this.ev('whistle', { why: 'court' });
+    S.pl.forEach(p => (p.act = p.shot = null));
+    S.ball.mode = 'dead';
+    S.ball.owner = -1;
+    S.ball.sh = null;
+    this.dead('trespass', { f: 'inbound', a: [S.poss, this.sideSpot(S.ball.x)] }, delay);
+    return true;
+  }
+  // One shot for the other team, then the game carries on from where it stopped.
+  technical(t) {
+    const S = this.S;
+    if (S.phase !== 'dead' && !this.interrupt()) return false;
+    if (S.phase !== 'dead' || S.next?.f === 'techShot') return false;
+    const on = S.pl.filter(p => p.t !== t).sort((a, b) => this.R(b).freeThrow - this.R(a).freeThrow)[0];
+    S.tf[t]++;
+    this.ev('technical', { team: t });
+    this.dead('foul', { f: 'techShot', a: [this.idx(on), S.next || { f: 'inbound', a: [S.poss, this.sideSpot(S.ball.x)] }] }, 2.2);
+    return true;
+  }
+  techShot(shooter, keep) {
+    this.freeThrows(shooter, 1);
+    this.S.ft.keep = keep;
+  }
   violation(type, p) {
     const S = this.S;
     this.st(p).to++;
@@ -1381,7 +1408,10 @@ export class Sim {
           this.ev('ft', { made: true, p: f.p, team: p.t });
         } else this.ev('ft', { made: false, p: f.p, team: p.t });
         if (f.k >= f.n) {
-          if (f.made) {
+          if (f.keep) {
+            b.mode = 'dead';
+            this.dead('trespass', f.keep, 1);
+          } else if (f.made) {
             const o = 1 - p.t;
             this.dead('score', { f: 'inbound', a: [o, this.baseline(o)] }, 1.1);
           } else {

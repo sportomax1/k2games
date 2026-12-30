@@ -27,6 +27,7 @@ export class Shift {
     this.streak = 0;
     this.best = 0;
     this.lines = [];
+    this.trouble = { warn: 0, tech: 0, view: 0, staff: 0, away: 0 };
   }
   get dur() {
     return this.app.opt.shift;

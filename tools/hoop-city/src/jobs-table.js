@@ -2,7 +2,7 @@
 // replay desk. You work on your feet behind the table with the game in front of you.
 import * as T from 'three';
 import { h } from './ui.js';
-import { abbr } from './data.js';
+import { abbr, nick } from './data.js';
 import { Actor, npcSpec } from './people.js';
 import { M, rbox, add, cyl } from './venues.js';
 import { pickOne } from './shift.js';
@@ -78,7 +78,7 @@ export class Table extends Floor {
   }
 }
 
-// ================= CLOCK OPERATOR: BEFORE THE GAME ====================================
+// ================= SCOREKEEPER: BEFORE THE GAME ====================================
 export class ClockTest extends Floor {
   setup() {
     this.title = 'Clock test';
@@ -145,12 +145,12 @@ export class ClockTest extends Floor {
   }
 }
 
-// ================= CLOCK OPERATOR: THE GAME ==========================================
+// ================= SCOREKEEPER: THE GAME ==========================================
 // The real clock listens to you: start it late and it stays frozen, stop it late and it leaks.
 export class ClockLive extends Table {
   setup() {
-    this.title = 'Run the clock';
-    this.goal = 'Start on the catch, stop on the whistle, reset the shot clock.';
+    this.title = 'Clock and score';
+    this.goal = 'Start on the catch, stop on the whistle, post every basket.';
     this.target = 18;
     this.desk(crew(2, 'clock', { top: this.m.arena.color }));
     // Screens stand either side of you, so your own back never hides them.
@@ -163,6 +163,10 @@ export class ClockLive extends Table {
     const pads = new T.Group();
     add(pads, rbox(0.5, 0.05, 0.3, 0.02), M(0x23272e, 0.5));
     this.prop(pads, -3, -9.2, 0.86);
+    // The board shows what you have posted, not what has happened.
+    this.m.posted = [...this.S.score];
+    this.owe = [];
+    this.hung = 0;
     this.going = false;
     this.lag = 0;
     this.lost = 0;
@@ -224,7 +228,22 @@ export class ClockLive extends Table {
   controls() {
     const c = super.controls();
     if (!this.on) delete c.slots.skill;
+    const o = this.owe[0];
+    if (this.on) c.choices = [1, 2, 3].map(n => ({ label: '+' + n, sub: o ? abbr(this.m.clubs[o.team]) : 'Points', on: !!o }));
     return c;
+  }
+  // Post points for the team that just scored.
+  choice(i) {
+    const o = this.owe[0];
+    if (!this.on) return;
+    this.au.click();
+    this.act('desk', 0.35);
+    if (!o) return this.miss('Nothing to post');
+    if (o.pts !== i + 1) return this.miss(`That was worth ${o.pts}`);
+    this.owe.shift();
+    this.m.posted[o.team] += o.pts;
+    this.hung++;
+    this.hit(`${abbr(this.m.clubs[o.team])} ${this.m.posted[o.team]}`, 9 + Math.round(Math.max(0, 1 - o.t / 3) * 7));
   }
   down(s) {
     if (this.on && s === 'pass') return this.reset(24);
@@ -265,6 +284,7 @@ export class ClockLive extends Table {
     this.ui.pinSet([{ pos: new T.Vector3(k === 'horn' ? 3 : -3, 1.9, -9.4), node: tg.node }]);
   }
   event(e) {
+    if (e.k === 'score') this.owe.push({ team: e.team, pts: e.pts, t: 0 });
     if (e.k === 'foul') this.ask('foul', `✋ Foul ${e.n} on ${this.name(e.p)}`, e.n);
     if (e.k === 'timeout') this.ask('horn', '📯 Timeout');
     if (e.k === 'sub' && this.S.phase !== 'live') this.ask('horn', '📯 Substitution');
@@ -302,6 +322,15 @@ export class ClockLive extends Table {
       }
     } else if (Math.abs(this.sh - S.shot) > 1.2) this.sh = S.shot;
     this.m.shotOver = Math.ceil(this.sh);
+    for (const o of [...this.owe]) {
+      o.t += dt;
+      // Away from the console your deputy posts it, a little late.
+      if (!this.on ? o.t < 1.5 : o.t < 6 / this.rush) continue;
+      if (this.on) this.miss('The score is wrong on the board');
+      this.owe.splice(this.owe.indexOf(o), 1);
+      this.m.posted[o.team] += o.pts;
+    }
+    if (!this.owe.length) this.m.posted = [...S.score];
     if (this.side) {
       this.side.t -= (dt / 9) * this.rush;
       this.gauge(this.side.tg.bar, this.side.t);
@@ -315,27 +344,30 @@ export class ClockLive extends Table {
     this.u2.say(String(Math.ceil(this.sh)), this.need ? `RESET ${this.need.n}` : 'SHOT CLOCK', this.need ? '#5a4310' : '#0d1420', '#ff6a4a');
     const dead = !live && !this.need && live === this.going;
     this.aim = this.side && dead ? (this.side.k === 'horn' ? this.sHorn : this.sFoul) : this.on ? null : this.sMain;
+    const o = this.on && live === this.going && this.owe[0];
     this.task(
       this.need
         ? `Reset the shot clock to ${this.need.n}`
-        : live !== this.going
-          ? live
-            ? 'Caught! Start the clock'
-            : 'Whistle! Stop the clock'
-          : this.side && dead
-            ? this.side.k === 'horn'
-              ? 'Run to the horn'
-              : `Hold up foul paddle ${this.side.n}`
-            : live
-              ? 'Clock running. Watch for the whistle'
-              : 'Clock stopped. Watch for the catch',
+        : o
+          ? `Post ${o.pts} for ${nick(this.m.clubs[o.team])}`
+          : live !== this.going
+            ? live
+              ? 'Caught! Start the clock'
+              : 'Whistle! Stop the clock'
+            : this.side && dead
+              ? this.side.k === 'horn'
+                ? 'Run to the horn'
+                : `Hold up foul paddle ${this.side.n}`
+              : live
+                ? 'Clock running. Watch for the whistle'
+                : 'Clock stopped. Watch for the catch',
       this.on ? '' : `${this.mates[0].name} has the clock`,
     );
   }
   close() {
     super.close();
     this.sim.held = false;
-    this.m.shotOver = null;
+    this.m.shotOver = this.m.posted = null;
   }
   status() {
     return `${this.lost.toFixed(1)}s lost`;
@@ -346,6 +378,7 @@ export class ClockLive extends Table {
       grade: this.grade(),
       lines: [
         ['Good calls', this.good],
+        ['Baskets posted', this.hung],
         ['Mistakes', this.bad],
         ['Average reaction', r.length ? (r.reduce((a, x) => a + x, 0) / r.length).toFixed(2) + 's' : '–'],
         ['Time lost', this.lost.toFixed(1) + 's'],

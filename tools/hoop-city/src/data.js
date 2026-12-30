@@ -577,6 +577,15 @@ function baseLook(teamIdx, i, pos) {
 export const PHASES = ['pre', 'live1', 'half', 'live2', 'post'];
 export const PHASE_NAME = { pre: 'Pre-game', live1: 'First half', half: 'Halftime', live2: 'Second half', post: 'Post-game' };
 export const roles = {
+  intern: {
+    name: 'Intern',
+    place: 'Anywhere',
+    group: 'All access',
+    icon: '🪪',
+    goal: 'Walk up to any area and take over its job for a while.',
+    award: 'Rookie of the building',
+    phases: { pre: 'First day', live1: 'All over the place', half: 'Pitch in', live2: 'All over the place', post: 'Wrap up' },
+  },
   player: {
     name: 'Player',
     place: 'On the court',
@@ -624,13 +633,13 @@ export const roles = {
     phases: { pre: 'Set up the bench', live1: 'Bench duty', half: 'Locker room', live2: 'Bench duty', post: 'Recovery and pack-down' },
   },
   clock: {
-    name: 'Clock Operator',
+    name: 'Scorekeeper',
     place: 'Scorer’s table',
     group: 'Bench & table',
     icon: '⏱️',
-    goal: 'Run the game clock and the shot clock to the tenth.',
+    goal: 'Run the clocks and put every basket on the board.',
     award: 'Golden Stopwatch',
-    phases: { pre: 'Clock test', live1: 'Run the clock', live2: 'Run the clock' },
+    phases: { pre: 'Clock test', live1: 'Clock and score', live2: 'Clock and score' },
   },
   stats: {
     name: 'Statistician',
@@ -749,6 +758,15 @@ export const roles = {
     award: 'Order Ace',
     phases: { pre: 'Doors open', live1: 'Steady trade', half: 'Halftime rush', live2: 'Last call' },
   },
+  maintenance: {
+    name: 'Maintenance',
+    place: 'Whole building',
+    group: 'Arena crew',
+    icon: '🔧',
+    goal: 'Escalators, seats, lights and spills on every level.',
+    award: 'Golden wrench',
+    phases: { pre: 'Opening checks', live1: 'On call', half: 'Halftime calls', live2: 'On call', post: 'Lock-up checks' },
+  },
   parking: {
     name: 'Parking Marshal',
     place: 'Arena lot',
@@ -802,6 +820,15 @@ export const roles = {
     goal: 'Spend a small budget where it wins games.',
     award: 'Front Office MVP',
     phases: { pre: 'Walk the building', live1: 'Courtside scouting', half: 'Halftime rounds', live2: 'Courtside scouting', post: 'Roster review' },
+  },
+  cfo: {
+    name: 'CFO',
+    place: 'Business office',
+    group: 'Front office',
+    icon: '💰',
+    goal: 'Price food, parking, tickets and merch, and order the stock.',
+    award: 'Executive of the night',
+    phases: { pre: 'Set the prices', live1: 'Watch the market', half: 'Halftime rush', live2: 'Watch the market', post: 'Close the books' },
   },
   operations: {
     name: 'Arena Operations',

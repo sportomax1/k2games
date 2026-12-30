@@ -1307,7 +1307,7 @@ export class BoxOffice extends Station {
 }
 
 // ================= OPERATIONS =======================================================
-class Control extends Venue {
+export class Control extends Venue {
   constructor(club, color, tv) {
     super(club);
     const g = this.group,

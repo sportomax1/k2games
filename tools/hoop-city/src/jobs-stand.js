@@ -7,10 +7,24 @@ import { makeBall } from './arena.js';
 import { V, pickOne } from './shift.js';
 import { Walk } from './walk.js';
 
-const PRICE = { popcorn: 6, hotdog: 7, soda: 4, pretzel: 5 };
-const NAME = { popcorn: 'popcorn', hotdog: 'hot dog', soda: 'soda', pretzel: 'pretzel' };
-const ICON = { popcorn: '🍿', hotdog: '🌭', soda: '🥤', pretzel: '🥨' };
+const PRICE = { burger: 11, nachos: 9, fries: 6, icecream: 5, popcorn: 6, hotdog: 7, soda: 4, pretzel: 5 };
+const NAME = {
+  burger: 'burger',
+  nachos: 'nachos',
+  fries: 'fries',
+  icecream: 'ice cream',
+  popcorn: 'popcorn',
+  hotdog: 'hot dog',
+  soda: 'soda',
+  pretzel: 'pretzel',
+};
+const ICON = { burger: '🍔', nachos: '🧀', fries: '🍟', icecream: '🍦', popcorn: '🍿', hotdog: '🌭', soda: '🥤', pretzel: '🥨' };
+const MANY = ['nachos', 'fries', 'popcorn', 'soda', 'icecream'];
+const LAYER = ['Put down a bun', 'Add the patty', 'Add cheese', 'Add lettuce and tomato', 'Close the burger'];
+// What the business office charges tonight. See jobs-office.js.
+const rate = (app, k) => app.day?.econ?.[k] || 1;
 
+const COOK = new T.Color(0x3c1c10);
 export class Concessions extends Walk {
   setup() {
     const rush = (this.busy = this.key === 'half');
@@ -19,24 +33,8 @@ export class Concessions extends Walk {
     this.target = rush ? 9 : 7;
     const v = this.venue(new Kitchen(this.app.sel.home, this.m.arena.color)),
       g = v.group;
-    // Open the kitchen up: equipment around the sides, customers along the front.
-    const top = M(0xe7e9ec, 0.22, 0.1),
-      body = M(0x3a424d, 0.5, 0.3);
-    for (const [x, z, w, d] of [
-      [-3.7, 1.2, 0.9, 2.5],
-      [3.7, 1.2, 0.9, 2.5],
-    ]) {
-      add(g, rbox(w, 0.92, d, 0.03), body, x, 0.46, z);
-      add(g, rbox(w + 0.08, 0.06, d + 0.08, 0.02), top, x, 0.96, z);
-    }
-    v.grill.position.set(-3.62, 0.99, 1.9);
-    v.grill.rotation.y = Math.PI / 2;
-    v.pop.position.set(-3.65, 0.99, 0.55);
-    v.pop.rotation.y = Math.PI / 2;
-    v.soda.position.set(3.65, 0.99, 0.55);
-    v.soda.rotation.y = -Math.PI / 2;
-    v.warm.position.set(3.65, 0.99, 1.9);
-    v.tray.visible = false;
+    this.price = Object.fromEntries(Object.entries(PRICE).map(([k, p]) => [k, Math.max(1, Math.round(p * rate(this.app, 'food')))]));
+    v.prices(this.price);
     const tv = this.app.tvSet(1.5);
     tv.position.set(-1.9, 2.75, -1.35);
     const tv2 = this.app.tvSet(1.5);
@@ -46,16 +44,19 @@ export class Concessions extends Walk {
     this.trash = new T.Group();
     add(this.trash, cyl(0.24, 0.2, 0.7, 30), M(0x2f6b45, 0.6), 0, 0.35, 0);
     add(this.trash, cyl(0.25, 0.25, 0.05, 30), M(0x1c2027, 0.5), 0, 0.72, 0);
-    this.trash.position.set(0, 0, 3.0);
+    this.trash.position.set(2.1, 0, 3.75);
     g.add(this.trash);
     const me = new Actor({ ...npcSpec(6), cache: 'chef', top: this.m.arena.color, bottom: 0x1c2027, cap: this.m.arena.color, outfit: 'casual' });
     this.roam(me, {
       x: 0,
-      z: 1.4,
-      box: [-3, 0.32, 3, 3.1],
-      blocks: [[0, 3, 0.4, 0.4]],
-      speed: 3.6,
-      cam: { h: 4.2, d: 4.6, f: 48, k: 0.75, cz: 1.1, ahead: 2.5, lim: [-0.9, 0.9], port: 1.45 },
+      z: 1,
+      box: [-3.7, 0.32, 3.7, 3.6],
+      blocks: [
+        [0, 2.1, 2.7, 0.8],
+        [2.1, 3.75, 0.4, 0.4],
+      ],
+      speed: 4,
+      cam: { h: 4.6, d: 5.1, f: 50, k: 0.5, cz: 1.4, ahead: 2.2, lim: [-1.7, 1.7], port: 1.45 },
     });
     this.tray = [];
     this.trayM = new T.Group();
@@ -66,7 +67,7 @@ export class Concessions extends Walk {
     this.pops = 4;
     this.rev = 0;
     this.seed = Math.floor(Math.random() * 60);
-    this.slots = [-1.95, -0.65, 0.65, 1.95].map((x, i) => ({ x, c: null, t: i * 1.4 }));
+    this.slots = [-3.3, -1.5, 0.3, 2.1].map((x, i) => ({ x, c: null, t: i * 1.4 }));
     this.slots.forEach(s =>
       this.spot({
         x: s.x,
@@ -82,8 +83,89 @@ export class Concessions extends Walk {
     );
     const st = (id, x, z, y, label, o) => (this[id] = this.spot({ x, z, fx: Math.sign(x) * 0.8, y, r: 0.95, label, ...o }));
     const room = () => this.tray.length < 4;
-    st('sDog', -2.95, 1.9, 1.45, () => (room() ? (this.cooked() ? 'Take hot dog' : 'Turn the grill') : null), { tap: () => this.dog() });
-    st('sPop', -2.95, 0.6, 2.0, () => (!this.pops ? 'Scoop a new batch' : room() ? 'Take popcorn' : null), {
+    // Burgers: grill one side, flip, grill the other, then build it up.
+    this.pats = [0, 1].map(i => {
+      const m = add(
+        v.griddle,
+        cyl(0.075, 0.075, 0.024, 30),
+        new T.MeshStandardMaterial({ color: 0xb0574e, roughness: 0.6 }),
+        -0.36 + i * 0.27,
+        0.125,
+        0,
+      );
+      m.visible = false;
+      return { m, s: 0, d: 0 };
+    });
+    this.bun = 0;
+    this.sBur = this.spot({
+      x: -0.75,
+      z: 2.1,
+      r: 1.3,
+      y: 1.7,
+      label: () => {
+        const [k, q] = this.grillJob();
+        return k === 'burnt'
+          ? 'Scrape off the burnt patty'
+          : k === 'flip'
+            ? 'Flip the patty'
+            : k === 'build'
+              ? this.bun < 4 || room()
+                ? LAYER[this.bun]
+                : null
+              : k === 'drop'
+                ? 'Grill a patty'
+                : null;
+      },
+      tap: () => this.grill(),
+    });
+    // Nachos: chips, warm cheese, jalapeños.
+    this.nac = 0;
+    this.sNac = this.spot({
+      x: 0.75,
+      z: 2.1,
+      r: 1.3,
+      y: 1.8,
+      label: () => (this.nac === 0 ? 'Scoop chips' : this.nac === 1 ? 'Hold to pump cheese' : room() ? 'Add jalapeños' : null),
+      tap: () => {
+        this.act('serve', 0.4);
+        this.au.click();
+        if (this.nac) {
+          this.nac = 0;
+          v.dish.clear();
+          return this.put('nachos');
+        }
+        this.nac = 1;
+        v.dish.add(FOOD.nachos(0, 0));
+      },
+      hold: () =>
+        this.nac !== 1
+          ? null
+          : {
+              t: 1.4,
+              green: 1,
+              w: 0.13,
+              tick: (dt, p) => {
+                v.pump.position.y = 0.39 - Math.abs(Math.sin(p * 9)) * 0.05;
+                const q = Math.floor(p * 8);
+                if (q !== this.nq) {
+                  this.nq = q;
+                  v.dish.clear();
+                  v.dish.add(FOOD.nachos(Math.min(1.15, p * 1.2), 0));
+                }
+              },
+              stop: () => (v.pump.position.y = 0.39),
+              done: (p, ok) => {
+                if (ok) return (this.nac = 2);
+                v.dish.clear();
+                v.dish.add(FOOD.nachos(0, 0));
+                this.ui.toast(p > 0.9 ? 'Cheese everywhere, start again' : 'More cheese than that', 'bad');
+              },
+            },
+    });
+    // Fries: down into the oil, up when golden.
+    this.fr = { s: 0, d: 0, n: 2 };
+    st('sDog', -3.65, 1.85, 1.45, () => (room() ? (this.cooked() ? 'Take hot dog' : 'Turn the grill') : null), { tap: () => this.dog() });
+    st('sPop', -3.65, 0.6, 2.0, () => (!this.pops ? 'Scoop a new batch' : room() ? 'Take popcorn' : null), {
       tap: () => {
         this.pops--;
         this.put('popcorn');
@@ -99,7 +181,7 @@ export class Concessions extends Walk {
               done: () => ((this.pops = 5), this.ui.toast('Fresh batch', 'good')),
             },
     });
-    st('sSoda', 2.95, 0.6, 1.9, () => (room() ? 'Hold to pour' : null), {
+    st('sSoda', 3.65, 0.6, 1.9, () => (room() ? 'Hold to pour' : null), {
       hold: () => ({
         t: 1.5,
         green: 1,
@@ -116,10 +198,62 @@ export class Concessions extends Walk {
         done: (p, ok) => (ok ? this.put('soda') : this.ui.toast(p > 0.9 ? 'Overflowed, pour again' : 'Half empty, pour again', 'bad')),
       }),
     });
-    st('sPre', 2.95, 1.9, 1.8, () => (room() ? 'Take pretzel' : null), { tap: () => this.put('pretzel') });
-    this.spot({
-      x: 0,
-      z: 2.45,
+    st(
+      'sFry',
+      -3.65,
+      3.1,
+      1.75,
+      () => {
+        const f = this.fr;
+        return f.s
+          ? f.d < 0.7
+            ? null
+            : f.d > 1.35
+              ? 'Dump the burnt fries'
+              : 'Lift the basket'
+          : f.n
+            ? room()
+              ? 'Take fries'
+              : null
+            : 'Drop the fries';
+      },
+      {
+        tap: () => {
+          const f = this.fr;
+          this.act('serve', 0.4);
+          if (!f.s) {
+            if (f.n) return (f.n--, this.put('fries'));
+            f.s = 1;
+            f.d = 0;
+            return this.au.sizzle();
+          }
+          f.s = 0;
+          if (f.d > 1.35) return this.miss('Burnt fries');
+          f.n = 3;
+          this.ui.toast('Golden: three portions', 'good');
+        },
+      },
+    );
+    st('sIce', 3.65, 3.1, 1.95, () => (room() ? 'Hold to swirl' : null), {
+      hold: () => ({
+        t: 1.3,
+        green: 1,
+        w: 0.12,
+        tick: (dt, p) => {
+          const q = Math.floor(p * 9);
+          if (q === this.iq) return;
+          this.iq = q;
+          v.cone.clear();
+          v.cone.add(FOOD.icecream(Math.min(1, p * 1.15)));
+        },
+        stop: () => v.cone.clear(),
+        done: (p, ok) => (ok ? this.put('icecream') : this.ui.toast(p > 0.9 ? 'It toppled over' : 'Too small, try again', 'bad')),
+      }),
+    });
+    st('sPre', 3.65, 1.85, 1.8, () => (room() ? 'Take pretzel' : null), { tap: () => this.put('pretzel') });
+    this.sBin = this.spot({
+      x: 2.1,
+      z: 3.3,
       fz: 0.6,
       y: 1,
       r: 0.75,
@@ -127,7 +261,77 @@ export class Concessions extends Walk {
       tap: () => ((this.tray = []), this.show(), this.au.click()),
     });
     v.setCup(0);
-    this.mate({ top: this.m.arena.color, bottom: 0x1c2027, cap: 0xffffff }, { x: 1.9, z: 1.5, find: (now, m) => this.cover(now, m) });
+    this.src = {
+      popcorn: this.sPop,
+      hotdog: this.sDog,
+      soda: this.sSoda,
+      pretzel: this.sPre,
+      burger: this.sBur,
+      nachos: this.sNac,
+      fries: this.sFry,
+      icecream: this.sIce,
+    };
+    this.mate({ top: this.m.arena.color, bottom: 0x1c2027, cap: 0xffffff }, { x: 2.4, z: 1.2, find: (now, m) => this.cover(now, m) });
+  }
+  // Round the island, not through it.
+  way(x, z, fx = this.x, fz = this.z) {
+    const hit = (ax, az, bx, bz) => {
+      for (let i = 1; i < 12; i++) {
+        const u = i / 12,
+          px = ax + (bx - ax) * u,
+          pz = az + (bz - az) * u;
+        if (Math.abs(px) < 1.62 && Math.abs(pz - 2.1) < 0.66) return 1;
+      }
+      return 0;
+    };
+    // The island itself is a workplace: stop at its edge.
+    if (Math.abs(x) < 1.4 && Math.abs(z - 2.1) < 0.45) z = fz > 2.1 ? 2.85 : 1.35;
+    if (!hit(fx, fz, x, z)) return [x, z];
+    let best = [x, z],
+      m = 99;
+    for (const cx of [-1.75, 1.75])
+      for (const cz of [1.3, 2.9]) {
+        const d = Math.hypot(cx - fx, cz - fz) + Math.hypot(cx - x, cz - z) + (hit(cx, cz, x, z) ? 4 : 0);
+        if (d < m && Math.hypot(cx - fx, cz - fz) > 0.25 && !hit(fx, fz, cx, cz)) {
+          m = d;
+          best = [cx, cz];
+        }
+      }
+    return best;
+  }
+  // The most urgent thing to do at the griddle.
+  grillJob() {
+    const P = this.pats,
+      by = f => P.find(f);
+    let q;
+    if ((q = by(p => p.s && p.d > 1.35))) return ['burnt', q];
+    if ((q = by(p => p.s === 1 && p.d > 0.7))) return ['flip', q];
+    if (this.bun > 1) return ['build'];
+    if ((q = by(p => p.s === 2 && p.d > 0.7))) return ['build', q];
+    if ((q = by(p => !p.s))) return ['drop', q];
+    return ['wait'];
+  }
+  grill() {
+    const [k, q] = this.grillJob();
+    this.act('serve', 0.35);
+    if (k === 'burnt') {
+      q.s = 0;
+      return this.miss('Burnt patty');
+    }
+    if (k === 'drop' || k === 'flip') {
+      q.s = k === 'drop' ? 1 : 2;
+      q.d = 0;
+      q.hop = k === 'flip' ? 1 : 0;
+      return this.au.sizzle();
+    }
+    if (k !== 'build') return;
+    this.au.click();
+    if (this.bun === 1) q.s = 0;
+    this.bun++;
+    this.v.build.clear();
+    if (this.bun < 5) return this.v.build.add(FOOD.burger(this.bun));
+    this.bun = 0;
+    this.put('burger');
   }
   // What a coworker does: take the calmest order, collect it, serve it.
   cover(now, m) {
@@ -136,7 +340,7 @@ export class Concessions extends Walk {
     const s = now ? L.at(-1) : L[0],
       c = s.c,
       need = [...new Set(c.o.filter(q => !q[1]).map(q => q[0]))],
-      at = { popcorn: this.sPop, hotdog: this.sDog, soda: this.sSoda, pretzel: this.sPre },
+      at = this.src,
       tray = new T.Group();
     add(tray, rbox(0.52, 0.02, 0.34, 0.009), M(0xe7e9ec, 0.5));
     c.by = m.name;
@@ -150,7 +354,8 @@ export class Concessions extends Walk {
           z: at[k].z,
           fx: at[k].fx,
           fz: 0,
-          t: k === 'soda' || k === 'popcorn' ? 1.7 : 1.1,
+          r: k === 'burger' || k === 'nachos' ? 0.85 : 0.3,
+          t: { burger: 4, nachos: 2.4, soda: 1.7, popcorn: 1.7, fries: 2, icecream: 1.6 }[k] || 1.1,
           do: () => {
             if (k === 'hotdog') this.v.dogs.reduce((a, b) => (b.d > a.d ? b : a)).d = 0;
             const f = FOOD[k](1);
@@ -166,7 +371,7 @@ export class Concessions extends Walk {
           t: 0.8,
           do: () => {
             c.o.forEach(q => (q[1] = 1));
-            this.rev += c.o.reduce((a, q) => a + PRICE[q[0]], 0);
+            this.rev += c.o.reduce((a, q) => a + this.price[q[0]], 0);
             m.helped();
             this.au.cash();
             this.leave(s, 'wave');
@@ -230,7 +435,7 @@ export class Concessions extends Walk {
     this.act('serve', 0.5);
     this.show();
     if (c.o.some(q => !q[1])) return this.ui.toast('Part of the order is there');
-    const v = c.o.reduce((a, q) => a + PRICE[q[0]], 0);
+    const v = c.o.reduce((a, q) => a + this.price[q[0]], 0);
     this.rev += v;
     this.hit(`Order up, $${v}`, 8 + c.o.length * 3 + Math.round(c.p * 8));
     this.au.cash();
@@ -260,8 +465,16 @@ export class Concessions extends Walk {
       2.3,
       q => {
         q.yaw = 0;
-        const n = 1 + Math.floor(Math.random() * (this.busy ? 2.7 : 2.2));
-        s.c.o = [...Array(n)].map(() => [pickOne(Object.keys(NAME)), 0]);
+        const n = 1 + Math.floor(Math.random() * (this.busy ? 2.5 : 2.1));
+        // Something to eat, then a side or a drink. Nobody waits for two burgers.
+        s.c.o = [...Array(n)].map((_, i) => [
+          pickOne(
+            i
+              ? ['soda', 'fries', 'popcorn', 'icecream', 'pretzel']
+              : ['burger', 'burger', 'nachos', 'nachos', 'hotdog', 'fries', 'popcorn', 'pretzel', 'icecream'],
+          ),
+          0,
+        ]);
         s.c.ready = true;
         a.play('point', { hold: 0.5 });
         this.pins();
@@ -287,13 +500,29 @@ export class Concessions extends Walk {
     const v = this.v;
     v.dogs.forEach(d => (d.d = Math.min(1.6, d.d + dt * 0.062)));
     v.heap.scale.y = 0.15 + this.pops * 0.16;
+    for (const p of this.pats) {
+      p.m.visible = !!p.s;
+      if (!p.s) continue;
+      p.d += dt / 5.2;
+      p.hop = Math.max(0, (p.hop || 0) - dt * 2.4);
+      p.m.position.y = 0.125 + Math.sin(p.hop * Math.PI) * 0.3;
+      p.m.rotation.x = p.hop * Math.PI;
+      p.m.material.color.setHex(0xb0574e).lerp(COOK, Math.min(1, p.d * (p.s === 2 ? 0.5 : 0.7) + (p.s === 2 ? 0.45 : 0)));
+      if (p.d > 1.35) p.m.material.color.setHex(0x120c0a);
+    }
+    const f = this.fr;
+    if (f.s) f.d += dt / 5.5;
+    v.basket.position.y += ((f.s ? 0.21 : 0.4) - v.basket.position.y) * Math.min(1, dt * 7);
+    v.chips.visible = !!(f.s || f.n);
+    v.chips.scale.y = f.s ? 1 : Math.max(0.2, f.n / 3);
+    v.chips.material.color.setHex(f.s && f.d < 0.7 ? 0xf6e3a1 : f.s && f.d > 1.35 ? 0x3a2412 : 0xe8a93a);
     for (const s of this.slots) {
       if (!s.c) {
         if ((s.t -= dt) < 0) this.arrive(s);
         continue;
       }
       if (!s.c.ready) continue;
-      s.c.p -= (dt / (this.busy ? 24 : 30)) * this.rush * (s.c.by ? 0.35 : 1);
+      s.c.p -= (dt / (this.busy ? 34 : 42)) * this.rush * (0.6 + 0.4 * rate(this.app, 'food')) * (s.c.by ? 0.35 : 1);
       this.gauge(s.c.tag?.bar, s.c.p);
       if (s.c.p < 0) {
         this.miss('They walked away');
@@ -305,13 +534,32 @@ export class Concessions extends Walk {
     if (c) {
       const have = this.match2(c.c),
         need = c.c.o.filter(q => !q[1] && !have.includes(q))[0];
-      this.task(
-        need ? `Get ${need[0] === 'popcorn' || need[0] === 'soda' ? '' : 'a '}${NAME[need[0]]}` : 'Take it to the counter',
-        need ? 'For the most impatient customer' : '',
-      );
-      this.lack = need ? { popcorn: this.sPop, hotdog: this.sDog, soda: this.sSoda, pretzel: this.sPre }[need[0]] : this.spots.find(q => q.s === c);
-      if (need && this.tray.length > 3) this.lack = this.spots.find(q => q.y === 1);
+      this.task(need ? this.how(need[0]) : 'Take it to the counter', need ? 'For the most impatient customer' : '');
+      this.lack = need ? this.src[need[0]] : this.spots.find(q => q.s === c);
+      if (need && this.tray.length > 3) this.lack = this.sBin;
+      // Something on the heat is about to burn: that comes first.
+      const hot = this.pats.some(p => p.s && p.d > 0.95) ? this.sBur : f.s && f.d > 0.95 ? this.sFry : null;
+      if (hot) {
+        this.lack = hot;
+        this.task(hot === this.sBur ? 'The patty is ready' : 'The fries are golden', 'Before it burns');
+      }
     } else this.task('Customers are on the way');
+  }
+  // The next step of a dish, in words.
+  how(k) {
+    if (k === 'burger') {
+      const [j] = this.grillJob();
+      return j === 'build'
+        ? `Burger: ${LAYER[this.bun].toLowerCase()}`
+        : j === 'flip'
+          ? 'Burger: flip the patty'
+          : this.pats.some(p => p.s)
+            ? 'Burger: patty on the grill'
+            : 'Burger: grill a patty';
+    }
+    if (k === 'nachos') return 'Nachos: ' + ['scoop the chips', 'pump the cheese', 'jalapeños on top'][this.nac];
+    if (k === 'fries') return this.fr.s ? 'Fries: wait for golden' : this.fr.n ? 'Get fries' : 'Fries: drop a basket';
+    return `Get ${MANY.includes(k) ? '' : 'a '}${NAME[k]}`;
   }
   want() {
     return this.lack;
@@ -340,6 +588,9 @@ const GOODS = {
   tee: [35, '🏆', 'game-day tee'],
 };
 export class Store extends Walk {
+  cost(k) {
+    return Math.round(GOODS[k][0] * rate(this.app, 'merch'));
+  }
   setup() {
     this.title = 'Team store';
     this.goal = 'Fetch it from the shelf, then ring it up.';
@@ -510,7 +761,7 @@ export class Store extends Walk {
             t: 1.4,
             act: 'serve',
             do: () => {
-              this.rev += GOODS[k][0];
+              this.rev += this.cost(k);
               m.helped();
               this.au.cash();
               this.bye(s, 'wave');
@@ -597,8 +848,8 @@ export class Store extends Walk {
   pay() {
     const s = this.till,
       c = s.c;
-    this.rev += GOODS[c.k][0];
-    this.hit(`Sold, $${GOODS[c.k][0]}`, 10 + Math.round(c.p * 9));
+    this.rev += this.cost(c.k);
+    this.hit(`Sold, $${this.cost(c.k)}`, 10 + Math.round(c.p * 9));
     this.au.cash();
     this.till = null;
     this.bye(s, 'wave');

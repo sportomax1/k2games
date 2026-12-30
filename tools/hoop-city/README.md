@@ -18,10 +18,16 @@ the files in `src/`, then rebuild:
 - `shift.js` is the base for a shift; `station.js` adds hands and timed steps;
   `walk.js` adds a person you walk around (`Walk` in a venue, `Floor` courtside).
   `hands.js` is drag, drop, hold and draw for mouse, touch, keys and controllers.
+- `ring.js` is the plan of the building (seating bowl, concourse, escalators, upper deck):
+  `step` moves somebody through it, `guide` finds the way. `concourse.js` draws it and
+  `rooms.js` lists the rooms behind the doors.
+- `world.js`: walking anywhere. `Rove` stands in for any job while its owner wanders off,
+  with whistles, technical fouls, security and what it costs (`conduct`).
+- `jobs-build.js`: maintenance, the intern (short stints of other jobs) and the CFO.
 - `jobs-court.js` (player, coach, referee), `jobs-stand.js` (food, store),
   `jobs-crew.js` (parking, gate, seats, building) and `jobs-show.js` (DJ, mascot,
   camera, studio, GM): the hands-on jobs. `jobs-squad.js`: cheer squad and pep band.
-  `jobs-table.js` (clock, statistician, jumbotron, replay desk), `jobs-media.js`
+  `jobs-table.js` (scorekeeper, statistician, jumbotron, replay desk), `jobs-media.js`
   (photographer; `photo.js` reads the viewfinder back as a still), `jobs-team.js`
   (team assistant, hype crew, delivery runs) and `jobs-sing.js` (anthem and halftime show).
   `phone.js`: the fan's smartphone. `sets.js`: the rooms they happen in.

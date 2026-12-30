@@ -4,6 +4,8 @@ import { pack } from './assets.js';
 import { Human, shade } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
 import { teams, logo, nick, abbr, city } from './data.js';
+import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, off, near } from './ring.js';
+import { concourse } from './concourse.js';
 
 export const COURT = { L: 14.3256, W: 7.62, RIMX: 12.7254, RIMY: 3.05, R3: 7.239, C3: 6.7056, FT: 8.5344, KEY: 2.4384, BOARD: 13.105 };
 const PI = Math.PI,
@@ -354,57 +356,8 @@ export class Hoop {
   }
 }
 
-// ---- seating contour (rounded rectangle) -------------------------------------
-const A = 13,
-  B = 6,
-  R0 = 5.4;
-export const ringLen = o => 4 * A + 4 * B + 2 * PI * (R0 + o);
-export function ringAt(o, u) {
-  // u 0..1 from the middle of the camera side, counter-clockwise; returns [x,z,angle facing court]
-  const r = R0 + o,
-    q = (PI / 2) * r;
-  let s = (((u % 1) + 1) % 1) * ringLen(o);
-  const seg = [
-    [A, 0],
-    [q, 1],
-    [2 * B, 2],
-    [q, 3],
-    [2 * A, 4],
-    [q, 5],
-    [2 * B, 6],
-    [q, 7],
-    [A, 8],
-  ];
-  for (const [l, k] of seg) {
-    if (s <= l || k === 8) {
-      switch (k) {
-        case 0:
-          return [s, B + r, PI];
-        case 8:
-          return [-A + s, B + r, PI];
-        case 2:
-          return [A + r, B - s, -PI / 2];
-        case 4:
-          return [A - s, -B - r, 0];
-        case 6:
-          return [-A - r, -B + s, PI / 2];
-        default: {
-          const a = s / r,
-            th = [PI / 2, 0, -PI / 2, PI][(k - 1) / 2] - a,
-            cx = k === 1 || k === 3 ? A : -A,
-            cz = k === 1 || k === 7 ? B : -B;
-          return [cx + Math.cos(th) * r, cz + Math.sin(th) * r, -th - PI / 2];
-        }
-      }
-    }
-    s -= l;
-  }
-}
-export const TIERS = [
-  { rows: 14, o: 0, d: 0.82, y: 0.3, h: 0.38 },
-  { rows: 13, o: 13.2, d: 0.8, y: 8.7, h: 0.6 },
-];
-export const SECTIONS = 24;
+// The seating contour lives in ring.js, next to the walking rules that share it.
+export { ringAt, ringLen, TIERS, SECTIONS };
 
 function crowdGeo() {
   // pose the low-poly body with the real rig, then keep three key poses as attributes
@@ -584,7 +537,7 @@ export class Arena {
       P = [],
       I = [],
       N = low ? 88 : 152,
-      strip = pts => {
+      strip = (pts, hole) => {
         const b = P.length / 3;
         for (let i = 0; i <= N; i++)
           for (const [o, y] of pts) {
@@ -594,6 +547,7 @@ export class Arena {
         const k = pts.length;
         for (let i = 0; i < N; i++)
           for (let j = 0; j < k - 1; j++) {
+            if (hole?.((i + 0.5) / N)) continue;
             const a = b + i * k + j,
               c = a + k;
             I.push(a, a + 1, c, c, a + 1, c + 1);
@@ -601,11 +555,19 @@ export class Arena {
       };
     for (const t of TIERS)
       for (let r = 0; r < t.rows; r++)
-        strip([
-          [t.o + r * t.d, t.y + r * t.h - (r ? t.h : 0.3)],
-          [t.o + r * t.d, t.y + r * t.h],
-          [t.o + (r + 1) * t.d, t.y + r * t.h],
-        ]);
+        strip(
+          [
+            [t.o + r * t.d, t.y + r * t.h - (r ? t.h : 0.3)],
+            [t.o + r * t.d, t.y + r * t.h],
+            [t.o + (r + 1) * t.d, t.y + r * t.h],
+            // The escalators come up through two rows of the upper deck.
+          ],
+          t.o && (r === 3 || r === 4) ? u => Math.abs(off(t.o + r * t.d, u, near(u, BANKS))) < RAMP.w + 0.35 : null,
+        );
+    strip([
+      [11.48, 5.24],
+      [13.05, 5.24],
+    ]);
     let geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(P, 3));
     geo.setIndex(I);
@@ -615,19 +577,31 @@ export class Arena {
     m.receiveShadow = true;
     g.add(m);
     // suite level: lit glass boxes between the tiers
-    const band = (o, y0, y1, mat, rep) => {
+    const band = (o, y0, y1, mat, rep, gaps, half) => {
       const p = [],
         uv = [],
         ix = [];
-      for (let i = 0; i <= N; i++) {
-        const [x, z] = ringAt(o, i / N);
-        p.push(x, y0, z, x, y1, z);
-        uv.push((-i / N) * rep, 0, (-i / N) * rep, 1);
-      }
-      for (let i = 0; i < N; i++) {
-        const a = i * 2;
-        ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
-      }
+      // Walls with doorways are cut exactly at the edge of each opening.
+      const run = (u0, u1, n) => {
+        const b = p.length / 3;
+        for (let i = 0; i <= n; i++) {
+          const u = u0 + ((u1 - u0) * i) / n,
+            [x, z] = ringAt(o, u);
+          p.push(x, y0, z, x, y1, z);
+          uv.push(-u * rep, 0, -u * rep, 1);
+        }
+        for (let i = 0; i < n; i++) {
+          const a = b + i * 2;
+          ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+        }
+      };
+      if (gaps)
+        gaps.forEach((q, i) => {
+          const w = half / ringLen(o),
+            e = i + 1 < gaps.length ? gaps[i + 1] : gaps[0] + SECTIONS;
+          run(q / SECTIONS + w, e / SECTIONS - w, Math.max(4, Math.round((N * (e - q)) / SECTIONS)));
+        });
+      else run(0, 1, N);
       const b = new T.BufferGeometry();
       b.setAttribute('position', new T.Float32BufferAttribute(p, 3));
       b.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
@@ -661,14 +635,17 @@ export class Arena {
       x.fillStyle = '#0c0f14';
       x.fillRect(i * 128, 0, 5, 128);
     }
-    this.suites = band(13, 5.6, 7.9, new T.MeshBasicMaterial({ map: ctex(c, true), side: T.DoubleSide, color: 0x9a9a9a }), 12);
-    band(12.2, 5.1, 5.7, new T.MeshLambertMaterial({ color: 0x1b2028, side: T.DoubleSide }), 1);
+    this.suites = band(13, 5.6, 7.9, new T.MeshBasicMaterial({ map: ctex(c, true), color: 0x9a9a9a }), 12, PORTS, PORT_W + 0.1);
+    band(12.98, 5.2, 5.7, new T.MeshLambertMaterial({ color: 0x1b2028 }), 1, PORTS, PORT_W + 0.1);
+    band(12.99, 7.6, 7.95, new T.MeshLambertMaterial({ color: 0x1b2028 }), 1);
     band(24.4, 15, 25, new T.MeshLambertMaterial({ color: 0x0d1016, side: T.DoubleSide }), 1);
     [this.ledC, this.ledX] = cv(2048, 64);
     this.ledT = ctex(this.ledC, true);
-    this.ledM = new T.MeshBasicMaterial({ map: this.ledT, side: T.DoubleSide, toneMapped: true });
+    this.ledM = new T.MeshBasicMaterial({ map: this.ledT, toneMapped: true });
     band(12.98, 7.75, 8.75, this.ledM, 5);
-    band(-0.06, 0.02, 0.92, this.ledM, 5).position.y = 0;
+    band(-0.06, 0.02, 0.92, this.ledM, 5, [...Array(SECTIONS).keys()], 0.62);
+    band(-0.06, 0.02, 0.92, new T.MeshLambertMaterial({ color: 0x20262f, side: T.BackSide }), 1, [...Array(SECTIONS).keys()], 0.62);
+    concourse(this, band, low);
     // tunnels in the two far corners
     const dark = new T.MeshBasicMaterial({ color: 0x020305 }),
       frame = new T.MeshBasicMaterial({ color: this.color });
@@ -698,6 +675,8 @@ export class Arena {
             f = u * SECTIONS,
             a = (Math.abs(f - Math.round(f)) * ringLen(o)) / SECTIONS;
           if (a < 0.55) continue;
+          // Nobody sits on the upper walkway or over the escalators.
+          if (ti && (k === 2 || ((k === 3 || k === 4) && Math.abs(off(o, u, near(u, BANKS))) < RAMP.w + 0.7))) continue;
           const [x, z, ry] = ringAt(o, u);
           if (ti === 0 && k < 7 && Math.abs(z + 9) < 4 && Math.abs(Math.abs(u - 0.5) - 0.145) * ringLen(o) < 1.6) continue;
           seats.push({ x, y: t.y + k * t.h, z, ry, u, tier: ti, row: k, sec: ti * SECTIONS + Math.floor((u * SECTIONS) % SECTIONS) });
@@ -1036,6 +1015,7 @@ export class Arena {
     this.spotT = target;
   }
   update(dt) {
+    this.escTick(dt);
     this.t += dt;
     this.U.uT.value = this.t;
     if ((this.hold = (this.hold || 0) - dt) < 0) this.exT = lerp(this.exT, this.base ?? 0.22, Math.min(1, dt * 0.8));

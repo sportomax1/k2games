@@ -10,6 +10,7 @@ import { HEAT } from './ballfx.js';
 
 const V = new T.Vector3();
 const ICON = {
+  walk: 'M13 4m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 21l3-6l3 3v4M11 15l1-6l-4 2l-1 4M12 9l3 3l4 1',
   pause: 'M8 5v14M16 5v14',
   cam: 'M3 7h11v10H3zM14 11l7-4v10l-7-4',
   replay: 'M4 12a8 8 0 1 0 3-6.2M4 4v5h5',
@@ -36,6 +37,7 @@ export const hudMixin = {
     this.tools = h(
       'div.tools',
       {},
+      (this.bWalk = B(ICON.walk, 'Walk around the building', () => this.roveKey())),
       (this.bTac = B(ICON.tactics, 'Tactics and substitutions', () => this.tactics())),
       (this.bRep = B(ICON.replay, 'Instant replay', () => this.replay(), '.opt')),
       (this.bCam = B(ICON.cam, 'Change camera', () => this.cycleCam())),
@@ -91,7 +93,7 @@ export const hudMixin = {
       H = m.homeT,
       home = this.mode === 'home',
       key = [
-        S.score,
+        m.posted || S.score,
         m.clk,
         m.shotOver ?? Math.ceil(S.shot),
         S.poss,
@@ -114,7 +116,7 @@ export const hudMixin = {
             { style: `--c:${css(m.kits[t].court)}` },
             h('span', {}, abbr(m.clubs[t])),
             h('small', { title: 'Timeouts left, team fouls' }, h('i', {}, '●'.repeat(S.to[t])), h('span', {}, b ? 'BONUS' : `Fouls ${S.tf[t]}`)),
-            h('b', {}, String(S.score[t])),
+            h('b', {}, String((m.posted || S.score)[t])),
           );
         },
         sh = this.sim.o.shotClock && ['live', 'inbound'].includes(S.phase) ? (m.shotOver ?? Math.ceil(Math.max(0, S.shot))) : '';
@@ -136,13 +138,14 @@ export const hudMixin = {
     }
     this.chip.style.display = s && !this.intro ? '' : 'none';
     if (s) {
-      const st = s.status?.() || '',
+      const q = this.act,
+        st = q.status?.() || '',
         left = this.left(),
-        k = s.title + st + (left == null ? '' : Math.ceil(left));
+        k = q.title + st + (left == null ? '' : Math.ceil(left));
       if (k !== this.ck) {
         this.ck = k;
         this.chip.replaceChildren(
-          h('b', {}, s.title),
+          h('b', {}, q.title),
           h('span', {}, [st, left != null ? `${Math.ceil(left)}s left` : ''].filter(Boolean).join('  ·  ') || roles[s.role]?.name || ''),
           ...(left != null ? [h('u', {}, h('i', { style: `width:${clamp(left / s.dur) * 100}%` }))] : []),
         );
@@ -150,10 +153,12 @@ export const hudMixin = {
     }
     const live = !this.venue && this.day.live;
     this.bSkip.style.display = s && !this.day.live && (this.mode === 'practice' || (this.mode === 'day' && s.role !== 'press')) ? '' : 'none';
+    this.bWalk.style.display = s && (this.roving || s.internOf || this.canRove()) ? '' : 'none';
+    this.bWalk.classList.toggle('on', !!this.roving);
     this.bCam.style.display = live && ['player', 'watch'].includes(s?.role) ? '' : 'none';
     this.bRep.style.display = live && ['player', 'watch', 'fan'].includes(s?.role) ? '' : 'none';
     this.bTac.style.display = live && ['player', 'coach'].includes(s?.role) ? '' : 'none';
-    const playing = s?.role === 'player' && live && !this.intro;
+    const playing = s?.role === 'player' && live && !this.intro && !this.roving;
     const two = playing && this.sim.p2;
     this.playerPlate(this.plate, playing ? S.active : -1);
     this.playerPlate(this.plate2, two ? S.active2 : -1);
@@ -171,7 +176,10 @@ export const hudMixin = {
           !this.intro &&
           this.day.live &&
           tg !== 'off' &&
-          !['gm', 'operations', 'security', 'tickets', 'usher', 'clock', 'assistant', 'hype', 'photographer'].includes(s?.role) &&
+          !this.roving &&
+          !['gm', 'operations', 'security', 'tickets', 'usher', 'intern', 'maintenance', 'clock', 'assistant', 'hype', 'photographer'].includes(
+            s?.role,
+          ) &&
           (tg === 'all' || i === S.ball.owner || (s?.role === 'player' && i === S.active) || (two && i === S.active2));
       if (!show) {
         if (e.style.display !== 'none') e.style.display = 'none';
@@ -225,6 +233,8 @@ export const hudMixin = {
   },
   left() {
     const s = this.shift;
+    // An intern's stint in one area is short, and never outlasts the shift itself.
+    if (s?.internOf) return Math.max(0, Math.min(s.role === 'maintenance' ? 70 : 40, s.internOf.dur - s.internOf.t) - s.t);
     if (!s || !s.dur || (s.live && TIED.includes(s.role)) || s.role === 'watch') return null;
     return Math.max(0, s.dur - s.t);
   },

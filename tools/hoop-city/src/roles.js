@@ -1,5 +1,6 @@
 // Every job in the building. A shift is one phase of one job: it owns its
 // camera, prompts and scoring, and reports a 0-100 grade when it ends.
+import { Maintenance, CFO, Intern } from './jobs-build.js';
 import * as T from 'three';
 import { h } from './ui.js';
 import { teams, abbr, nick, city, look } from './data.js';
@@ -2104,6 +2105,12 @@ export function makeShift(app, role, key) {
       return new Concessions(app, key);
     case 'parking':
       return key === 'post' ? new ParkingOut(app, key) : new ParkingIn(app, key);
+    case 'maintenance':
+      return new Maintenance(app, key);
+    case 'cfo':
+      return new CFO(app, key);
+    case 'intern':
+      return new Intern(app, key);
     case 'store':
       return new Store(app, key);
     case 'tickets':

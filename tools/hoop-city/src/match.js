@@ -273,7 +273,7 @@ export class Match {
       if (!seen.has(m)) {
         const i = n[m.t]++,
           st = this.arena.benchSeats(m.t ? 1 : -1)[i];
-        m.h.root.visible = !!st && this.q !== 'low';
+        m.h.root.visible = !!st && this.q !== 'low' && !(m.t === 0 && m.r === this.gone);
         if (!m.h.root.visible) continue;
         m.h.root.position.set(st[0], 0, st[1] + 0.08);
         m.h.root.rotation.y = 0;
@@ -487,8 +487,8 @@ export class Match {
       this.arena.board({
         home: this.clubs[H],
         away: this.clubs[1 - H],
-        hs: S.score[H],
-        as: S.score[1 - H],
+        hs: (this.posted || S.score)[H],
+        as: (this.posted || S.score)[1 - H],
         clock: clk,
         period: this.per(sim),
         shot: sh,

@@ -83,6 +83,9 @@ export function castOf(app, role) {
     band: () => [bander(0, 'snare', K)],
     broadcaster: () => [staff(7, { top: 0x3c6a9c, headset: true, ...dark }), 'carry', camera()],
     concessions: () => [staff(6, { top: K.court, bottom: 0x1c2027, cap: K.court }), 'carry', tray()],
+    maintenance: () => [staff(2, { top: 0xe58a2b, cap: 0xe58a2b, bottom: 0x2b3950 }), 'carry', mop()],
+    cfo: () => [new Actor(coachSpec(1, 0x26324a)), 'phone'],
+    intern: () => [staff(8, { top: 0xffc72c, cap: K.court, bottom: 0x2b3950 }), 'carry', tray()],
     parking: () => [staff(3, { top: 0xd8ff2f, cap: 0xff7a1f, ...dark }), 'traffic'],
     store: () => [staff(4, { top: K.court, ...dark }), 'carry', box(0xb98a55)],
     tickets: () => [staff(5, { top: K.court, bottom: 0x15171c }), 'point'],
@@ -118,7 +121,7 @@ export function castOf(app, role) {
       if (prop && role === 'singer') {
         a.root.updateMatrixWorld(true);
         a.h.b.handR.getWorldPosition(prop.position).y += 0.05;
-      } else if (prop) rest(a, prop, role === 'operations' ? 0.05 : 0);
+      } else if (prop) rest(a, prop, ['operations', 'maintenance'].includes(role) ? 0.05 : 0);
     },
     dispose() {
       prop?.removeFromParent();

@@ -1,5 +1,5 @@
 // One set of action slots for every role, fed by keyboard, gamepad and touch.
-export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause'];
+export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam'];
 export const SLOT_NAMES = {
   shoot: 'Shoot / main action',
   pass: 'Pass / second action',
@@ -10,6 +10,7 @@ export const SLOT_NAMES = {
   timeout: 'Timeout / tactics',
   camera: 'Change camera',
   pause: 'Pause',
+  roam: 'Leave or return to your post',
   up: 'Move up',
   down: 'Move down',
   left: 'Move left',
@@ -25,6 +26,7 @@ const base = {
   timeout: ['KeyT'],
   camera: ['KeyC'],
   pause: ['Escape', 'KeyP'],
+  roam: ['KeyG'],
   up: ['KeyW', 'ArrowUp'],
   down: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
@@ -57,7 +59,7 @@ export const PRESETS = {
   },
 };
 export const PADMAPS = { 'Pro (X shoot)': { shoot: 2, pass: 0, steal: 1, skill: 3 }, 'Simple (A shoot)': { shoot: 0, pass: 1, steal: 2, skill: 3 } };
-const PADREST = { switch: 4, sprint: 7, timeout: 6, camera: 8, pause: 9 };
+const PADREST = { switch: 4, sprint: 7, timeout: 6, camera: 8, pause: 9, roam: 10 };
 export const keyName = c =>
   c
     .replace(/^Key|^Digit/, '')
@@ -82,14 +84,14 @@ const KB2 = {
   ShiftRight: 'sprint',
   Quote: 'switch',
 };
-const XB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'],
-  PS = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options'];
+const XB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3'],
+  PS = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3'];
 
 export class Input {
   // h: {down(slot), up(slot), choice(n), nav(dx,dy), accept(), back(), modal()}
   constructor(h, saved = {}) {
     this.h = h;
-    this.keys = saved.keys || structuredClone(base);
+    this.keys = { ...structuredClone(base), ...saved.keys };
     this.padMap = saved.padMap || 'Pro (X shoot)';
     this.dead = saved.dead ?? 0.18;
     this.dev = matchMedia('(pointer:coarse)').matches ? 'touch' : 'kb';
