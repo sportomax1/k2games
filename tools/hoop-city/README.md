@@ -92,6 +92,7 @@ the files in `src/`, then rebuild:
 - `autopilot.js`: plays any job for you (Z), fast-forwards it (X, 2x and 4x; songs keep their own time)
   and the auto-defense switch (H). Touching a control takes over; the autopilot resumes when you stop.
   A shift it mostly played is capped at a B. Off in lobbies, apart from what each player does by hand.
+- `shots.js`: how hard a shot is (distance, defenders, Easy/Medium/Hard), shared by the match, the gym and the court games.
 - `setup.js`: the "Before doors" shift, in an empty building, for the jobs that get it ready.
 - `workers.js`: other roles at their posts and on their rounds while you do your job.
 - `film.js`: the team meeting room, film study, and the team photo. `lockerfun.js`: quick

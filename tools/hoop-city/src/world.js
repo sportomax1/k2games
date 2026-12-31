@@ -1,6 +1,7 @@
 // Walking anywhere. Any job can leave its post and go onto the court, up into the
 // seats, out to the concourse, up the escalators or through any door. The building
 // reacts: whistles, technical fouls, annoyed fans, security, and a mark on your grade.
+import { perfect } from './shots.js';
 import { Phone } from './phone.js';
 import * as T from 'three';
 import { Actor, npc, npcSpec } from './people.js';
@@ -920,14 +921,13 @@ export class World extends Floor {
   seat() {
     if (this.v || this.p.row == null || this.sat) return null;
     const A = this.m.arena,
-      ti = this.p.lv === 'up' ? 1 : 0,
-      n = A.crowds[ti];
+      ti = this.p.lv === 'up' ? 1 : 0;
     let best = null,
       m = 1.2;
     for (const s of A.seats) {
       if (s.tier !== ti || s.row !== this.p.row) continue;
       const d = Math.hypot(s.x - this.x, s.z - this.z);
-      if (d < m && !(s.occupied * n.userData.max < n.count)) {
+      if (d < m && !(s.occupied * A.crowds[s.of].userData.max < A.crowds[s.of].count)) {
         m = d;
         best = s;
       }
@@ -1029,7 +1029,7 @@ export class World extends Floor {
     const p = this.shotP,
       s = Math.sign(this.x || 1),
       d = Math.hypot(s * 12.73 - this.x, this.z),
-      ok = Math.abs(p - 0.78) < 0.09 && d < 13;
+      ok = Math.abs(p - 0.78) < 0.09 && Math.random() < perfect(d, 60, this.app.opt.level);
     this.shotP = null;
     this.app.meter(null);
     this.ballIn = 0;
@@ -1095,7 +1095,7 @@ export class World extends Floor {
     const T1 = this.trouble;
     T1.n = (T1.n || 0) + 1;
     this.au.whistle();
-    // On Rookie the referee just walks you back to the side: no fouls, nobody thrown out.
+    // On Easy the referee just walks you back to the side: no fouls, nobody thrown out.
     if (this.app.opt.level === 0 && !this.v) {
       T1.n = 0;
       this.called = 0;

@@ -212,13 +212,13 @@ export class Leavers {
     arena.group.add(this.mesh);
   }
   // Somebody gets up. seat: where from; i: which spectator, so the clothes match.
-  add(ti, i, s) {
+  add(ti, i, s, c4 = ti) {
     if (this.L.length >= this.n) return;
     let k = 0;
     const used = new Set(this.L.map(q => q.k));
     while (used.has(k)) k++;
     for (const c of ['iShirt', 'iSkin', 'iPants', 'iHair']) {
-      const a = this.crowds[ti].geometry.getAttribute(c);
+      const a = this.crowds[c4].geometry.getAttribute(c);
       this.at[c].setXYZ(k, a.getX(i), a.getY(i), a.getZ(i));
       this.at[c].needsUpdate = true;
     }
