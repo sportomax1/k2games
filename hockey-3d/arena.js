@@ -9,6 +9,12 @@ const canvasTex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 
 /** Closed rounded-rectangle path, offset outwards, as [x, z, nx, nz, distance]. */
+const SHAKE = { value: new THREE.Vector4() };
+/** Discard fragments where a world-space test holds and the uniform is on. */
+function cut(m, u, test, key) {
+  const f = (s) => { s.uniforms.uCut = u; s.uniforms.uSh = SHAKE; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform vec4 uSh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 cw=vec4(transformed,1.);\n#ifdef USE_INSTANCING\ncw=instanceMatrix*cw;\n#endif\nvCut=(modelMatrix*cw).xyz;\n#ifndef USE_INSTANCING\n{ float sd=distance(vCut.xz,uSh.xy); transformed.xz+=uSh.zw*exp(-sd*sd*.09)*smoothstep(.9,2.8,vCut.y); }\n#endif'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uCut;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif(uCut>.5 && ${test}) discard;`); };
+  f.cut = true; m.onBeforeCompile = f; m.customProgramCacheKey = () => 'k2-cut-' + key;
+}
 function rinkPath(off, seg = 14) {
   const r = corner + off, cx = hx - corner, cz = hz - corner, pts = [];
   for (let q = 0; q < 4; q++) { const sx = [1, -1, -1, 1][q], sz = [1, 1, -1, -1][q]; for (let i = 0; i <= seg; i++) { const a = (q + i / seg) * Math.PI / 2, nx = Math.cos(a), nz = Math.sin(a); pts.push([sx * cx + nx * r, sz * cz + nz * r, nx, nz]); } }
@@ -46,7 +52,7 @@ function paintIce(home, res) {
 export class Arena {
   constructor(renderer, scene, quality) {
     this.renderer = renderer; this.scene = scene; this.q = quality; this.time = { value: 0 }; this.excite = { value: 0 }; this.group = new THREE.Group(); scene.add(this.group);
-    this.buildLights(); this.buildIce(); this.buildBoards(); this.buildNets(); this.buildBowl(); this.buildRoof(); this.scoreCv = mk(512, 288);
+    this.buildLights(); this.buildIce(); this.buildBoards(); this.buildGate(this.gateFrom); this.buildNets(); this.buildBowl(); this.buildRoof(); this.scoreCv = mk(512, 288);
   }
   add(geo, mat, x = 0, y = 0, z = 0, { cast = false, recv = false, reflect = true } = {}) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv; if (reflect) m.layers.enable(1); this.group.add(m); return m; }
 
@@ -120,6 +126,7 @@ export class Arena {
   }
 
   buildBoards() {
+    this.gateU = { value: 0 }; this.gateT = 0; this.gateFrom = this.group.children.length;
     this.boardMat = std({ color: '#ffffff', roughness: .32 }); this.add(sweep([[0, .22], [0, 1.02]], { uvLen: 44 }), this.boardMat, 0, 0, 0, { recv: true });
     const kick = sweep([[0, 0], [-.015, .2], [0, .24]]); this.add(kick, std({ color: '#f0c21c', roughness: .4 }), 0, 0, 0, { recv: true });
     const cap = sweep([[-.03, 1.02], [-.03, 1.1], [.18, 1.1], [.18, 0]]); this.capMat = std({ color: '#1d3f8a', roughness: .35 }); this.add(cap, this.capMat);
@@ -132,13 +139,21 @@ export class Arena {
   }
   paintBoards(home) {
     const [c, x] = mk(4096, 76); x.fillStyle = '#f5f7f8'; x.fillRect(0, 0, 4096, 76); const club = { name: `GO ${home.nick}`, bg: home.c1, fg: '#ffffff' }; [SPONSORS[0], club, SPONSORS[1], SPONSORS[2], SPONSORS[3], SPONSORS[4], SPONSORS[5], SPONSORS[6], SPONSORS[7], SPONSORS[8]].forEach((q, i, a) => { const w = 4096 / a.length; x.drawImage(sponsorCanvas(q, w - 10, 70), i * w + 5, 3); });
-    this.boardTex?.dispose(); const t = this.boardTex = canvasTex(c); t.wrapS = THREE.RepeatWrapping; this.boardMat.map = t; this.boardMat.needsUpdate = true; this.capMat.color.set(home.c1);
+    this.boardTex?.dispose(); const t = this.boardTex = canvasTex(c); t.wrapS = THREE.RepeatWrapping; this.boardMat.map = t; this.boardMat.needsUpdate = true; this.capMat.color.set(home.c1);this.doorCap.color.set(home.c1);
   }
 
+  /** Cut a doorway in the bench-side boards, plus the door leaf that swings into the tunnel. */
+  buildGate(from) {
+    for (const m of new Set(this.group.children.slice(from).map((o) => o.material))) if (!m.onBeforeCompile.cut) cut(m, this.gateU, `abs(vCut.z)<.95 && vCut.x<-${(hx - .5).toFixed(1)}`, 'gate');
+    const d = this.door = new THREE.Group(), w = 1.9, M = (h, y, mat, t = .05) => { const o = new THREE.Mesh(new THREE.BoxGeometry(t, h, w), mat); o.position.set(-.03, y, w / 2); o.layers.enable(1); d.add(o); }; M(.8, .63, std({ color: '#eef1f4', roughness: .35 })); M(.22, .12, std({ color: '#f0c21c', roughness: .4 })); M(.08, 1.07, this.doorCap = std({ color: '#1d3f8a', roughness: .35 }), .16); const g = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.74).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#bfe0ee', transparent: true, opacity: .12, roughness: .05, side: THREE.DoubleSide, depthWrite: false })); g.position.set(-.04, 1.98, w / 2); d.add(g); d.position.set(-hx, 0, -.95); d.visible = false; this.group.add(d);
+  }
+  gate(open) { this.gateT = open ? 1 : 0; }
+  gateStep(dt) { const g = this.gateA = (this.gateA || 0) + Math.sign(this.gateT - (this.gateA || 0)) * Math.min(Math.abs(this.gateT - (this.gateA || 0)), dt * 1.6), e = g * g * (3 - 2 * g); this.gateU.value = g > .01 ? 1 : 0; this.door.visible = g > .01; this.door.rotation.y = -e * 1.75; }
   buildNets() {
     const [c, x] = mk(64, 64); x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.moveTo(32, 0); x.lineTo(64, 32); x.lineTo(32, 64); x.lineTo(0, 32); x.closePath(); x.stroke(); const tex = canvasTex(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(12, 12);
-    const net = std({ map: tex, alphaMap: null, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: .9, color: '#ffffff' }), red = std({ color: '#d3141f', roughness: .22, metalness: .1 }), wht = std({ color: '#e8ecef', roughness: .4 }); this.lamps = [];
+    const net0 = std({ map: tex, alphaMap: null, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: .9, color: '#ffffff' }), red = std({ color: '#d3141f', roughness: .22, metalness: .1 }), wht = std({ color: '#e8ecef', roughness: .4 }); this.lamps = [];
     for (const s of [-1, 1]) {
+      const net = net0.clone(), uH = { value: new THREE.Vector4(0, .7, 0, 0) }; net.onBeforeCompile = (q) => { q.uniforms.uH = uH; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uH;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float d=distance(position.xy,uH.xy); transformed.z+=(uH.z*exp(-d*d*4.)+uH.w*sin(d*9.)*exp(-d*1.6))*smoothstep(.02,.4,position.z); }'); };
       const g = new THREE.Group(), add = (geo, m, n = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = m !== net; if (n) o.layers.enable(1); g.add(o); return o; };
       const line = (pts, r, m) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', .05), 40, r, 12), m);
       line([[-gw, 0, 0], [-gw, gh - .1, 0], [-gw + .03, gh - .03, 0], [-gw + .1, gh, 0], [gw - .1, gh, 0], [gw - .03, gh - .03, 0], [gw, gh - .1, 0], [gw, 0, 0]], .052, red);
@@ -146,14 +161,17 @@ export class Arena {
       const n = 36, v = 8, P = [], U = [], I = []; for (let j = 0; j <= v; j++) for (let i = 0; i <= n; i++) { const a = cv.getPoint(i / n), b = top.getPoint(i / n), t = j / v; a.lerp(b, t); a.z += Math.sin(t * Math.PI) * .07 * Math.sin(i / n * Math.PI); P.push(a.x, .03 + (gh - .03) * t, a.z); U.push(i / n * 1.6, t * .8); if (i < n && j < v) { const k = j * (n + 1) + i; I.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } } const b0 = P.length / 3; for (let i = 0; i <= n; i++) { const b = top.getPoint(i / n); P.push(b.x, gh, b.z, b.x, gh, 0); U.push(b.x * .55, b.z * .55, b.x * .55, 0); if (i < n) { const k = b0 + i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
       const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ng.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); ng.setIndex(I); ng.computeVertexNormals(); const nm = add(ng, net); nm.renderOrder = 3; g.userData.net = nm;
       g.position.z = s * goalZ; g.rotation.y = s < 0 ? Math.PI : 0; this.group.add(g);
-      const lm = new THREE.MeshStandardMaterial({ color: '#5a0a0a', emissive: '#ff1408', emissiveIntensity: .15 }); this.add(new THREE.CylinderGeometry(.16, .18, .3, 20), lm, 0, 3.05, s * (hz + .25)); const pl = new THREE.PointLight('#ff2a18', 0, 26, 1.6); pl.position.set(0, 3, s * (hz - .6)); this.scene.add(pl); this.lamps.push({ mat: lm, light: pl, on: 0, net: g });
+      const lm = new THREE.MeshStandardMaterial({ color: '#5a0a0a', emissive: '#ff1408', emissiveIntensity: .15 }); this.add(new THREE.CylinderGeometry(.16, .18, .3, 20), lm, 0, 3.05, s * (hz + .25)); const pl = new THREE.PointLight('#ff2a18', 0, 26, 1.6); pl.position.set(0, 3, s * (hz - .6)); this.scene.add(pl); this.lamps.push({ mat: lm, light: pl, on: 0, net: g, uH, a: 0, v: 0, s });
     }
   }
+  /** The puck stretches the twine where it lands; it springs back and ripples. */
+  netHit(e) { const l = this.lamps[e.side < 0 ? 0 : 1]; l.uH.value.x = e.x * e.side; l.uH.value.y = e.y; l.v += Math.min(9, e.speed * .34); }
+  shakeGlass(x, z, nx, nz, k) { this.sh = { x, z, nx, nz, k, t: 0 }; }
   lamp(side) { this.lamps[side < 0 ? 0 : 1].on = 1; }
 
   buildBowl() {
     const steps = (o0, y0, rows, tread, rise) => { const p = [[o0, 0], [o0, y0]]; for (let i = 0; i < rows; i++) { const o = o0 + i * tread, y = y0 + i * rise; p.push([o + tread, y], [o + tread, y + rise]); } return p; };
-    const conc = std({ color: '#1a212c', roughness: .95, side: THREE.DoubleSide, envMapIntensity: .12 }); this.add(sweep(steps(2.6, .9, 15, .92, .46), { seg: 8 }), conc, 0, 0, 0, { reflect: false }); this.add(sweep(steps(17.6, 11.2, 12, .9, .62), { seg: 8 }), conc, 0, 0, 0, { reflect: false });
+    const conc = std({ color: '#1a212c', roughness: .95, side: THREE.DoubleSide, envMapIntensity: .12 }); cut(conc, { value: 1 }, `((abs(vCut.z)<1.45 && vCut.y<2.8 && vCut.x<-${(hx + 2).toFixed(1)}) || (vCut.x<-24.8 && vCut.x>-36.3 && abs(vCut.z)<5.2 && vCut.y<3.4))`, 'bowl'); this.add(sweep(steps(2.6, .9, 15, .92, .46), { seg: 8 }), conc, 0, 0, 0, { reflect: false }); this.add(sweep(steps(17.6, 11.2, 12, .9, .62), { seg: 8 }), conc, 0, 0, 0, { reflect: false });
     this.add(sweep([[.18, 0], [2.6, 0]]), std({ color: '#12161d', roughness: .9, side: THREE.DoubleSide }), 0, .01, 0, { reflect: false }); this.add(sweep([[16.6, 7.8], [16.6, 8.1], [17.4, 8.1], [17.4, 10.0]]), std({ color: '#0d1118', roughness: .5, side: THREE.DoubleSide, envMapIntensity: .3 }), 0, 0, 0, { reflect: false });
     const [c, x] = this.ribCv = mk(2048, 64); x.fillStyle = '#000'; x.fillRect(0, 0, 2048, 64); this.ribTex = canvasTex(c); this.ribTex.wrapS = THREE.RepeatWrapping; const rib = new THREE.MeshBasicMaterial({ map: this.ribTex, side: THREE.DoubleSide, toneMapped: false }); this.add(sweep([[17.35, 10.1], [17.35, 11.2]], { uvLen: 40 }), rib);
     // Crowd: instanced seated fans, animated on the GPU.
@@ -162,9 +180,10 @@ export class Arena {
     const base = new THREE.BufferGeometry(); base.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); base.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); base.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 1)); base.setIndex(idx);
     const seats = []; const row = (off, y, gap) => { const p = rinkPath(off, 10), T = p[p.length - 1][4]; let k = 1; for (let d = Math.random() * gap; d < T; d += gap) { while (p[k][4] < d) k++; const a = p[k - 1], b = p[k], t = (d - a[4]) / (b[4] - a[4] || 1); if (Math.random() < .1 || Math.floor(d / 7.5) !== Math.floor((d + 1.1) / 7.5)) continue; const nx = a[2] + (b[2] - a[2]) * t, nz = a[3] + (b[3] - a[3]) * t; seats.push([a[0] + (b[0] - a[0]) * t, y, a[1] + (b[1] - a[1]) * t, Math.atan2(-nx, -nz)]); } };
     for (let i = 0; i < 15; i++) row(2.6 + i * .92 + .45, .9 + i * .46, .58 / this.q.crowd); for (let i = 0; i < 12; i++) row(17.6 + i * .9 + .45, 11.2 + i * .62, .62 / this.q.crowd);
-    const mat = new THREE.MeshLambertMaterial(); mat.onBeforeCompile = (s) => { s.uniforms.uT = this.time; s.uniforms.uE = this.excite; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float tint; attribute vec3 iSkin; attribute vec2 iRnd; uniform float uT,uE; varying float vT; varying vec3 vS; varying float vH;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      vT=tint; vS=iSkin; vH=iRnd.y; float ph=iRnd.x*6.283, up=smoothstep(iRnd.x*.7,iRnd.x*.7+.3,uE); transformed.x+=sin(uT*1.3+ph)*.02*position.y; transformed.y+=up*(.3+.14*abs(sin(uT*(7.+iRnd.x*3.)+ph))); if(tint>2.5&&tint<3.5){ float r=up*(1.6+sin(uT*9.+ph)*.3); vec2 q=transformed.yz-vec2(.62+up*.3,.02); q=vec2(q.x*cos(r)+q.y*sin(r),-q.x*sin(r)+q.y*cos(r)); transformed.yz=q+vec2(.62+up*.3,.02);}`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vT; varying vec3 vS; varying float vH;').replace('#include <color_fragment>', '#include <color_fragment>\nif(vT>.5&&vT<1.5)diffuseColor.rgb=vS; else if(vT>1.5&&vT<2.5)diffuseColor.rgb=vH>.5?diffuseColor.rgb*.8:vec3(.05,.035,.025); else if(vT>3.5)diffuseColor.rgb=vec3(.03,.035,.06); diffuseColor.rgb*=.34;'); };
+    const mat = new THREE.MeshLambertMaterial(); mat.onBeforeCompile = (s) => { s.uniforms.uT = this.time; s.uniforms.uE = this.excite; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float tint; attribute vec3 iSkin; attribute vec2 iRnd; uniform float uT,uE; varying float vF; varying float vT; varying vec3 vS; varying float vH;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vF=uE>.55&&tint>.5&&tint<1.5?step(.985,fract(sin(iRnd.x*917.+floor(uT*11.+iRnd.y*9.)*3.7)*4375.)):0.; vT=tint; vS=iSkin; vH=iRnd.y; float ph=iRnd.x*6.283, up=smoothstep(iRnd.x*.7,iRnd.x*.7+.3,uE); transformed.x+=sin(uT*1.3+ph)*.02*position.y; transformed.y+=up*(.3+.14*abs(sin(uT*(7.+iRnd.x*3.)+ph))); if(tint>2.5&&tint<3.5){ float r=up*(1.6+sin(uT*9.+ph)*.3); vec2 q=transformed.yz-vec2(.62+up*.3,.02); q=vec2(q.x*cos(r)+q.y*sin(r),-q.x*sin(r)+q.y*cos(r)); transformed.yz=q+vec2(.62+up*.3,.02);}`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vF; varying float vT; varying vec3 vS; varying float vH;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(5.)*vF;').replace('#include <color_fragment>', '#include <color_fragment>\nif(vT>.5&&vT<1.5)diffuseColor.rgb=vS; else if(vT>1.5&&vT<2.5)diffuseColor.rgb=vH>.5?diffuseColor.rgb*.8:vec3(.05,.035,.025); else if(vT>3.5)diffuseColor.rgb=vec3(.03,.035,.06); diffuseColor.rgb*=.34;'); };
+    for (let i = seats.length; i--;) if (seats[i][0] < 0 && Math.abs(seats[i][2]) < 2.1 && seats[i][1] < 4) seats.splice(i, 1);
     const secs = Array.from({ length: 10 }, () => []); for (const s of seats) secs[Math.floor((Math.atan2(s[2] / 2, s[0]) / (Math.PI * 2) + .5) * 9.999)].push(s); const o = new THREE.Object3D(); this.crowd = [];
     for (const list of secs) { const g = base.clone(), n = list.length, sk = new Float32Array(n * 3), rn = new Float32Array(n * 2), m = new THREE.InstancedMesh(g, mat, n), sc = new THREE.Color(); list.forEach((s, i) => { o.position.set(s[0], s[1], s[2]); o.rotation.y = s[3] + (Math.random() - .5) * .3; o.scale.setScalar(.92 + Math.random() * .2); o.updateMatrix(); m.setMatrixAt(i, o.matrix); sc.set(['#f0c4a4', '#e2ac86', '#c98d63', '#8a5a3a', '#543222'][Math.floor(Math.random() * 5)]).toArray(sk, i * 3); rn[i * 2] = Math.random(); rn[i * 2 + 1] = Math.random(); }); g.setAttribute('iSkin', new THREE.InstancedBufferAttribute(sk, 3)); g.setAttribute('iRnd', new THREE.InstancedBufferAttribute(rn, 2)); m.computeBoundingSphere(); this.group.add(m); this.crowd.push(m); }
   }
@@ -187,7 +206,8 @@ export class Arena {
     } this.jTex.needsUpdate = true; const rt = d.ribbon ? d.ribbon : d.big ? `${d.big}   ` : `${H.city} ${H.nick}  •  50 STATES HOCKEY  •  `; if (rt !== this.ribText) { this.ribText = rt; const [rc, r] = this.ribCv; r.fillStyle = d.big ? d.color : '#070b14'; r.fillRect(0, 0, 2048, 64); r.fillStyle = '#fff'; r.font = 'italic 900 44px Arial'; r.textBaseline = 'middle'; const u = rt.trim().toUpperCase(), n = Math.max(1, Math.floor(2048 / (r.measureText(u).width + 50))); for (let q = 0; q < n; q++) r.fillText(u, q * 2048 / n + 20, 34, 2048 / n - 30); this.ribTex.needsUpdate = true; }
   }
   update(dt, excite) {
-    this.time.value += dt; this.lightStep(dt); this.excite.value += (excite - this.excite.value) * (1 - Math.exp(-dt * 3)); this.ribTex.offset.x += dt * .03;
-    for (const l of this.lamps) { if (l.on > 0) l.on = Math.max(0, l.on - dt * .28); const b = l.on > 0 ? .5 + .5 * Math.sin(this.time.value * 13) : 0; l.mat.emissiveIntensity = .15 + b * 9; l.light.intensity = b * 90; const s = Math.max(0, l.on - .55) * 2; l.net.userData.net.scale.z = 1 + s * .16 * Math.abs(Math.sin(this.time.value * 17)); }
+    this.time.value += dt; this.lightStep(dt); this.gateStep(dt); this.excite.value += (excite - this.excite.value) * (1 - Math.exp(-dt * 3)); this.ribTex.offset.x += dt * .03;
+    for (const l of this.lamps) { if (l.on > 0) l.on = Math.max(0, l.on - dt * .28); const b = l.on > 0 ? .5 + .5 * Math.sin(this.time.value * 13) : 0; l.mat.emissiveIntensity = .15 + b * 9; l.light.intensity = b * 90; for (let i = 0; i < 3; i++) { l.v += (-l.a * 260 - l.v * 7) * dt / 3; l.a += l.v * dt / 3; } l.uH.value.z = Math.max(-.12, Math.min(.55, l.a)); l.uH.value.w = l.a * .22; }
+    const q = this.sh; if (q) { q.t += dt; const a = q.k * Math.sin(q.t * 48) * Math.exp(-q.t * 5.5); SHAKE.value.set(q.x, q.z, q.nx * a, q.nz * a); if (q.t > 1.2) { this.sh = null; SHAKE.value.set(0, 0, 0, 0); } }
   }
 }
