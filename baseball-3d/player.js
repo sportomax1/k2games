@@ -4,13 +4,14 @@ import { Human } from './human.js';
 import { Animator } from './anim.js';
 import { badge } from './uniform.js';
 import { merge, part, cap, ball, cyl, boxg, vmat } from './geo.js';
+import { umat } from './pbr.js';
 
 const memo = {}, once = (k, f) => (memo[k] ??= f());
 const PI = Math.PI;
 const BODYF = [{ asian: 0.5, fA: 0.6 }, { heavy: 0.3, fB: 0.6 }, { fA: 0.4, fB: 0.3 }, { heavy: 0.5, african: 0.5 }];
 const BODY = [{ cauc: 0.6, lean: 0.25, fA: 0.7 }, { heavy: 0.35, fB: 0.8 }, { lean: 0.55, fC: 0.8 }, { heavy: 0.7, asian: 0.5, fD: 0.7 }];
 
-const leather = () => once('leather', () => vmat({ roughness: 0.55 }));
+const leather = () => once('leather', () => umat('leather', [3, 2], { vertexColors: true, roughness: 0.8, bump: 0.9, clearcoat: 0.12, clearcoatRoughness: 0.55 }));
 function gloveGeo(kind) { // fingers point down -y, pocket faces +z
   return once('glove' + kind, () => {
     const L = kind === 'c' ? 0x4a2a17 : 0x8a4f26, D = kind === 'c' ? 0x2c180d : 0x5b3217, w = kind === 'c' ? 1.18 : 1, P = [];
@@ -27,7 +28,7 @@ const batGeo = () => once('bat', () => {
   const r = [[0, 0.0], [0.016, 0.001], [0.0165, 0.012], [0.0125, 0.024], [0.0125, 0.2], [0.0145, 0.34], [0.022, 0.5], [0.0305, 0.64], [0.033, 0.72], [0.033, 0.83], [0.028, 0.862], [0, 0.866]].map(p => new T.Vector2(p[0] * 1.08, p[1]));
   return new T.LatheGeometry(r, 20);
 });
-function batMat(c) { return once('bat' + c, () => { const k = document.createElement('canvas'); k.width = 64; k.height = 256; const x = k.getContext('2d'); const base = ['#b88a55', '#1b1512', '#7a4122'][c % 3]; x.fillStyle = base; x.fillRect(0, 0, 64, 256); for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(${c % 3 === 1 ? '255,255,255' : '60,30,10'},${0.03 + (i % 5) * 0.015})`; x.fillRect((i * 37) % 64, 0, 1 + (i % 3), 256); } x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(0, 196, 64, 60); x.fillStyle = 'rgba(255,255,255,.7)'; x.fillRect(22, 62, 20, 9); const t = new T.CanvasTexture(k); t.colorSpace = T.SRGBColorSpace; return new T.MeshStandardMaterial({ map: t, roughness: 0.32 }); }); }
+function batMat(c) { return once('bat' + c, () => { const k = document.createElement('canvas'); k.width = 64; k.height = 256; const x = k.getContext('2d'); const base = ['#b88a55', '#1b1512', '#7a4122'][c % 3]; x.fillStyle = base; x.fillRect(0, 0, 64, 256); for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(${c % 3 === 1 ? '255,255,255' : '60,30,10'},${0.03 + (i % 5) * 0.015})`; x.fillRect((i * 37) % 64, 0, 1 + (i % 3), 256); } x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(0, 196, 64, 60); x.fillStyle = 'rgba(255,255,255,.7)'; x.fillRect(22, 62, 20, 9); const t = new T.CanvasTexture(k); t.colorSpace = T.SRGBColorSpace; return umat('wood', [1, 1], { map: t, roughness: 0.75, bump: 0.35, tint: 0.2, clearcoat: 0.75, clearcoatRoughness: 0.16 }); }); }
 
 export class Player {
   constructor(p, uni, o = {}) {
@@ -46,7 +47,7 @@ export class Player {
     const H = this.h.jp.headT.y - this.h.jp.head.y, u = this.uni, c = u ? u.main : 0x15171c, g = (this.capG = new T.Group()), k = H / 0.17;
     const crown = once('crown', () => { const s = new T.SphereGeometry(0.1, 28, 14, 0, PI * 2, 0, PI * 0.52), P = s.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i), z = P.getZ(i); P.setY(i, y * (z > 0 ? 1.06 : 0.98) + (z > 0 ? 0.006 : 0)); } s.computeVertexNormals(); return s; });
     const brim = once('brim', () => { const s = new T.CylinderGeometry(0.083, 0.086, 0.006, 26, 1, false, -1.2, 2.4), P = s.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i); P.setY(i, P.getY(i) - x * x * 3.6); } s.computeVertexNormals(); return s; });
-    const m = once('capm' + c, () => new T.MeshStandardMaterial({ color: c, roughness: 0.85, side: T.DoubleSide })), m2 = u ? once('capb' + u.alt, () => new T.MeshStandardMaterial({ color: u.home === undefined ? c : u.team && u.alt === 0xf0e2c0 ? c : u.alt, roughness: 0.85 })) : m;
+    const m = once('capm' + c, () => umat('pad', [3, 0.01], { color: c, roughness: 1.3, side: T.DoubleSide, bump: 0.25, tint: 0.08 })), m2 = u ? once('capb' + u.alt, () => new T.MeshStandardMaterial({ color: u.home === undefined ? c : u.team && u.alt === 0xf0e2c0 ? c : u.alt, roughness: 0.85 })) : m;
     const d = new T.Mesh(crown, m), b = new T.Mesh(brim, u && (/^(TX|GA|MI|MD|OH|CT|NM|HI|VT|LA)/.test(u.key)) ? m2 : m); d.scale.set(0.97, 1.02, 1.17); b.position.set(0, 0.012, 0.075); b.scale.set(1, 1, 1.12); b.rotation.x = 0.14; g.add(d, b);
     const btn = new T.Mesh(ball(0.008, 8, 6), m); btn.position.set(0, 0.106, 0); g.add(btn);
     if (u) { const t = once('badge' + u.key, () => { const q = new T.CanvasTexture(badge(o.team, 128, false)); q.colorSpace = T.SRGBColorSpace; return new T.MeshStandardMaterial({ map: q, transparent: true, alphaTest: 0.3, roughness: 0.7 }); }); const q = new T.Mesh(new T.PlaneGeometry(0.062, 0.062), t); q.position.set(0, 0.062, 0.1065); q.rotation.x = -0.42; g.add(q); }
@@ -93,11 +94,12 @@ export class Player {
     if (this.batOn) this.holdBat();
   }
   hand(out, side = this.lefty ? 'L' : 'R', d = 0.09) { const b = this.h.b['hand' + side]; b.updateWorldMatrix(true, false); return out.set(0, -d, 0).applyMatrix4(b.matrixWorld); }
+  grip(out, side) { const b = this.h.b['hand' + side]; b.updateWorldMatrix(true, false); return out.set(side === 'L' ? -0.03 : 0.03, -0.085, 0).applyMatrix4(b.matrixWorld); }
   gloveAt(out) { return this.hand(out, this.lefty ? 'R' : 'L', 0.17); }
   holdBat() {
     const g = this.a.bat; if (!g) { this.bat.visible = false; return; } this.bat.visible = true;
-    const m = this.a.opt.mirror ? 'R' : 'L', o = m === 'L' ? 'R' : 'L', A = this.hand(this._a ??= new T.Vector3(), o), d = (this._d ??= new T.Vector3()).set(...g.d).normalize();
-    this.root.worldToLocal(A); if (!g.one) A.lerp(this.root.worldToLocal(this.hand(this._b ??= new T.Vector3(), m)), 0.5);
+    const m = this.a.opt.mirror ? 'R' : 'L', o = m === 'L' ? 'R' : 'L', A = this.grip(this._a ??= new T.Vector3(), o), d = (this._d ??= new T.Vector3()).set(...g.d).normalize();
+    this.root.worldToLocal(A); if (!g.one) A.lerp(this.root.worldToLocal(this.grip(this._b ??= new T.Vector3(), m)), 0.5);
     this.bat.position.copy(A).addScaledVector(d, -0.13); this.bat.quaternion.setFromUnitVectors(this._u ??= new T.Vector3(0, 1, 0), d);
   }
   barrel(out) { out.set(0, 0.74, 0); this.bat.updateWorldMatrix(true, false); return out.applyMatrix4(this.bat.matrixWorld); }

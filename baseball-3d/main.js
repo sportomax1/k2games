@@ -83,9 +83,9 @@ function finish() {
   else {
     const [a, h] = g.side, w = h.r > a.r ? 1 : 0; win = w === side; const all = g.side.flatMap((s, t) => s.bat.map(b => ({ b, t }))).sort((p, q) => val(q.b) - val(p.b)).slice(0, 5), rep = job.report?.(win);
     html = `<h2>${g.side[w].t.team.city} win${/s$/.test(g.side[w].t.team.city) ? '' : 's'} ${Math.max(a.r, h.r)}-${Math.min(a.r, h.r)}</h2>${rep ? `<div class="grade"><b>${rep.g}</b><div>${rep.t}</div></div>` : ''}${line()}<div class="tw"><table><tr><th>Top bats</th><th>AB</th><th>H</th><th>HR</th><th>RBI</th><th>BB</th></tr>${all.map(({ b, t }) => `<tr><td>${b.p.name}, ${g.side[t].t.team.id}</td><td>${b.ab}</td><td>${b.h}</td><td>${b.hr}</td><td>${b.rbi}</td><td>${b.bb}</td></tr>`).join('')}<tr><th>Pitching</th><th>IP</th><th>H</th><th>R</th><th>K</th><th>BB</th></tr>${g.side.map(s => s.arms.map(p => `<tr><td>${p.p.name}, ${s.t.team.id}</td><td>${Math.floor(p.outs / 3)}.${p.outs % 3}</td><td>${p.h}</td><td>${p.r}</td><td>${p.k}</td><td>${p.bb}</td></tr>`).join('')).join('')}</table></div>`;
-    if (cfg.mode === 'cup' && cup) { if (win) { cup.round++; if (cup.round >= 4) { html = `<h2>Pennant winners</h2><p>${TEAMS[idx(cfg.you)].city} went four for four. Hang the banner.</p>` + html; world.fireworks(20); cup = null; } } else { html += `<p>The run ends in round ${cup.round + 1}. A new one starts whenever you are ready.</p>`; cup = null; } store.set('cup', cup); }
+    if (cfg.mode === 'cup' && cup) { if (win) { cup.round++; if (cup.round >= 4) { html = `<h2>Pennant winners</h2><p>${TEAMS[idx(cfg.you)].city} went four for four. Hang the banner.</p>` + html; world.fireworks(20); world.fx.confetti(20, [world.park.p.main, 0xf4f3ee, 0xf4c34a]); cup = null; } } else { html += `<p>The run ends in round ${cup.round + 1}. A new one starts whenever you are ready.</p>`; cup = null; } store.set('cup', cup); }
   }
-  if (win) { world.fireworks(9); sound.organ('charge'); } const next = cfg.mode === 'cup' && cup && win; setTimeout(() => { if (state !== 'over') return; const b = sheet(html + `<div class="row"><button class="go" id="again">${next ? 'Next round' : 'Play again'}</button><button id="home">Main menu</button></div>`); click(b.querySelector('#again'), () => { $('sheet').hidden = true; play(); }); click(b.querySelector('#home'), quit); }, 2600);
+  if (win) { world.fireworks(9); world.fx.confetti(9, [world.park.p.main, 0xf4f3ee, 0xf4c34a]); sound.organ('charge'); } const next = cfg.mode === 'cup' && cup && win; setTimeout(() => { if (state !== 'over') return; const b = sheet(html + `<div class="row"><button class="go" id="again">${next ? 'Next round' : 'Play again'}</button><button id="home">Main menu</button></div>`); click(b.querySelector('#again'), () => { $('sheet').hidden = true; play(); }); click(b.querySelector('#home'), quit); }, 2600);
 }
 const val = b => b.h + b.hr * 3 + b.rbi * 1.5 + b.d2 + b.d3 * 2 + b.bb * 0.5;
 function quit() { job?.end?.(); $('sheet').hidden = true; g = null; job = null; world.clearSquads(); world.ball.visible = false; world.zone.visible = world.pci.visible = world.pciDot.visible = world.mark.visible = world.meter.visible = world.spot.visible = false; paused = false; menu(); backdrop(); }
@@ -115,7 +115,7 @@ function board(msg, sub) {
 // ---- what happens on the field, told in sound, words and motion
 const verb = { single: 'Single', double: 'Double', triple: 'Triple', inside: 'Inside the park!', error: 'Error', fc: "Fielder's choice", sacfly: 'Sacrifice fly' };
 const ownSide = t => (JOBS[cfg.role].watch && !g.derby ? t === 1 : t === side);
-function cheer(t, k) { const good = t === 1; world.hype = Math.max(world.hype, good ? k : k * 0.35); }
+function cheer(t, k) { const good = t === 1; world.hype = Math.max(world.hype, good ? k : k * 0.3); world.away = Math.max(world.away || 0, good ? 0.08 : k); }
 function onEvent(e) {
   const W = world, half = g.half, bat = W.who(half, g.batter);
   switch (e.e) {
@@ -128,7 +128,7 @@ function onEvent(e) {
     case 'foul': note('Foul', 1); break;
     case 'strikeout': big('Strikeout', `${e.p.name} ${e.swinging ? 'goes down swinging' : 'caught looking'}`); cheer(1 - half, 0.8); W.who(1 - half, g.pitcher).play('pump'); W.hold = e.p; W.who(half, e.p).play('batdown', { mirror: e.p.bats === 'L' }); board('Strikeout'); break;
     case 'walk': big('Walk', `${e.p.name} takes first`, 1.3); break; case 'hbp': big('Hit by pitch', `${e.p.name} takes first`, 1.4); break;
-    case 'dive': e.F.act = W.t + 1.25; e.F.actor?.play('dive', {}); e.F.actor?.face(g.ball.x, g.ball.z); W.puff(e.F.x, e.F.z, 16); break;
+    case 'dive': e.F.act = W.t + 1.25; e.F.actor?.play('dive', {}); e.F.actor?.face(g.ball.x, g.ball.z); W.puff(e.F.x, e.F.z, 16); e.F.actor?.h.soil(0.35, 0.6); break;
     case 'throw': e.F.act = W.t + 0.8; e.F.actor?.play('throwb'); e.F.actor?.face(g.ball.to[0], g.ball.to[1]); break;
     case 'receive': sound.mitt(0.9); break; case 'field': sound.mitt(0.4); break; case 'bounce': if (Math.hypot(e.x, e.z) < 48) W.puff(e.x, e.z, 7); sound.step(); break; case 'wall': sound.burst(180, 0.8, 1.4, 0.25, 'lowpass'); cheer(half, 0.7); break;
     case 'catch': sound.mitt(1.1); big(e.dive ? 'What a catch' : 'Out', `${e.p.name}${e.foul ? ' in foul ground' : ''}`, 1.2); cheer(1 - half, e.dive ? 1 : 0.5); break;
@@ -217,7 +217,7 @@ function tick(dt) {
   W.meter.visible = m === 'pit' && g.phase === 'windup' && ui.met == null; if (W.meter.visible) { const s = 0.075 + Math.abs(0.95 - g.pt) * 0.42; W.meter.scale.set(s, s, 1); W.meter.position.x = call.tx; W.meter.position.y = call.ty; W.meter.material.color.setHex(Math.abs(g.pt - 0.95) < 0.05 ? 0x6cf08a : 0xffffff); }
   if (g.phase === 'dead' && g.spot && !g.play?.used) { W.mark.visible = W.zone.visible; W.mark.position.x = g.spot.x; W.mark.position.y = g.spot.y; W.mark.material.color.setHex(inZone(g.spot.x, g.spot.y) ? 0xff5a3c : 0x5db4ff); } else if (g.phase !== 'call') W.mark.visible = false;
   const P = g.play?.plan; W.spot.visible = g.phase === 'play' && g.ball.s === 'air' && !!P && P.i / 60 - g.play.t > 0.25; if (W.spot.visible) { W.spot.position.x = P.x; W.spot.position.z = P.z; W.spot.scale.setScalar(1 + clamp(P.i / 60 - g.play.t, 0, 4) * 0.8); }
-  controls(); job?.update?.(dt); W.hype += ((0.13 + (g.phase === 'play' ? 0.12 : 0) + (g.strikes === 2 || g.on.filter(Boolean).length > 1 ? 0.1 : 0)) - W.hype) * Math.min(1, dt * 0.55); sound.crowd(clamp(W.hype)); W.park.update(dt, clamp(W.hype * 0.95)); W.sky.material.uniforms.tm.value += dt; W.camera(dt); W.light(g, ui.view !== 'w' && !job?.own);
+  controls(); job?.update?.(dt); W.hype += ((0.13 + (g.phase === 'play' ? 0.12 : 0) + (g.strikes === 2 || g.on.filter(Boolean).length > 1 ? 0.1 : 0)) - W.hype) * Math.min(1, dt * 0.55); sound.crowd(clamp(W.hype)); W.park.update(dt, clamp(W.hype * 0.95), W.mood(g, dt)); W.sky.material.uniforms.tm.value += dt; W.camera(dt); W.light(g, ui.view !== 'w' && !job?.own);
 }
 const api = { pitches: PITCHES, get g() { return g; }, get world() { return world; }, get side() { return side; }, get stage() { return stage; }, get paused() { return paused; }, sound, cfg, ui, panel, tip, note, big, hit, showCard, hud, coarse: () => coarse, onEvent, $, onOther: () => ownSide(g.half) };
 

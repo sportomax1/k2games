@@ -1,7 +1,8 @@
 // Procedural animation core adapted from tools/hoop-city/src/anim.js: locomotion with planted feet,
 // smoothed pose channels and two-bone IK. The baseball moves live in moves.js.
 import * as T from 'three';
-import { ACTIONS, ACTION_LEN, mirror } from './moves.js';
+import { ACTIONS, ACTION_LEN, mirror, SWING_HIT } from './moves.js';
+import * as Mo from './mocap.js';
 const KEYS = 'hx hy hz hrx hry hrz sx sy sz nx ny nz lfx lfy lfz lfp lfw rfx rfy rfz rfp rfw lk rk lax lay laz le lw lt lc rax ray raz re rw rt rc ltx lty ltz wl rtx rty rtz wr lpo rpo cl cr'.split(' ');
 const FAST = new Set(['lfx', 'lfy', 'lfz', 'lfp', 'rfx', 'rfy', 'rfz', 'rfp']);
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -53,6 +54,14 @@ export class Animator {
     this.y = 0;
     this.opt = {};
     this.feet = human.jp.footL.x * 0.62;
+    this.mo = Mo.pose();
+    this.mg = Mo.pose();
+    this.mt = Mo.pose();
+    this.from = Mo.pose();
+    this.mw = { t: 0, l: 0, a: 0, p: 0 };
+    this.mn = '';
+    this.mu = 1;
+    this.leg = human.len.th + human.len.sh;
   }
   play(name, opt = {}, keep) {
     if (keep && this.action === name) {
@@ -111,6 +120,15 @@ export class Animator {
     if (def || side > 0.7 || back) {
       Tc = lerp(0.8, 0.46, clamp(v / 5));
       D = lerp(0.62, 0.46, clamp(v / 5));
+    }
+    // Forward gaits come from motion capture, so the cadence follows the length of the recorded strides.
+    const lu = (v * this.k) / this.leg,
+      fw = v > 0.1 ? this.vz / v : 0,
+      gait = Mo.has() && !this.action && !def && !this.seated ? ss(0.5, 1.1, v) * ss(0.55, 0.88, fw) : 0;
+    if (gait > 0) {
+      const L = n => Mo.clip(n).len,
+        len = lu < 3.65 ? lerp(L('walk'), L('jog'), clamp((lu - 1.46) / 2.19)) : lerp(L('jog'), L('run'), clamp((lu - 3.65) / 0.57));
+      Tc = lerp(Tc, lu < 4.22 ? Math.min(1.5, len / Math.max(0.6, lu)) : Math.max(0.46, 0.742 * Math.pow(4.22 / lu, 0.6)), gait);
     }
     if (mv > 0.06) this.phase = (this.phase + dt / Tc) % 1;
     const act = ss(0.04, 0.35, mv),
@@ -215,17 +233,18 @@ export class Animator {
       p.hx = 0;
       p.hrx = -0.05;
     }
+    this.capture(dt, p, gait, lu);
     if (this.opt.mirror && this.action) mirror(p, this);
     if (this.bat) {
       const { p: g, d, one } = this.bat, l = Math.hypot(...d), m = this.opt.mirror ? -1 : 1;
       d.forEach((v, i) => (d[i] = v / l));
       // right-hander: left hand at the knob, right hand above it
       const lo = m > 0 ? 'l' : 'r', hi = m > 0 ? 'r' : 'l';
-      if (!one) ['x', 'y', 'z'].forEach((q, i) => (p[lo + 't' + q] = g[i] - d[i] * 0.1));
-      ['x', 'y', 'z'].forEach((q, i) => (p[hi + 't' + q] = g[i] + (one ? 0 : d[i] * 0.03)));
+      if (!one) ['x', 'y', 'z'].forEach((q, i) => (p[lo + 't' + q] = g[i] - d[i] * 0.045));
+      ['x', 'y', 'z'].forEach((q, i) => (p[hi + 't' + q] = g[i] + (one ? 0 : d[i] * 0.05)));
       p['w' + hi] = 1;
       if (!one) p['w' + lo] = 1;
-      p.lc = p.rc = 1.35;
+      p.lc = p.rc = 1.75;
     }
     // The glove hand reaches for a ball: this.glove = {x, y, z, w} in the character's own frame.
     const g = this.glove;
@@ -277,6 +296,114 @@ export class Animator {
     this.armK = 1 - Math.exp(-dt * 13);
     this.plant(dt, mv, D);
     this.solve(c);
+  }
+  // Picks this frame's motion-capture pose and how strongly the trunk, legs, arms and hips follow it.
+  capture(dt, p, gait, lu) {
+    if (!Mo.has()) return;
+    const a = this.action,
+      t = this.at,
+      m = this.mg,
+      w = this.mw,
+      o = this.opt;
+    let n = '',
+      T = 0,
+      L = 0,
+      A = 0,
+      P = 0;
+    if (a === 'pitch') {
+      n = a;
+      T = L = A = P = 1;
+      Mo.sample(m, 'pitch', t * 60);
+      p.wl = p.wr = 0;
+    } else if (a === 'throwb') {
+      n = a;
+      T = A = 1 - ss(0.62, 0.85, t);
+      Mo.sample(m, 'throw', t * 60);
+      p.wl = p.wr = 0;
+    } else if (a === 'stance' || a === 'swing') {
+      n = 'bat';
+      T = L = P = 1;
+      if (a === 'stance') {
+        const N = Mo.clip('stance').n - 1,
+          u = (t * 22) % (2 * N);
+        Mo.sample(m, 'stance', u > N ? 2 * N - u : u);
+        if (o.load) Mo.mix(m, m, Mo.sample(this.mt, 'load', o.load * 23), ss(0, 0.35, o.load));
+      } else Mo.sample(m, 'swing', t < SWING_HIT ? (t / SWING_HIT) * 18 : 18 + (t - SWING_HIT) * 60);
+      // the hands ride where the recorded hands were; the barrel keeps its aim
+      if (this.bat) {
+        const h = this.hands(m, V[0]),
+          j = a === 'swing' ? lerp(0.6, 0.25, ss(0.18, 0.4, t)) : 0.6;
+        this.bat.p = [lerp(this.bat.p[0], h.x, j), lerp(this.bat.p[1], h.y, j), lerp(this.bat.p[2], h.z, j)];
+      }
+    } else if (gait > 0) {
+      n = 'gait';
+      const f = this.phase * 32;
+      if (lu < 3.65) Mo.mix(m, Mo.sample(m, 'walk', f, 1), Mo.sample(this.mt, 'jog', f, 1), clamp((lu - 1.46) / 2.19));
+      else Mo.mix(m, Mo.sample(m, 'jog', f, 1), Mo.sample(this.mt, 'run', f, 1), clamp((lu - 3.65) / 0.57));
+      T = gait;
+      A = gait * lerp(1, 0.55, clamp((lu - 4.2) / 3.5));
+      L = gait * lerp(1, 0.2, clamp((lu - 4.2) / 3.5)); // past the fastest take, the stride is lengthened by hand
+      P = L;
+    }
+    if (n) {
+      if (o.mirror && a) Mo.flip(m);
+      if (n !== this.mn) {
+        this.from.set(this.mo);
+        this.mu = w.t > 0.05 ? 0 : 1;
+      }
+      this.mu = Math.min(1, this.mu + dt * 5.5);
+      if (this.mu < 1) Mo.mix(this.mo, this.from, m, ss(0, 1, this.mu));
+      else this.mo.set(m);
+    }
+    this.mn = n || (w.t > 0.02 ? this.mn : '');
+    const e = this.first ? 1 : 1 - Math.exp(-dt * (n ? 13 : 9));
+    w.t += (T - w.t) * e;
+    w.l += (L - w.l) * e;
+    w.a += (A - w.a) * e;
+    w.p += (P - w.p) * e;
+  }
+  // Middle of the two hands for a captured pose, in pose units.
+  hands(m, out) {
+    const h = this.h,
+      b = h.b,
+      k = this.k,
+      q = Q[0],
+      v = V[1];
+    out.set(0, 0, 0);
+    for (const s of ['L', 'R']) {
+      out.add(v.copy(b['clav' + s].position).add(V[2].copy(b['uarm' + s].position)).applyQuaternion(Mo.get(q, m, 'chest')));
+      out.add(v.set(0, -h.len.ua, 0).applyQuaternion(Mo.get(q, m, 'uarm' + s)));
+      out.add(v.set(0, -h.len.fa - 0.05, 0).applyQuaternion(Mo.get(q, m, 'farm' + s)));
+    }
+    out.multiplyScalar(0.5).add(v.copy(b.chest.position).applyQuaternion(Mo.get(q, m, 'spine')));
+    out.add(v.copy(b.spine.position).applyQuaternion(Mo.get(q, m, 'hips')));
+    out.add(v.set(m[0] * this.leg, this.hipY(m), m[1 + 1] * this.leg));
+    return out.multiplyScalar(1 / k);
+  }
+  // Hip height that puts the lower foot where the recording had it.
+  hipY(m) {
+    const h = this.h,
+      b = h.b,
+      q = Q[1],
+      v = V[3];
+    let lo = 9;
+    for (const s of ['L', 'R']) {
+      let y = v.copy(b['thigh' + s].position).applyQuaternion(Mo.get(q, m, 'hips')).y;
+      y += v.set(0, -h.len.th, 0).applyQuaternion(Mo.get(q, m, 'thigh' + s)).y;
+      y += v.set(0, -h.len.sh, 0).applyQuaternion(Mo.get(q, m, 'shin' + s)).y;
+      lo = Math.min(lo, y);
+    }
+    return h.len.ankle + m[3] * this.leg - lo;
+  }
+  // The recorded pitch strides off the rubber: how far, in root units, and the hand-over once the root catches up.
+  get stride() {
+    return Mo.has() ? (Mo.clip('pitch').d[(Mo.clip('pitch').n - 1) * 64 + 2] / 8000) * this.leg : 1.05;
+  }
+  rebase() {
+    const z = this.stride;
+    this.mo[2] -= z / this.leg;
+    this.from.set(this.mo);
+    for (const c of ['hz', 'lfz', 'rfz', 'ltz', 'rtz']) this.cur[c] -= z / this.k;
   }
   // Pins a planted foot to the floor in world space. While a foot is in its stance
   // phase it keeps the spot it landed on; the difference to the walk cycle fades out
@@ -347,6 +474,22 @@ export class Animator {
     b.chest.rotation.set(c.sx * 0.5, c.sy * 0.55, c.sz * 0.5, 'YXZ');
     b.neck.rotation.set(c.nx * 0.4 - (c.sx + c.hrx) * 0.32, c.ny * 0.4 - c.sy * 0.3, 0, 'YXZ');
     b.head.rotation.set(c.nx * 0.6 - (c.sx + c.hrx) * 0.38, c.ny * 0.6 - c.sy * 0.4 - c.hry * 0.4, c.nz - c.sz * 0.5, 'YXZ');
+    const mo = this.mo,
+      mw = this.mw;
+    if (mw.t > 0.002) {
+      // blend each trunk bone's root-space rotation toward the recording
+      let par = null,
+        acc = Q[0].identity();
+      for (const n of ['hips', 'spine', 'chest', 'neck', 'head']) {
+        const own = Q[1].copy(acc).multiply(b[n].quaternion);
+        acc.copy(own);
+        own.slerp(Mo.get(Q[2], mo, n), mw.t * (n === 'head' && this.mn === 'gait' ? 0.35 : 1));
+        if (par) b[n].quaternion.copy(Q[3].copy(par).invert().multiply(own));
+        else b[n].quaternion.copy(own);
+        par = (par || Q[4]).copy(own);
+      }
+      if (mw.p > 0.002) b.hips.position.lerp(V[0].set(mo[0] * this.leg, this.hipY(mo), mo[2] * this.leg + h.jp.hips.z * 0.4), mw.p);
+    }
     // root-space transforms of the trunk
     const qH = Q[0].copy(b.hips.quaternion),
       qS = Q[1].copy(qH).multiply(b.spine.quaternion),
@@ -360,7 +503,8 @@ export class Animator {
       // shoulders ride up as the arm goes overhead
       const hiFK = clamp((Math.abs(c[l + 'ax']) + Math.abs(c[l + 'az']) - 1.3) / 1.6),
         hiIK = clamp((c[l + 'ty'] - 1.7) / 0.6),
-        raise = lerp(hiFK, hiIK, w);
+        ma = mw.a * (1 - w),
+        raise = lerp(lerp(hiFK, hiIK, w), ma > 0.01 ? clamp((V[2].set(0, -1, 0).applyQuaternion(Mo.get(Q[3], mo, 'uarm' + s)).y + 0.15) / 1.1) : 0, ma);
       b['clav' + s].rotation.set(0, 0, sg * (raise * 0.42 - 0.05), 'XYZ');
       const qK = Q[3].copy(qC).multiply(b['clav' + s].quaternion),
         oS = V[1]
@@ -373,10 +517,12 @@ export class Animator {
       const qF = Q[6].setFromAxisAngle(V[3].set(1, 0, 0), -Math.max(0.06, c[l + 'e']));
       if (w > 0.001) {
         const tg = V[4].set(c[l + 'tx'] * k, c[l + 'ty'] * k, c[l + 'tz'] * k),
+          gp = this.bat && !this.bat.one ? ((this.gr ??= {})[s] ??= new T.Vector3()) : null,
           po = c[l + 'po'],
           pole = V[5]
             .set(sg * lerp(0.75, 0.25, clamp(po)), -0.75 + (po < 0 ? 1.2 * -po : 0), po > 0 ? lerp(-0.55, 0.9, po) : -0.55)
             .applyQuaternion(qC);
+        if (gp) tg.sub(gp); // from the middle of the grip back to the wrist
         // Blend where the hand is, not how the bones are turned: two far-apart arm
         // rotations have no sensible halfway point, two hand positions do.
         const el = V[10].set(0, -h.len.ua, 0).applyQuaternion(qU),
@@ -393,11 +539,30 @@ export class Animator {
         qU.slerp(Q[7], u);
         qF.slerp(Q[8], u);
       }
+      if (ma > 0.002) {
+        qF.premultiply(qU).slerp(Mo.get(Q[9], mo, 'farm' + s), ma);
+        qU.slerp(Mo.get(Q[9], mo, 'uarm' + s), ma);
+        qF.premultiply(Q[9].copy(qU).invert());
+      }
       b['uarm' + s].quaternion.copy(Q[9].copy(qK).invert().multiply(qU));
       const tw = c[l + 't'];
       b['farm' + s].quaternion.copy(qF).multiply(Q[9].setFromAxisAngle(DOWN, -tw * 0.5));
       b['hand' + s].rotation.set(-c[l + 'w'] * 1, 0, 0, 'XZY');
       b['hand' + s].quaternion.premultiply(Q[9].setFromAxisAngle(DOWN, -tw * 0.5));
+      if (this.bat) {
+        // Wrap the hand round the handle: knuckles along the bat, thumb side toward the barrel, palm on the wood.
+        const d = V[2].set(...this.bat.d),
+          f = V[3].set(0, -1, 0).applyQuaternion(Q[7].copy(qU).multiply(qF)),
+          y = V[4].copy(f).addScaledVector(d, -f.dot(d)).normalize().negate(),
+          x = V[5].crossVectors(y, d);
+        Q[8].setFromRotationMatrix(M4.makeBasis(x, y, d));
+        b['farm' + s].quaternion.copy(qF);
+        const lim = Q[9].copy(Q[7]).invert().multiply(Q[8]),
+          an = 2 * Math.acos(Math.min(1, Math.abs(lim.w)));
+        if (an > 1.75) lim.slerp(Q[8].identity(), 1 - 1.75 / an);
+        b['hand' + s].quaternion.copy(lim);
+        if (this.gr?.[s]) this.gr[s].set(-sg * 0.03, -0.085, 0).applyQuaternion(Q[7].multiply(lim));
+      }
       const cu = c[l + 'c'];
       b['fingA' + s].rotation.z += -sg * cu * 0.8 - b['fingA' + s].rotation.z;
       b['fingB' + s].rotation.z += -sg * cu - b['fingB' + s].rotation.z;
@@ -418,10 +583,16 @@ export class Animator {
         ),
         kp = V[8].set(sg * (0.16 + c[l + 'k']) + sin(yw) * 0.6, 0.1, 1).applyAxisAngle(V[9].set(0, 1, 0), c.hry * 0.5);
       twoBone(oT, an, h.len.th, h.len.sh, kp, 1, Q[7], Q[8]);
+      if (mw.l > 0.002) {
+        Q[7].slerp(Mo.get(Q[9], mo, 'thigh' + s), mw.l);
+        Q[8].slerp(Mo.get(Q[9], mo, 'shin' + s), mw.l);
+      }
       b['thigh' + s].quaternion.copy(Q[9].copy(qH).invert().multiply(Q[7]));
       b['shin' + s].quaternion.copy(Q[9].copy(Q[7]).invert().multiply(Q[8]));
       E.set(pt, yw, 0, 'YXZ');
-      b['foot' + s].quaternion.copy(Q[9].copy(Q[8]).invert().multiply(Q[7].setFromEuler(E)));
+      Q[7].setFromEuler(E);
+      if (mw.l > 0.002) Q[7].slerp(Mo.get(Q[9], mo, 'foot' + s), mw.l);
+      b['foot' + s].quaternion.copy(Q[9].copy(Q[8]).invert().multiply(Q[7]));
       b['toe' + s].rotation.x = pt > 0 && c[f + 'y'] < 0.05 ? -pt * 0.75 : 0;
     }
   }

@@ -3,13 +3,16 @@ import * as T from 'three';
 import { fenceAt, wallAt, foulGap, BAGS, RUBBER } from './sim.js';
 import { hex } from './uniform.js';
 import { rng } from './teams.js';
-import { merge, part, boxg, cyl, ball, vmat } from './geo.js';
+import { merge, part, boxg, cyl } from './geo.js';
+import { surface, wmat } from './pbr.js';
+import { Crowd } from './crowd.js';
+import { kitbash } from './kit.js';
 const PI = Math.PI, S2 = Math.SQRT2;
 export const MOUND = 0.25;
 export const LIGHTS = {
-  day: { dir: [-0.55, 1, 0.45], sun: 0xfff3dc, sunK: 4.1, sky: 0xa9cdf5, ground: 0x7a8a58, hemiK: 1.15, fill: 0xbfd6ff, fillK: 0.35, ex: 0.82, envK: 0.5, fog: 0xb9d2e8, top: 0x2f6fc4, hor: 0xbfdcf2, glow: 0xfff6dc, cloud: 0.62, star: 0, lamp: 0.6, win: 0.02 },
-  dusk: { dir: [-0.8, 0.62, -0.5], sun: 0xffc58a, sunK: 3.0, sky: 0x9a9fd6, ground: 0x6f6a58, hemiK: 1.15, fill: 0xdfe6ff, fillK: 1.0, ex: 0.92, envK: 0.5, fog: 0xc79a8c, top: 0x2b3f7e, hor: 0xf4a574, glow: 0xffb469, cloud: 0.7, star: 0.15, lamp: 5, win: 0.7 },
-  night: { dir: [-0.45, 1, 0.5], sun: 0xf3f6ff, sunK: 3.3, sky: 0xaebfe4, ground: 0x5c6a4c, hemiK: 0.85, fill: 0xeef3ff, fillK: 1.5, ex: 0.92, envK: 0.35, fog: 0x0d1524, top: 0x050a18, hor: 0x1b2844, glow: 0x8fa4d8, cloud: 0.25, star: 1, lamp: 9, win: 1.3 },
+  day: { haze: [0.32, 0.07, 0.0006], dir: [-0.55, 1, 0.45], sun: 0xfff3dc, sunK: 4.1, sky: 0xa9cdf5, ground: 0x7a8a58, hemiK: 1.15, fill: 0xbfd6ff, fillK: 0.35, ex: 0.82, envK: 0.5, fog: 0xb9d2e8, top: 0x2f6fc4, hor: 0xbfdcf2, glow: 0xfff6dc, cloud: 0.62, star: 0, lamp: 0.6, win: 0.02 },
+  dusk: { haze: [0.5, 0.42, 0.0013], dir: [-0.8, 0.62, -0.5], sun: 0xffc58a, sunK: 3.0, sky: 0x9a9fd6, ground: 0x6f6a58, hemiK: 1.15, fill: 0xdfe6ff, fillK: 1.0, ex: 0.92, envK: 0.5, fog: 0xc79a8c, top: 0x2b3f7e, hor: 0xf4a574, glow: 0xffb469, cloud: 0.7, star: 0.15, lamp: 5, win: 0.7 },
+  night: { haze: [0.9, 0.05, 0.0011], dir: [-0.45, 1, 0.5], sun: 0xf3f6ff, sunK: 3.3, sky: 0xaebfe4, ground: 0x5c6a4c, hemiK: 0.85, fill: 0xeef3ff, fillK: 1.5, ex: 0.92, envK: 0.35, fog: 0x0d1524, top: 0x050a18, hor: 0x1b2844, glow: 0x8fa4d8, cloud: 0.25, star: 1, lamp: 9, win: 1.3 },
 };
 const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); return c; };
 const tex = (c, rep) => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; return t; };
@@ -18,10 +21,10 @@ let noiseT; const noise = () => (noiseT ??= (() => { const N = 256, r = rng(5), 
 function fieldMaterial(p) {
   const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, envMapIntensity: 0.35 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uN: { value: noise() }, uF: { value: p.d }, uC: { value: new T.Color(p.main) } });
+    Object.assign(s.uniforms, { uN: { value: noise() }, uG: { value: surface('grass') }, uR: { value: surface('dirt') }, uF: { value: p.d }, uC: { value: new T.Color(p.main) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW;uniform sampler2D uN;uniform float uF[5];uniform vec3 uC;float gDirt;
+      varying vec3 vW;uniform sampler2D uN,uG,uR;vec4 gS;float gBand;uniform float uF[5];uniform vec3 uC;float gDirt;
       float bx(vec2 p,vec2 h){vec2 d=abs(p)-h;return max(d.x,d.y);}
       float E(float d){float w=max(fwidth(d),.004);return 1.-smoothstep(-w,w,d);}
       float edge(vec2 q){float r=length(q),a=atan(q.x,-q.y);float t=abs(a)/.7853982;float ln=q.x<0.?uF[0]:uF[4],gp=q.x<0.?uF[1]:uF[3];if(t<=1.)return (t>.5?mix(gp,ln,(t-.5)*2.):mix(uF[2],gp,pow(t*2.,1.4)))-r;
@@ -47,6 +50,11 @@ function fieldMaterial(p) {
       vec3 dr=mix(vec3(.30,.142,.07),vec3(.40,.205,.108),n2.r);dr*=.82+.36*n3.r;dr*=.92+.16*n1.g;
       vec3 tr=mix(vec3(.27,.145,.082),vec3(.34,.19,.115),n2.r)*(.85+.3*n3.r);
       vec3 col=mix(gr,tr,kT);col=mix(col,dr,kD);gDirt=max(kD,kT);
+       // surface sets: two scales each, so the tiling never shows
+      vec4 g1=texture2D(uG,q*1.7),g2=texture2D(uG,q.yx*.61+.3),r1=texture2D(uR,q*.75),r2=texture2D(uR,q.yx*.23+.6);vec4 gs=mix(g1,g2,.4),rs=mix(r1,r2,.45);float near=1.-smoothstep(18.,75.,length(cameraPosition-vW));
+      gS=mix(gs,rs,gDirt);gBand=band;col*=mix(1.,mix(.5+gs.b*.95,.66+rs.b*.72,gDirt),near);
+      // rubbed, damp and raked dirt round the plate, the mound and the bags
+      float wear=max(smoothstep(3.4,.4,r),smoothstep(1.9,.2,mo));col*=1.-.17*gDirt*wear*n2.g;float rake=sin(mo*42.)*kD*near;col*=1.+.035*rake;
       // chalk
       float L=1.;float in1=max(-a,a-150.);
       float ln=min(max(abs(b)-.05,max(1.35-a,-ed)),max(abs(a)-.05,max(1.35-b,-ed)));ln=max(ln,-ed);
@@ -57,11 +65,11 @@ function fieldMaterial(p) {
       // on-deck circles
       float od=length(vec2(abs(q.x)-11.5,q.y-3.6));col=mix(col,uC*.6+.02,E(od-.85));col=mix(col,vec3(.8),E(abs(od-.85)-.05));
       diffuseColor.rgb=col;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.86,1.,gDirt);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(gS.a*(.86+.1*gBand),gS.a,gDirt);')
       .replace('#include <normal_fragment_maps>', `vec2 nq=vW.xz*(gDirt>.5?1.6:2.4);float h0=texture2D(uN,nq).r,hx=texture2D(uN,nq+vec2(.006,0.)).r,hy=texture2D(uN,nq+vec2(0.,.006)).r;float fd=1.-smoothstep(20.,70.,length(vViewPosition));
-        vec3 wn=normalize(vec3((h0-hx)*2.2*fd,1.,(h0-hy)*2.2*fd));normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.)).xyz),.75));`);
+        vec2 lean=(gBand-.5)*vec2(.16,.16)*(1.-gDirt);vec2 pn=(gS.rg*2.-1.)*mix(.95,1.25,gDirt)*fd;vec3 wn=normalize(vec3((h0-hx)*1.4*fd+pn.x+lean.x,1.,(h0-hy)*1.4*fd+pn.y+lean.y));normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.)).xyz),.8));`);
   };
-  m.customProgramCacheKey = () => 'field1'; return m;
+  m.customProgramCacheKey = () => 'field2'; return m;
 }
 
 // The outline of the playing field, counterclockwise from the right field pole. t: kind of wall.
@@ -82,29 +90,9 @@ const strip = (L, prof, uvK = 1, test = () => true) => { // sweeps a profile [[o
 };
 export const SPONSORS = [['SLIDE & CO.', 0x17324d, 0xf2c14e], ['BIG TOP COLA', 0xb3202c, 0xffffff], ['NORTHWIND TIRE', 0x1d1f24, 0xff8b2b], ['HOT CORNER GRILL', 0x6b1f14, 0xffd9a0], ['LUCKY SEVEN BANK', 0x0d4b3a, 0xe8e4cf], ['OAK & ASH BATS', 0x3a2415, 0xe9c58c], ['PENNANT PAINT', 0xf2f2ee, 0x1c4fa0], ['SKYLARK AIR', 0x2b7fc4, 0xffffff], ['GREEN MILE SEED', 0x2f5d1e, 0xf6f0c8], ['CLUTCH AUTO', 0x101114, 0xe33d3d]];
 
-function crowdGeo() {
-  const g = merge([part(new T.CylinderGeometry(0.17, 0.2, 0.52, 6, 1), 0xffffff, [0, 0.3, 0], [0, 0, 0], [1.15, 1, 0.72]), part(boxg(0.36, 0.14, 0.42), 0x000000, [0, 0.05, 0.2]), part(new T.IcosahedronGeometry(0.115, 1), 0x00ff00, [0, 0.72, 0.02], [0, 0, 0], [0.9, 1.15, 1]), part(new T.SphereGeometry(0.128, 7, 4, 0, PI * 2, 0, PI * 0.52), 0xff0000, [0, 0.745, 0.0], [0, 0, 0], [0.95, 1, 1.05]), part(boxg(0.09, 0.42, 0.1), 0x0000ff, [0.25, 0.28, 0.07], [-0.5, 0, 0.12]), part(boxg(0.09, 0.42, 0.1), 0x0000ff, [-0.25, 0.28, 0.07], [-0.5, 0, -0.12])]);
-  return g;
-}
-export class Crowd {
-  constructor() {
-    this.u = { uT: { value: 0 }, uE: { value: 0 }, uW: { value: -9 } }; this.g = crowdGeo(); const u = this.u, m = (this.m = new T.MeshLambertMaterial({ vertexColors: true }));
-    m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aP;uniform float uT,uE,uW;varying vec3 vK;varying vec4 vP;').replace('#include <begin_vertex>', `vec3 transformed=position;vK=color;vP=aP;float hot=smoothstep(aP.x-.12,aP.x+.12,uE);float jp=abs(sin(uT*(5.+aP.y*2.5)+aP.y*30.))*hot;float wv=exp(-pow((aP.w-uW)*7.,2.));hot=max(hot,wv);
-        if(color.b>.9&&color.r<.1&&color.g<.1){float up=hot;transformed.y=mix(position.y,.62+(.5-position.y)*.95+.1*sin(uT*9.+aP.y*20.),up);transformed.z=mix(position.z,.02,up);}
-        transformed.y+=(jp*.16+wv*.4)+step(.999,hot)*.12;transformed.x+=sin(uT*.7+aP.y*40.)*.02;`).replace('#include <color_vertex>', 'vColor=vec3(1.);\n#ifdef USE_INSTANCING_COLOR\nvColor=instanceColor;\n#endif');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vK;varying vec4 vP;').replace('#include <color_fragment>', `vec3 sk=vP.z<.35?vec3(.62,.38,.26):vP.z<.62?vec3(.42,.235,.14):vP.z<.82?vec3(.22,.115,.066):vec3(.72,.47,.34);vec3 hr=fract(vP.z*37.)<.45?vColor*.75:vec3(.06,.04,.03)*(1.+fract(vP.z*91.)*2.);
-        vec3 c=vColor;if(vK.g>.5&&vK.r<.5)c=sk;else if(vK.r>.5&&vK.g<.5)c=hr;else if(vK.b>.5&&vK.g<.5)c=mix(vColor,sk,step(.5,fract(vP.z*13.)));else if(vK.r<.1)c=vec3(.05,.06,.1)*(1.+2.*fract(vP.z*53.));diffuseColor.rgb*=c;`); };
-    m.customProgramCacheKey = () => 'crowd1'; this.group = new T.Group();
-  }
-  fill(list, colors, r) { // list: [x, y, z, yaw, wave]
-    const n = list.length; if (!n) return; const g = this.g.clone(), im = new T.InstancedMesh(g, this.m, n), P = new Float32Array(n * 4), o = new T.Object3D(), c = new T.Color(); list.forEach(([x, y, z, yaw, w], i) => { const s = 0.92 + r() * 0.2; o.position.set(x, y, z); o.rotation.y = yaw + (r() - 0.5) * 0.35; o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(i, o.matrix); c.set(colors[(r() * colors.length) | 0]); c.multiplyScalar(0.55 + r() * 0.4); im.setColorAt(i, c); P.set([0.08 + r() * 0.95, r(), r(), w], i * 4); });
-    g.setAttribute('aP', new T.InstancedBufferAttribute(P, 4)); im.computeBoundingSphere(); this.group.add(im);
-  }
-}
-
 export class Park {
   constructor(team, visitor, tod, q, sky) {
-    const p = (this.p = { ...team.park, main: team.main }), g = (this.group = new T.Group()), Lx = LIGHTS[tod], r = rng(77), C = new T.Color(); this.L = Lx; this.q = q; this.t = 0; this.sky = sky;
+    const p = (this.p = { ...team.park, main: team.main }), g = (this.group = new T.Group()), Lx = LIGHTS[tod], r = rng(77), C = new T.Color(); this.L = Lx; this.q = q; this.beams = []; this.t = 0; this.sky = sky;
     const mat = (o) => new T.MeshStandardMaterial({ roughness: 0.85, ...o }), add = (geo, m, sh = 0) => { const o = new T.Mesh(geo, m); o.receiveShadow = true; o.castShadow = !!sh; g.add(o); return o; };
     // field and mound
     const fm = fieldMaterial(p), fg = new T.PlaneGeometry(330, 330, 1, 1); fg.rotateX(-PI / 2); fg.translate(0, 0, -50); add(fg, fm);
@@ -114,21 +102,21 @@ export class Park {
     const L = (this.L0 = outline(p)), isOF = q => q.k === 'of', notOF = q => q.k !== 'of', cen = q => isOF(q) && Math.abs(q.a) < 0.15;
     // outfield wall with signs
     const ads = tex(canvas(2048, 128, (x, w, h) => { x.fillStyle = hex(new T.Color(p.main).multiplyScalar(0.45).getHex()); x.fillRect(0, 0, w, h); SPONSORS.forEach(([s, a, b], i) => { const X = i * w / 10; x.fillStyle = hex(a); x.fillRect(X + 3, 6, w / 10 - 6, h - 12); x.fillStyle = hex(b); x.font = '800 58px "Barlow Condensed",Impact,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const m = x.measureText(s).width; x.save(); x.translate(X + w / 20, h / 2 + 3); if (m > 172) x.scale(172 / m, 1); x.fillText(s, 0, 0); x.restore(); }); }), true);
-    ads.repeat.set(1, 1); const wallM = mat({ map: ads, side: T.DoubleSide, roughness: 0.7 }); add(strip(L, [[0, 0], [0, q => q.h]], -1 / 96, isOF), wallM);
+    ads.repeat.set(1, 1); const wallM = wmat('pad', 0.4, { map: ads, side: T.DoubleSide, roughness: 1, tint: 0.16 }); add(strip(L, [[0, 0], [0, q => q.h]], -1 / 96, isOF), wallM);
     add(strip(L, [[-0.05, q => q.h], [-0.05, q => q.h + 0.09], [0.5, q => q.h + 0.09]], 1, isOF), mat({ color: 0xf2c521, roughness: 0.5, side: T.DoubleSide }));
     // side walls and backstop
     const pad = tex(canvas(512, 64, (x, w, h) => { x.fillStyle = hex(C.set(p.main).multiplyScalar(0.8).getHex()); x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < w; i += 64) x.fillRect(i, 0, 3, h); x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(0, 0, w, 6); }), true);
-    add(strip(L, [[0, 0], [0, 1.15], [0.3, 1.15]], 1 / 16, notOF), mat({ map: pad, side: T.DoubleSide }));
+    add(strip(L, [[0, 0], [0, 1.15], [0.3, 1.15]], 1 / 16, notOF), wmat('pad', 0.4, { map: pad, side: T.DoubleSide, tint: 0.2 }));
     const bk = L.filter(q => q.k === 'bs'), rib = tex(canvas(1024, 64, (x, w, h) => { x.fillStyle = '#0c1118'; x.fillRect(0, 0, w, h); x.font = '800 44px "Barlow Condensed",Impact,sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center'; [team.city.toUpperCase() + ' ' + team.name.toUpperCase(), SPONSORS[7][0], team.park.name.toUpperCase(), SPONSORS[1][0]].forEach((s, i) => { x.fillStyle = ['#ffffff', '#6fc3ff', hex(new T.Color(team.alt).getHex()), '#ffd257'][i]; x.fillText(s, w / 8 + i * w / 4, h / 2 + 2, 240); }); }), true); void bk;
     this.ribM = new T.MeshBasicMaterial({ map: rib, side: T.DoubleSide, color: new T.Color(tod === 'day' ? 0xcccccc : 0xffffff).multiplyScalar(tod === 'day' ? 0.9 : 1.25) });
     // stands
-    const concrete = mat({ color: 0x8d9298, side: T.DoubleSide }), dark = mat({ color: 0x2a2f36, side: T.DoubleSide }), seatC = C.set(p.main).lerp(new T.Color(0x3a4350), 0.35).getHex();
+    const concrete = wmat('concrete', 0.55, { color: 0x9aa0a6, side: T.DoubleSide, tint: 0.4 }), dark = wmat('concrete', 0.4, { color: 0x30363e, side: T.DoubleSide, tint: 0.25 }), seatC = C.set(p.main).lerp(new T.Color(0x3a4350), 0.35).getHex();
     const seat = tex(canvas(256, 64, (x, w, h) => { x.fillStyle = '#7e838a'; x.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { x.fillStyle = hex(seatC); x.fillRect(i * 32 + 3, 8, 26, 50); x.fillStyle = 'rgba(255,255,255,.13)'; x.fillRect(i * 32 + 3, 8, 26, 6); } }), true), seatM = mat({ map: seat, side: T.DoubleSide, roughness: 0.6 });
-    const crowd = (this.crowd = new Crowd()); g.add(crowd.group); const N = L.length, cap = { high: 0.86, med: 0.6, low: 0.32 }[q], home = [team.main, team.main, team.alt, 0xf2f2ee, 0xf2f2ee, 0x9aa3ad, 0x23262c, 0x7f2b2b, 0x2f5b8c, visitor.main, 0xc9b28a], total = L[N - 1].u;
+    const crowd = (this.crowd = new Crowd(q)); g.add(crowd.group); const N = L.length, cap = { high: 0.86, med: 0.6, low: 0.32 }[q], home = [team.main, team.main, team.alt, 0xf2f2ee, 0xf2f2ee, 0x9aa3ad, 0x23262c, 0x7f2b2b, 0x2f5b8c, 0xc9b28a], fans = { home, away: [visitor.main, visitor.main, visitor.alt, 0xf2f2ee, 0x9aa3ad], homeC: team.main, awayC: visitor.main, share: 0.05 + visitor.prestige * 0.025 }, total = L[N - 1].u, aisles = [];
     const tier = ({ o0, y0, rows, dep, rise, test, fill = 1, chunk = 9 }) => {
       const prof = [[o0, y0 - 1.0], [o0, y0]], ris = []; for (let k = 0; k < rows; k++) { prof.push([o0 + (k + 1) * dep, y0 + k * rise]); if (k < rows - 1) prof.push([o0 + (k + 1) * dep, y0 + (k + 1) * rise]); ris.push(k); }
       add(strip(L, prof, 1, test), concrete); const sp = []; for (const k of ris) sp.push(strip(L, [[o0 + k * dep + 0.5, y0 + k * rise + 0.02], [o0 + k * dep + 0.62, y0 + k * rise + 0.82]], 1 / 4.4, test)); const all = join(sp); add(all, seatM);
-      for (let c = 0; c < N; c += chunk) { const list = []; for (let i = c; i < Math.min(N, c + chunk); i++) { const a = L[i], b = L[(i + 1) % N]; if (!test(a) || !test(b)) continue; for (let k = 0; k < rows; k++) { const o = o0 + k * dep + 0.42, ax = a.x + a.nx * o, az = a.z + a.nz * o, bx = b.x + b.nx * o, bz = b.z + b.nz * o, d = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.round(d / 0.56)); for (let j = 0; j < m; j++) { const uu = a.u + (j / m) * d; if (uu % 14 < 1.1 || r() > cap * fill) continue; const f = (j + 0.5) / m, x = ax + (bx - ax) * f, z = az + (bz - az) * f; list.push([x, y0 + k * rise + 0.42, z, Math.atan2(-a.nx, -a.nz), a.u / total]); } } } crowd.fill(list, home, r); }
+      for (let c = 0; c < N; c += chunk) { const list = []; for (let i = c; i < Math.min(N, c + chunk); i++) { const a = L[i], b = L[(i + 1) % N]; if (!test(a) || !test(b)) continue; for (let k = 0; k < rows; k++) { const o = o0 + k * dep + 0.42, ax = a.x + a.nx * o, az = a.z + a.nz * o, bx = b.x + b.nx * o, bz = b.z + b.nz * o, d = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.round(d / 0.56)); for (let j = 0; j < m; j++) { const uu = a.u + (j / m) * d; const f = (j + 0.5) / m, x = ax + (bx - ax) * f, z = az + (bz - az) * f; if (uu % 14 < 1.1) { const key = Math.floor(uu / 14) + ':' + y0; let w = aisles.find(v => v.key === key); if (!w) aisles.push((w = { key, rows, hand: 1, yaw: Math.atan2(-a.nx, -a.nz) })); if (w.i === undefined || w.i === i + ':' + j) { w.i ??= i + ':' + j; w.b = [x, y0 + (k + 1) * rise - rise, z]; w.a ??= [x, y0, z]; } continue; } if (r() > cap * fill) continue; list.push([x, y0 + k * rise + 0.42, z, Math.atan2(-a.nx, -a.nz), a.u / total]); } } } crowd.fill(list, fans, r); }
       return [o0 + rows * dep, y0 + rows * rise];
     };
     const [lo, ly] = tier({ o0: 0.5, y0: 1.05, rows: 22, dep: 0.86, rise: 0.4, test: notOF });
@@ -144,15 +132,16 @@ export class Park {
     // foul poles
     const yel = mat({ color: 0xf5c91d, emissive: 0x6b5200, emissiveIntensity: 0.4 }); for (const s of [-1, 1]) { const o = add(cyl(0.12, 0.12, 19, 10), yel, 1); const ln = p.d[s < 0 ? 0 : 4]; o.position.set(s * ln / S2, 9.5, -ln / S2); const w = add(new T.PlaneGeometry(1.3, 14), new T.MeshBasicMaterial({ color: 0xf5c91d, transparent: true, opacity: 0.4, side: T.DoubleSide })); w.position.set(s * (ln / S2 - 0.5), 11.5, -ln / S2 - 0.5); w.rotation.y = s * PI / 4; }
     // dugouts with the clubs in them
-    for (const s of [-1, 1]) { const al = 25, o = foulGap(al) - 1.9, cx = s * (al + o) / S2, cz = (-al + o) / S2, t = s < 0 ? visitor : team, d = new T.Group(); d.position.set(cx, 0, cz); d.rotation.y = s * -PI / 4 + (s < 0 ? 0 : 0) ; d.rotation.y = Math.atan2(-s, -1) ; const roof = new T.Mesh(boxg(17, 0.22, 3.0), mat({ color: t.main })); roof.position.set(0, 2.25, -1.0); const back = new T.Mesh(boxg(17, 2.3, 0.2), mat({ color: 0x20242a })); back.position.set(0, 1.1, -2.3); const rail = new T.Mesh(boxg(17, 0.06, 0.06), mat({ color: 0xb9bec4, metalness: 0.7, roughness: 0.35 })); rail.position.set(0, 1.0, 0.55); const nm = new T.Mesh(new T.PlaneGeometry(9, 0.62), new T.MeshStandardMaterial({ map: tex(canvas(768, 54, (x, w, h) => { x.fillStyle = hex(t.main); x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '800 46px "Barlow Condensed",Impact,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((t.city + ' ' + t.name).toUpperCase(), w / 2, h / 2 + 3); })), roughness: 0.7 })); nm.position.set(0, 2.62, 0.35); nm.rotation.x = -0.25; const sg = new T.Mesh(boxg(17, 0.7, 0.12), mat({ color: t.main })); sg.position.set(0, 2.6, 0.24); sg.rotation.x = -0.25; for (const m of [roof, back, sg]) m.castShadow = true; d.add(roof, back, rail, nm, sg); g.add(d); d.updateMatrixWorld(); const list = [], v = new T.Vector3(); for (let i = 0; i < 13; i++) { v.set(-7.4 + i * 1.2 + r() * 0.4, i % 3 ? 0.3 : 0.72, i % 3 ? -1.4 : 0.05).applyMatrix4(d.matrixWorld); list.push([v.x, v.y, v.z, d.rotation.y, 0]); } crowd.fill(list, s < 0 ? [t.main] : [0xf4f3ee], r); }
+    for (const s of [-1, 1]) { const al = 25, o = foulGap(al) - 1.9, cx = s * (al + o) / S2, cz = (-al + o) / S2, t = s < 0 ? visitor : team, d = new T.Group(); d.position.set(cx, 0, cz); d.rotation.y = s * -PI / 4 + (s < 0 ? 0 : 0) ; d.rotation.y = Math.atan2(-s, -1) ; const roof = new T.Mesh(boxg(17, 0.22, 3.0), mat({ color: t.main })); roof.position.set(0, 2.25, -1.0); const back = new T.Mesh(boxg(17, 2.3, 0.2), mat({ color: 0x20242a })); back.position.set(0, 1.1, -2.3); const rail = new T.Mesh(boxg(17, 0.06, 0.06), mat({ color: 0xb9bec4, metalness: 0.7, roughness: 0.35 })); rail.position.set(0, 1.0, 0.55); const nm = new T.Mesh(new T.PlaneGeometry(9, 0.62), new T.MeshStandardMaterial({ map: tex(canvas(768, 54, (x, w, h) => { x.fillStyle = hex(t.main); x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '800 46px "Barlow Condensed",Impact,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((t.city + ' ' + t.name).toUpperCase(), w / 2, h / 2 + 3); })), roughness: 0.7 })); nm.position.set(0, 2.62, 0.35); nm.rotation.x = -0.25; const sg = new T.Mesh(boxg(17, 0.7, 0.12), mat({ color: t.main })); sg.position.set(0, 2.6, 0.24); sg.rotation.x = -0.25; for (const m of [roof, back, sg]) m.castShadow = true; d.add(roof, back, rail, nm, sg); g.add(d); d.updateMatrixWorld(); const list = [], v = new T.Vector3(); for (let i = 0; i < 13; i++) { v.set(-7.4 + i * 1.2 + r() * 0.4, i % 3 ? 0.3 : 0.72, i % 3 ? -1.4 : 0.05).applyMatrix4(d.matrixWorld); list.push([v.x, v.y, v.z, d.rotation.y, 0]); } crowd.fill(list, { home: [s < 0 ? t.main : 0xf4f3ee], homeC: t.main, awayC: t.main, share: 0 }, r); }
     // light towers
-    const lampM = new T.MeshBasicMaterial({ color: new T.Color(0xfff8ea).multiplyScalar(Lx.lamp) }), steel = mat({ color: 0x5d656e, metalness: 0.5, roughness: 0.5 }), lg = cyl(0.42, 0.42, 0.2, 10); lg.rotateX(PI / 2); const pts = [[8, 1], [24, 1], [40, 1], [56, 1]].map(([i]) => L[i]).concat(L.filter(q => q.k === 'fl' && (q.al % 45 < 3) && q.al > 8)); const lamps = new T.InstancedMesh(lg, lampM, pts.length * 40), o = new T.Object3D(), glow = []; let n = 0;
-    for (const q of pts) { const of = isOF(q), off = of ? 17 : uo - 5, base = of ? 0 : uy + 5, top = of ? 37 : uy + 15, x = q.x + q.nx * off, z = q.z + q.nz * off, yaw = Math.atan2(-x, -(z + 30)); const m = add(cyl(0.35, 0.55, top - base, 8), steel); m.position.set(x, (top + base) / 2, z); const f = add(boxg(9, 5.2, 0.35), steel); f.position.set(x, top + 2, z); f.rotation.y = yaw; f.rotation.order = 'YXZ'; f.rotation.x = 0.22; f.updateMatrixWorld(); for (let i = 0; i < 40; i++) { o.position.set(-4 + (i % 8) * 1.14, -2 + ((i / 8) | 0) * 1, 0.25).applyMatrix4(f.matrixWorld); o.quaternion.copy(f.quaternion); o.updateMatrix(); lamps.setMatrixAt(n++, o.matrix); } glow.push([x - Math.sin(-yaw) * 0, top + 2, z]); }
+    const lampM = new T.MeshBasicMaterial({ color: new T.Color(0xfff8ea).multiplyScalar(Lx.lamp) }), steel = wmat('steel', 0.7, { color: 0x6d757e, metalness: 0.55, roughness: 0.9, tint: 0.2 }), lg = cyl(0.42, 0.42, 0.2, 10); lg.rotateX(PI / 2); const pts = [[8, 1], [24, 1], [40, 1], [56, 1]].map(([i]) => L[i]).concat(L.filter(q => q.k === 'fl' && (q.al % 45 < 3) && q.al > 8)); const lamps = new T.InstancedMesh(lg, lampM, pts.length * 40), o = new T.Object3D(), glow = []; let n = 0;
+    for (const q of pts) { const of = isOF(q), off = of ? 17 : uo - 5, base = of ? 0 : uy + 5, top = of ? 37 : uy + 15, x = q.x + q.nx * off, z = q.z + q.nz * off, yaw = Math.atan2(-x, -(z + 30)); const m = add(cyl(0.35, 0.55, top - base, 8), steel); m.position.set(x, (top + base) / 2, z); const f = add(boxg(9, 5.2, 0.35), steel); f.position.set(x, top + 2, z); f.rotation.y = yaw; f.rotation.order = 'YXZ'; f.rotation.x = 0.22; f.updateMatrixWorld(); for (let i = 0; i < 40; i++) { o.position.set(-4 + (i % 8) * 1.14, -2 + ((i / 8) | 0) * 1, 0.25).applyMatrix4(f.matrixWorld); o.quaternion.copy(f.quaternion); o.updateMatrix(); lamps.setMatrixAt(n++, o.matrix); } glow.push([x, top + 2, z]); this.beams.push({ p: new T.Vector3(x, top + 2, z), d: new T.Vector3(x * -0.92, -top - 2, -24 - z * 0.92 + 0).normalize() }); }
     g.add(lamps); lamps.frustumCulled = false;
     if (tod !== 'day') { const gt = tex(canvas(128, 128, x => { const k = x.createRadialGradient(64, 64, 2, 64, 64, 64); k.addColorStop(0, 'rgba(255,250,235,.75)'); k.addColorStop(0.25, 'rgba(230,238,255,.22)'); k.addColorStop(1, 'rgba(200,215,255,0)'); x.fillStyle = k; x.fillRect(0, 0, 128, 128); })); for (const [x, y, z] of glow) { const s = new T.Sprite(new T.SpriteMaterial({ map: gt, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: tod === 'night' ? 0.85 : 0.45, fog: false })); s.position.set(x, y, z); s.scale.setScalar(34); g.add(s); } }
     // video board over center field
     this.bc = canvas(1024, 416, () => {}); this.bt = tex(this.bc); const bz = -(p.d[2] + 17), bd = add(boxg(42, 18.5, 1.6), dark); bd.position.set(0, 21.5, bz); const scr = add(new T.PlaneGeometry(40, 16.25), new T.MeshBasicMaterial({ map: this.bt, color: new T.Color(0xffffff).multiplyScalar(tod === 'day' ? 1.15 : 1.35) })); scr.position.set(0, 21.5, bz + 0.85); for (const s of [-15, 15]) { const c = add(boxg(1.6, 13, 1.4), steel); c.position.set(s, 6.4, bz); } const nameB = add(boxg(26, 2.6, 0.5), mat({ color: p.main })); nameB.position.set(0, 32.2, bz); const nt = add(new T.PlaneGeometry(25, 2.3), new T.MeshBasicMaterial({ map: tex(canvas(1024, 94, (x, w, h) => { x.fillStyle = hex(p.main); x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '800 84px "Barlow Condensed",Impact,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(p.name.toUpperCase(), w / 2, h / 2 + 5); })) })); nt.position.set(0, 32.2, bz + 0.3);
-    this.beyond(p.set, tod, Lx, r); g.traverse(m => { if (m.isMesh && !m.isInstancedMesh) m.matrixAutoUpdate = true; });
+    crowd.walkers(aisles.filter(w => w.a && w.b && Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]) > 4), { high: 130, med: 70, low: 0 }[q], home, r); this.kit = kitbash(this, team, L, { lo, ly, uo, uy, tod, q, g, ofTop: p.w[1] + 9.4, ofBack: 14.4, aisles });
+    crowd.u.uNight.value = tod === 'night' ? 1.6 : tod === 'dusk' ? 0.7 : 0; this.beyond(p.set, tod, Lx, r); g.traverse(m => { if (m.isMesh && !m.isInstancedMesh) m.matrixAutoUpdate = true; });
   }
   beyond(set, tod, Lx, r) {
     const g = this.group, C = new T.Color(), o = new T.Object3D(), far = new T.Mesh(new T.CircleGeometry(860, 48).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: set === 'desert' ? 0xa5714a : set === 'city' ? 0x4a5150 : 0x44603a, roughness: 1 })); far.position.y = -0.6; g.add(far);
@@ -166,17 +155,18 @@ export class Park {
     if (set === 'desert') { const tg = merge([part(new T.CapsuleGeometry(0.6, 6, 4, 8), 0x4f7a45, [0, 3.4, 0]), part(new T.CapsuleGeometry(0.4, 2, 4, 8), 0x4f7a45, [1.5, 4.6, 0]), part(new T.CapsuleGeometry(0.4, 1.6, 4, 8), 0x4f7a45, [-1.4, 3.8, 0])]), im = new T.InstancedMesh(tg, new T.MeshLambertMaterial({ vertexColors: true }), 150); for (let i = 0; i < 150; i++) { const a = (r() - 0.5) * 4, d = 160 + r() * 200; o.position.set(Math.sin(a) * d, -0.6, -Math.cos(a) * d); o.scale.setScalar(0.8 + r()); o.rotation.set(0, r() * 6, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); } im.frustumCulled = false; g.add(im); }
   }
   board(f) { f(this.bc.getContext('2d'), 1024, 416); this.bt.needsUpdate = true; }
-  update(dt, ex) { this.t += dt; const u = this.crowd.u; u.uT.value = this.t; u.uE.value += (ex - u.uE.value) * Math.min(1, dt * 2.4); this.ribM.map.offset.x += dt * 0.012; }
-  dispose() { this.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); const m = o.material; if (m) for (const k of [].concat(m)) { if (k.map && k.map !== noiseT) k.map.dispose(); k.dispose(); } }); this.group.removeFromParent(); }
+  // mood: how loud the home and visiting fans are; o: {ball, cam, live, stand}
+  update(dt, ex, o = {}) { this.t += dt; const u = this.crowd.u, k = Math.min(1, dt * 2.4), E = u.uE.value; u.uT.value = this.t; E.x += (ex - E.x) * k; E.y += ((o.away ?? ex) - E.y) * k; u.uS.value += ((o.stand || 0) - u.uS.value) * k; if (o.ball) u.uB.value.lerp(o.ball, Math.min(1, dt * 5)); if (this.flagU) this.flagU.value = this.t; this.crowd.update(dt, o.cam, o.live); this.ribM.map.offset.x += dt * 0.012; }
+  dispose() { this.crowd.dispose(); this.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); const m = o.material; if (m) for (const k of [].concat(m)) { if (k.map && k.map !== noiseT) k.map.dispose(); k.dispose(); } }); this.group.removeFromParent(); }
 }
 function join(gs) { let n = 0, m = 0; for (const g of gs) { n += g.attributes.position.count; m += g.index.count; } const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), I = new Uint32Array(m); let v = 0, i = 0; for (const g of gs) { P.set(g.attributes.position.array, v * 3); N.set(g.attributes.normal.array, v * 3); U.set(g.attributes.uv.array, v * 2); for (const x of g.index.array) I[i++] = x + v; v += g.attributes.position.count; g.dispose(); } const o = new T.BufferGeometry(); o.setAttribute('position', new T.BufferAttribute(P, 3)); o.setAttribute('normal', new T.BufferAttribute(N, 3)); o.setAttribute('uv', new T.BufferAttribute(U, 2)); o.setIndex(new T.BufferAttribute(I, 1)); return o; }
 
 // Sky dome with drifting clouds, a sun or moon glow and stars; also lights the scene.
 export function makeSky(L) {
-  const d = new T.Vector3(...L.dir).normalize(), m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: new T.Color(L.top) }, h: { value: new T.Color(L.hor) }, s: { value: new T.Color(L.glow) }, d: { value: d }, n: { value: noise() }, c: { value: L.cloud }, st: { value: L.star }, tm: { value: 0 } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 p;uniform vec3 t,h,s,d;uniform sampler2D n;uniform float c,st,tm;void main(){vec3 v=normalize(p);float y=max(v.y,0.);vec3 k=mix(h,t,pow(clamp(y*1.25,0.,1.),.55));float g=max(dot(v,d),0.);k+=s*(pow(g,900.)*7.*(1.-st)+pow(g,14.)*.22+pow(max(dot(normalize(vec3(v.x,v.y*2.2,v.z)),normalize(vec3(d.x,.12,d.z))),0.),5.)*.16*(1.-st));
+  const d = new T.Vector3(...L.dir).normalize(), m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: new T.Color(L.top) }, h: { value: new T.Color(L.hor) }, s: { value: new T.Color(L.glow) }, d: { value: d }, n: { value: noise() }, c: { value: L.cloud }, st: { value: L.star }, tm: { value: 0 }, hd: { value: null }, hk: { value: new T.Vector4(0, 1, 0, 0) } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 p;uniform vec3 t,h,s,d;uniform sampler2D n;uniform float c,st,tm;uniform sampler2D hd;uniform vec4 hk;void main(){vec3 v=normalize(p);float y=max(v.y,0.);vec3 k=mix(h,t,pow(clamp(y*1.25,0.,1.),.55));float g=max(dot(v,d),0.);k+=s*(pow(g,900.)*7.*(1.-st)+pow(g,14.)*.22+pow(max(dot(normalize(vec3(v.x,v.y*2.2,v.z)),normalize(vec3(d.x,.12,d.z))),0.),5.)*.16*(1.-st));
     vec2 u=v.xz/(y+.16);float a=texture2D(n,u*.045+tm*.0006).r*.62+texture2D(n,u*.13-tm*.0004).r*.38;float q=smoothstep(.62-c*.24,.86-c*.2,a)*smoothstep(.02,.2,y);float lit=texture2D(n,(u+d.xz*.5)*.045+tm*.0006).r;vec3 cl=mix(h*1.12+s*.12,h*.62+t*.12,smoothstep(.3,.7,lit));k=mix(k,cl,q*mix(.85,.35,st));
-    if(st>0.){vec2 w=v.xz/(1.+v.y)*180.;vec2 f=floor(w);float z=fract(sin(dot(f,vec2(12.98,78.23)))*43758.5);k+=vec3(.8,.88,1.)*step(.988,z)*smoothstep(.42,.05,length(fract(w)-.5))*st*(1.-q)*smoothstep(.05,.4,y)*1.4;}gl_FragColor=vec4(k,1.);
+    if(st>0.){vec2 w=v.xz/(1.+v.y)*180.;vec2 f=floor(w);float z=fract(sin(dot(f,vec2(12.98,78.23)))*43758.5);k+=vec3(.8,.88,1.)*step(.988,z)*smoothstep(.42,.05,length(fract(w)-.5))*st*(1.-q)*smoothstep(.05,.4,y)*1.4;}if(hk.x>0.){vec2 e=vec2(fract((atan(v.z,v.x)-hk.z)/6.28318+.5),asin(clamp(abs(v.y),.01,1.))/3.14159+.5);vec3 H=textureLod(hd,e,0.).rgb*hk.y;float hl=dot(H,vec3(.3,.59,.11));if(st>.5)H=hl*vec3(.62,.86,1.5);else H=max(mix(vec3(hl),H,1.35),0.);H=min(H,vec3(7.));k=mix(k,H,hk.x*mix(smoothstep(.3,.62,y),1.,hk.w));if(v.y<0.)k=mix(k,H*vec3(.34,.42,.2),hk.w);}gl_FragColor=vec4(k,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }` });

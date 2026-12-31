@@ -2,6 +2,7 @@
 // per-person body morphs, fitted clothing, 27-bone rig, plus baseball uniforms.
 import * as T from 'three';
 import { pack } from './assets.js';
+import { surface } from './pbr.js';
 
 export const BONES = {}; // name -> index, filled on first use
 const LO = -1.3,
@@ -372,16 +373,22 @@ export const atlasOf = (u, f) => { const k = u.key + f; if (!atlasCache.has(k)) 
 
 function kitMaterial(u, back, f) {
   const m = new T.MeshStandardMaterial({ map: atlasOf(u, f), roughness: 0.84, side: T.DoubleSide, normalMap: clothNormal(), normalScale: new T.Vector2(0.6, 0.6), envMapIntensity: 0.6 });
-  const un = (m.userData.u = { uBack: { value: back } });
+  const un = (m.userData.u = { uBack: { value: back }, uSoil: { value: new T.Vector2() }, uGr: { value: surface('dirt') } });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, un);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uBack;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uBack,uGr;uniform vec2 uSoil;varying vec3 vB;float dk;')
       .replace('#include <map_fragment>', `vec4 kc=texture2D(map,vMapUv);vec2 bu=${f ? 'vec2(1.-(vMapUv.y-.579)/.383,(vMapUv.x-.0254)/.4678)' : '(vMapUv-vec2(.0195,.6191))/vec2(.3174,.3613)'};
         vec4 kb=texture2D(uBack,clamp(bu,0.,1.));if(bu.x>0.&&bu.x<1.&&bu.y>0.&&bu.y<1.)kc.rgb=mix(kc.rgb,kb.rgb,kb.a);
-        diffuseColor*=kc;if(!gl_FrontFacing)diffuseColor.rgb*=.4;`);
+        diffuseColor*=kc;if(!gl_FrontFacing)diffuseColor.rgb*=.4;
+        // infield dirt ground into the cloth: knees, seat and hip first, the chest after a dive
+        float gz=texture2D(uGr,vB.xy*1.7+vB.z).b*.6+texture2D(uGr,vB.yz*.8).b*.6,lg=smoothstep(1.05,.8,vB.y)*(.35+.65*smoothstep(.28,.08,abs(vB.y-.52))+.5*smoothstep(.2,.05,abs(vB.y-.86)));float bd=smoothstep(.85,1.05,vB.y)*smoothstep(-.05,.1,vB.z);dk=clamp(smoothstep(.5,.12,gz-(uSoil.x*lg+uSoil.y*bd)*.5+.12)*min(1.,(uSoil.x*lg+uSoil.y*bd)*1.6),0.,.8);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.17,.085)*(.7+.5*gz),dk);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,1.,dk);')
+      // woven cloth: a soft sheen where it turns away
+      .replace('#include <opaque_fragment>', 'float shn=pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.);outgoingLight+=diffuseColor.rgb*shn*.22*(1.-dk);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'kit' + f;
+  m.customProgramCacheKey = () => 'kit2' + f;
   return m;
 }
 
@@ -513,6 +520,8 @@ export class Human {
     this.skeleton = new T.Skeleton(this.bones, inv);
     this.root.add(this.b.hips);
   }
+  // Dirt on the uniform, legs and chest, that stays for the game.
+  soil(l, c) { const u = this.meshes.outfit.material.userData.u?.uSoil?.value; if (u) u.set(Math.min(1, u.x + l), Math.min(1, u.y + c)); }
   _add(k, g, m, shadow = true) {
     const s = new T.SkinnedMesh(g, m);
     s.bind(this.skeleton, new T.Matrix4());
