@@ -220,7 +220,6 @@ window.K2_GAMES = [
   { f: 'fixed-fate.html', t: 'Fixed Fate', i: '🃏', c: '2026-04-09T23:51:25-06:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'fists.html', t: 'Fists', i: '🥊', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'fin-and-flow.html', t: 'Fin & Flow — Ocean Dash', i: '🐟', c: '2026-11-04T20:46:09-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
-  { f: 'fieldgoal.html', t: 'Field Goal', i: '🏈', c: '2026-02-28T11:40:48-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'fetch-frenzy.html', t: 'Fetch Frenzy', i: '🐕', c: '2026-04-07T14:11:41-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'golf.html', t: 'Fairway Golf', i: '⛳', c: '2026-03-03T11:13:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'explore-life.html', t: 'Explore Life', i: '🏠', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
