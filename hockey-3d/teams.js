@@ -114,7 +114,7 @@ export const TEAMS = RAW.map(([state, abbr, city, nick, c1, c2, c3, style, r, pa
   const rnd = () => (seed = (seed * 16807 + 11) % 2147483647) / 2147483647;
   for (let i = 0; i < 4; i++) rnd();
   const nums = new Set(), names = new Set();
-  const roster = Array.from({ length: 6 }, (_, i) => {
+  const roster = Array.from({ length: 16 }, (_, i) => { // goalie, then three five-man lines
     let num, last;
     do num = i ? 2 + Math.floor(rnd() * 96) : 30 + Math.floor(rnd() * 11); while (nums.has(num));
     nums.add(num);

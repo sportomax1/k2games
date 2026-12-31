@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RINK, FACEOFF_SPOTS } from './sim.js';
 import { crestCanvas } from './athlete.js';
+import { SPONSORS, sponsorCanvas } from './sponsors.js';
 const { hx, hz, corner, goalZ, gw, gh, gd, blue } = RINK;
 const std = (o) => new THREE.MeshStandardMaterial(o);
 const canvasTex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -30,6 +31,7 @@ function paintIce(home, res) {
   for (let i = 0; i < 260; i++) { const r = (1 + Math.random() * 4) * s, a = Math.random() * W, b = Math.random() * H, g = x.createRadialGradient(a, b, 0, a, b, r), t = Math.random() < .5 ? '200,219,232' : '255,255,255'; g.addColorStop(0, `rgba(${t},.16)`); g.addColorStop(1, `rgba(${t},0)`); x.fillStyle = g; x.fillRect(a - r, b - r, r * 2, r * 2); }
   const line = (z, w, col) => { x.fillStyle = col; x.fillRect(0, Z(z - w / 2), W, w * s); };
   line(goalZ, .06, RED); line(-goalZ, .06, RED); line(blue, .32, BLUE); line(-blue, .32, BLUE); line(0, .32, RED); x.fillStyle = '#fff'; for (let i = 0; i < 26; i++) x.fillRect((i + .3) * s, Z(-.05), .4 * s, .1 * s);
+  SPONSORS.slice(0, 4).forEach((q, i) => { const c2 = sponsorCanvas(q, 640, 200, true); x.save(); x.globalAlpha = .85; x.drawImage(c2, X(i % 2 ? 5.9 : -11.1), Z(i < 2 ? -5.9 : 4.4), 5.2 * s, 1.6 * s); x.restore(); });
   const circle = (a, b, r, w, col, fill) => { x.beginPath(); x.arc(X(a), Z(b), r * s, 0, 7); if (fill) { x.fillStyle = col; x.fill(); } else { x.strokeStyle = col; x.lineWidth = w * s; x.stroke(); } };
   const crest = crestCanvas(home, 1024); x.save(); x.globalAlpha = .93; x.drawImage(crest, X(-3.7), Z(-3.7), 7.4 * s, 7.4 * s); x.restore();
   circle(0, 0, 4.5, .07, BLUE); x.fillStyle = BLUE;
@@ -55,11 +57,28 @@ export class Arena {
     for (const x of [-9, 0, 9]) for (const z of [-24, -8, 8, 24]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 9), glow('#f4f9ff', 9)); m.rotation.x = Math.PI / 2; m.position.set(x, 13, z); env.add(m); }
     const ice = new THREE.Mesh(new THREE.PlaneGeometry(26, 60), glow('#cfe0ee', .75)); ice.rotation.x = -Math.PI / 2; ice.position.y = -3; env.add(ice);
     const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(env, .02).texture; this.scene.environmentIntensity = .62; pm.dispose();
-    this.scene.add(new THREE.HemisphereLight('#e8f2ff', '#a9bccd', .5));
+    this.scene.add(this.hemi = new THREE.HemisphereLight('#e8f2ff', '#a9bccd', .5)); this.areas = []; this.moodV = this.moodT = 1;
+    this.spot = new THREE.SpotLight('#fff6e4', 0, 60, .13, .45, 1.2); this.spot.position.set(-6, 22, 6); this.scene.add(this.spot, this.spot.target);
     const k = this.key = new THREE.DirectionalLight('#fffaf0', 1.9); k.position.set(7, 24, 9); k.castShadow = this.q.shadow > 0;
     if (this.q.shadow) { k.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = k.shadow.camera; c.left = -19; c.right = 19; c.top = 19; c.bottom = -19; c.near = 5; c.far = 60; k.shadow.bias = -.0004; k.shadow.normalBias = .025; k.shadow.radius = 5; k.shadow.camera.layers.enable(1); }
     this.scene.add(k, k.target);
-    if (this.q.area) for (const s of [-1, 1]) { const r = new THREE.RectAreaLight('#dcebff', 2.6, 5, 44); r.position.set(s * 11, 15, 0); r.lookAt(0, 0, 0); this.scene.add(r); }
+    if (this.q.area) for (const s of [-1, 1]) { const r = new THREE.RectAreaLight('#dcebff', 2.6, 5, 44); r.position.set(s * 11, 15, 0); r.lookAt(0, 0, 0); this.scene.add(r); this.areas.push(r); }
+  }
+  /** House lights: 1 = game, near 0 = show with a follow spot. */
+  mood(v, spot = 0) { this.moodT = v; this.spotT = spot; }
+  aimSpot(x, z) { this.spot.target.position.set(x, .8, z); this.spot.target.updateMatrixWorld(); }
+  lightStep(dt) {
+    const m = this.moodV += (this.moodT - this.moodV) * (1 - Math.exp(-dt * 3.2)); this.key.intensity = 1.9 * m; this.hemi.intensity = .5 * (.12 + .88 * m); this.scene.environmentIntensity = .62 * (.12 + .88 * m); for (const a of this.areas) a.intensity = 2.6 * m; this.lampM.color.set('#f3f8ff').multiplyScalar(.08 + 4.42 * m); this.spot.intensity += ((this.spotT || 0) - this.spot.intensity) * (1 - Math.exp(-dt * 5));
+  }
+  /** Resurface a strip under a machine or shovel. */
+  erase(x, z, rot, w, d) {
+    const r = this.renderer; if (!this.eq) { this.eq = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#000', depthTest: false, transparent: true, opacity: .55 })); this.eScene = new THREE.Scene(); this.eScene.add(this.eq); }
+    this.eq.position.set(x, -z, 0); this.eq.rotation.z = rot; this.eq.scale.set(w, d, 1); const a = r.autoClear, sh = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false; r.autoClear = false; r.setRenderTarget(this.marks); r.render(this.eScene, this.mCam); r.setRenderTarget(null); r.autoClear = a; r.shadowMap.needsUpdate = sh;
+  }
+  /** Live camera on two faces of the centre-hung board. */
+  feed(cam, on) {
+    if (!this.q.feed) return; if (!this.fRT) { this.fRT = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType, samples: 2 }); }
+    const want = on ? this.fRT.texture : this.jTex; if (this.feedMat.map !== want) { this.feedMat.map = want; this.feedMat.color.setScalar(on ? 1.15 : 1); } if (!on) return; const r = this.renderer, sh = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false; this.jumboG.visible = false; r.setRenderTarget(this.fRT); r.clear(); r.render(this.scene, cam); r.setRenderTarget(null); this.jumboG.visible = true; r.shadowMap.needsUpdate = sh;
   }
   focus(x, z) { const k = this.key, s = 1; const a = Math.round(x * s) / s, b = Math.round(z * s) / s; k.target.position.set(a, 0, b); k.position.set(a + 7, 24, b + 9); }
 
@@ -112,8 +131,7 @@ export class Arena {
     for (const s of [-1, 1]) for (const z of [-7, 7]) { this.add(new THREE.BoxGeometry(1.5, .5, 9), std({ color: '#20262f', roughness: .7 }), s * (hx + 1.25), .25, z); this.add(new THREE.BoxGeometry(.12, .5, 9), std({ color: '#39424e' }), s * (hx + 1.8), .8, z); }
   }
   paintBoards(home) {
-    const [c, x] = mk(4096, 76), ads = ['K2 GAMES', `${home.city.toUpperCase()}`, 'FROSTLINE SKATES', 'POLAR POP', `GO ${home.nick.toUpperCase()}`, 'NORTHSIDE DINER', 'BLUE LINE TOOLS', '50 STATES CUP']; x.fillStyle = '#f5f7f8'; x.fillRect(0, 0, 4096, 76); x.textAlign = 'center'; x.textBaseline = 'middle';
-    ads.forEach((t, i) => { const w = 512, cs = ['#0c1424', home.c1, '#ffffff', '#d3222f', home.c1, '#ffffff', '#174a9c', '#ffffff'][i], f = cs === '#ffffff' ? ['#111', '', '#123a7a', '', '', '#8a1a24', '', '#c08a1a'][i] || '#111' : '#fff'; x.fillStyle = cs; x.fillRect(i * w + 6, 4, w - 12, 68); x.fillStyle = f; x.font = 'italic 900 46px "Arial Narrow",Arial,sans-serif'; x.fillText(t, i * w + w / 2, 40, w - 50); });
+    const [c, x] = mk(4096, 76); x.fillStyle = '#f5f7f8'; x.fillRect(0, 0, 4096, 76); const club = { name: `GO ${home.nick}`, bg: home.c1, fg: '#ffffff' }; [SPONSORS[0], club, SPONSORS[1], SPONSORS[2], SPONSORS[3], SPONSORS[4], SPONSORS[5], SPONSORS[6], SPONSORS[7], SPONSORS[8]].forEach((q, i, a) => { const w = 4096 / a.length; x.drawImage(sponsorCanvas(q, w - 10, 70), i * w + 5, 3); });
     this.boardTex?.dispose(); const t = this.boardTex = canvasTex(c); t.wrapS = THREE.RepeatWrapping; this.boardMat.map = t; this.boardMat.needsUpdate = true; this.capMat.color.set(home.c1);
   }
 
@@ -153,12 +171,12 @@ export class Arena {
   paintCrowd(home, away) { const c = new THREE.Color(), pal = ['#e8e8ea', '#22262e', '#5a6472', '#8a5a3a', '#2d4a72']; for (const m of this.crowd) { for (let i = 0; i < m.count; i++) { const r = Math.random(); c.set(r < .48 ? home.c1 : r < .62 ? home.c2 : r < .7 ? away.c1 : pal[Math.floor(Math.random() * 5)]); m.setColorAt(i, c); } m.instanceColor.needsUpdate = true; } }
 
   buildRoof() {
-    this.add(new THREE.BoxGeometry(120, .5, 150), new THREE.MeshBasicMaterial({ color: '#04060a' }), 0, 31, 0, { reflect: false }); const steel = std({ color: '#2a313c', roughness: .6, metalness: .6 }), lampM = new THREE.MeshBasicMaterial({ color: new THREE.Color('#f3f8ff').multiplyScalar(4.5) });
+    this.add(new THREE.BoxGeometry(120, .5, 150), new THREE.MeshBasicMaterial({ color: '#04060a' }), 0, 31, 0, { reflect: false }); const steel = std({ color: '#2a313c', roughness: .6, metalness: .6 }), lampM = this.lampM = new THREE.MeshBasicMaterial({ color: new THREE.Color('#f3f8ff').multiplyScalar(4.5) });
     for (const x of [-9, 0, 9]) { for (const o of [-.5, .5]) this.add(new THREE.BoxGeometry(.12, .12, 62), steel, x + o, 24.2, 0); for (let i = -3; i <= 3; i++) if (x || Math.abs(i) > 1) { this.add(new THREE.BoxGeometry(2.3, .16, 4.4), steel, x, 23.6, i * 8.4); const p = this.add(new THREE.PlaneGeometry(2, 4), lampM, x, 23.5, i * 8.4); p.rotation.x = Math.PI / 2; } }
     for (let z = -30; z <= 30; z += 10) this.add(new THREE.BoxGeometry(44, .16, .16), steel, 0, 24.5, z);
     // Centre-hung scoreboard
-    const [c] = this.jumbo = mk(1024, 576); this.jTex = canvasTex(c); const scr = new THREE.MeshBasicMaterial({ map: this.jTex, toneMapped: false }), g = this.jumboG = new THREE.Group(); g.position.y = 17.2; const box = new THREE.Mesh(new THREE.BoxGeometry(6.6, 4.4, 6.6), std({ color: '#0c1017', roughness: .4, metalness: .5 })); g.add(box);
-    for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.5), scr); s.position.set(Math.sin(i * Math.PI / 2) * 3.32, .2, Math.cos(i * Math.PI / 2) * 3.32); s.rotation.y = i * Math.PI / 2; g.add(s); } const ring = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, .7, 48, 1, true), new THREE.MeshBasicMaterial({ map: this.ribTex, side: THREE.DoubleSide, toneMapped: false })); ring.position.y = -2.7; g.add(ring); for (const s of [-2, 2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.08, 6, .08), steel); b.position.set(s, 5, 0); g.add(b); } g.traverse((m) => m.layers.enable(1)); this.group.add(g);
+    const [c] = this.jumbo = mk(1024, 576); this.jTex = canvasTex(c); const scr = new THREE.MeshBasicMaterial({ map: this.jTex, toneMapped: false }), feedM = this.feedMat = scr.clone(), g = this.jumboG = new THREE.Group(); g.position.y = 17.2; const box = new THREE.Mesh(new THREE.BoxGeometry(6.6, 4.4, 6.6), std({ color: '#0c1017', roughness: .4, metalness: .5 })); g.add(box);
+    for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.5), i % 2 ? feedM : scr); s.position.set(Math.sin(i * Math.PI / 2) * 3.32, .2, Math.cos(i * Math.PI / 2) * 3.32); s.rotation.y = i * Math.PI / 2; g.add(s); } const ring = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, .7, 48, 1, true), new THREE.MeshBasicMaterial({ map: this.ribTex, side: THREE.FrontSide, toneMapped: false })); ring.position.y = -2.7; g.add(ring); for (const s of [-2, 2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.08, 6, .08), steel); b.position.set(s, 5, 0); g.add(b); } g.traverse((m) => m.layers.enable(1)); this.group.add(g);
     this.banners = [-1, 1].map((s) => { const m = this.add(new THREE.PlaneGeometry(5, 7.5), std({ side: THREE.DoubleSide, roughness: .9, envMapIntensity: .3 }), s * 5, 19, -34, { reflect: false }); return m; });
   }
   paintBanners(home, away) { [home, away].forEach((t, i) => { const [c, x] = mk(400, 600); x.fillStyle = t.c1; x.fillRect(0, 0, 400, 600); x.fillStyle = t.c2; x.fillRect(0, 0, 400, 26); x.fillRect(0, 500, 400, 14); x.drawImage(crestCanvas(t, 380), 10, 70); x.fillStyle = '#fff'; x.font = '900 46px "Arial Narrow",Arial'; x.textAlign = 'center'; x.fillText(t.nick.toUpperCase(), 200, 565, 370); const m = this.banners[i].material; m.map?.dispose(); m.map = canvasTex(c); m.needsUpdate = true; }); this.ribText = ''; }
@@ -166,10 +184,10 @@ export class Arena {
     const key = JSON.stringify(d); if (key === this.jKey) return; this.jKey = key; const [c, x] = this.jumbo, H = this.home, A2 = this.away; x.fillStyle = '#05080e'; x.fillRect(0, 0, 1024, 576); x.textAlign = 'center'; x.textBaseline = 'middle';
     if (d.big) { x.fillStyle = d.color; x.fillRect(0, 0, 1024, 576); x.fillStyle = '#fff'; x.font = 'italic 900 230px "Arial Black",Impact,Arial'; x.fillText(d.big, 512, 250, 960); x.font = '900 70px Arial'; x.fillText(d.sub || '', 512, 460, 960); } else {
       [[H, 0, d.score[0]], [A2, 1, d.score[1]]].forEach(([t, i, s]) => { x.fillStyle = t.c1; x.fillRect(i * 640, 0, 384, 576); x.fillStyle = t.c2; x.fillRect(i * 640, 556, 384, 20); x.fillStyle = '#fff'; x.font = '900 100px "Arial Narrow",Arial'; x.fillText(t.abbr, 192 + i * 640, 100); x.font = '900 330px "Arial Black",Impact,Arial'; x.fillText(s, 192 + i * 640, 345, 360); }); x.font = '900 82px "Arial Narrow",Arial'; x.fillText(d.clock, 512, 240, 240); x.fillStyle = '#ffd24a'; x.font = '900 56px Arial'; x.fillText(d.per, 512, 350, 240);
-    } this.jTex.needsUpdate = true; const rt = d.big ? `${d.big}   ` : `${H.city} ${H.nick}  •  50 STATES HOCKEY  •  `; if (rt !== this.ribText) { this.ribText = rt; const [rc, r] = this.ribCv; r.fillStyle = d.big ? d.color : '#070b14'; r.fillRect(0, 0, 2048, 64); r.fillStyle = '#fff'; r.font = 'italic 900 44px Arial'; r.textBaseline = 'middle'; for (let q = 0; q < 2048;) { r.fillText(rt.toUpperCase(), q, 34); q += r.measureText(rt.toUpperCase()).width + 40; } this.ribTex.needsUpdate = true; }
+    } this.jTex.needsUpdate = true; const rt = d.ribbon ? d.ribbon : d.big ? `${d.big}   ` : `${H.city} ${H.nick}  •  50 STATES HOCKEY  •  `; if (rt !== this.ribText) { this.ribText = rt; const [rc, r] = this.ribCv; r.fillStyle = d.big ? d.color : '#070b14'; r.fillRect(0, 0, 2048, 64); r.fillStyle = '#fff'; r.font = 'italic 900 44px Arial'; r.textBaseline = 'middle'; const u = rt.trim().toUpperCase(), n = Math.max(1, Math.floor(2048 / (r.measureText(u).width + 50))); for (let q = 0; q < n; q++) r.fillText(u, q * 2048 / n + 20, 34, 2048 / n - 30); this.ribTex.needsUpdate = true; }
   }
   update(dt, excite) {
-    this.time.value += dt; this.excite.value += (excite - this.excite.value) * (1 - Math.exp(-dt * 3)); this.ribTex.offset.x += dt * .03;
+    this.time.value += dt; this.lightStep(dt); this.excite.value += (excite - this.excite.value) * (1 - Math.exp(-dt * 3)); this.ribTex.offset.x += dt * .03;
     for (const l of this.lamps) { if (l.on > 0) l.on = Math.max(0, l.on - dt * .28); const b = l.on > 0 ? .5 + .5 * Math.sin(this.time.value * 13) : 0; l.mat.emissiveIntensity = .15 + b * 9; l.light.intensity = b * 90; const s = Math.max(0, l.on - .55) * 2; l.net.userData.net.scale.z = 1 + s * .16 * Math.abs(Math.sin(this.time.value * 17)); }
   }
 }
