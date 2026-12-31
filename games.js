@@ -6,7 +6,6 @@ window.K2_GAMES = [
   { f: 'log-rolling.html', t: 'Log Rolling 3D', i: '🌊', c: '2026-03-01T21:40:46-07:00', u: '2026-12-31T04:33:32Z', cl: false },
   { f: 'medevac-rescue.html', t: 'MedEvac Rescue', i: '🚁', c: '2026-03-01T21:40:46-07:00', u: '2026-12-31T04:07:46Z', cl: false },
   { f: 'blitz-rampage.html', t: 'Blitz Rampage', i: '🏈', c: '2026-04-11T15:01:54-06:00', u: '2026-12-30T22:02:08-07:00', cl: false },
-  { f: 'world-series-derby.html', t: 'Home Run Derby: World Series', i: '⚾', c: '2026-12-30T21:58:38-07:00', u: '2026-12-30T21:58:38-07:00', cl: false },
   { f: 'powell-paradise.html', t: 'Powell Paradise', i: '🌊', c: '2026-12-30T15:37:56Z', u: '2026-12-30T17:57:30Z', cl: false },
   { f: 'turkey-time.html', t: 'Turkey Time', i: '🎳', c: '2026-02-27T15:58:53-07:00', u: '2026-12-30T17:24:14-07:00', cl: false },
   { f: 'holiday-hideout.html', t: 'Holiday Hideout', i: '🎮', c: '2026-12-30T06:03:50-07:00', u: '2026-12-30T06:03:50-07:00', cl: false },
