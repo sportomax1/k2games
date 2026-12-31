@@ -379,7 +379,13 @@ export const frontMixin = {
         `Everyone gets the same job today. Best try counts${t.run ? `. ${t.run} ${t.run > 1 ? 'days' : 'day'} running` : ''}`,
         [dailyJob()],
       ],
-      ['⛹️', 'Just hoops', 'Quick game, contests, gym', () => this.playMenu(), 'No jobs: a quick game, two players, contests or the practice gym'],
+      [
+        '⛹️',
+        'Just hoops',
+        'Quick game, contests, gym',
+        () => this.playMenu(),
+        'No jobs: a quick game, pickup from 1 on 1 to 5 on 5, PIG and HORSE, contests',
+      ],
       [
         '🏆',
         'Season',

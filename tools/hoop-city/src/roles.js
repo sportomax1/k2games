@@ -38,6 +38,8 @@ import { ClockTest, ClockLive, StatsLive } from './jobs-table.js';
 import { Director, JumboLive, TapeLive } from './jobs-booth.js';
 import { Photo } from './jobs-media.js';
 import { Runner, Assist, Hype } from './jobs-team.js';
+import { HalfPick, TrickShow, Plates } from './acts.js';
+import { Workout, Crew, mates, work } from './workout.js';
 import { Sing } from './jobs-sing.js';
 import { Shift, V, pickOne, shuffle, wrap, userLook, mySpot, others } from './shift.js';
 
@@ -52,15 +54,17 @@ export class PlayerLive extends Shift {
     return this.sim.lock;
   }
   setup() {
-    this.title = this.app.day.room
-      ? 'Play your game'
-      : this.app.day.two === 'versus'
-        ? 'Head to head'
-        : this.app.day.two
-          ? 'Same team'
-          : this.sim.lock != null
-            ? 'Play your game'
-            : 'Play the team';
+    this.title = this.sim.pick
+      ? `${this.sim.pick} on ${this.sim.pick}`
+      : this.app.day.room
+        ? 'Play your game'
+        : this.app.day.two === 'versus'
+          ? 'Head to head'
+          : this.app.day.two
+            ? 'Same team'
+            : this.sim.lock != null
+              ? 'Play your game'
+              : 'Play the team';
     this.sim.user.on = true;
     this.ring = true;
     this.s0 = this.sim.box(this.T);
@@ -86,7 +90,9 @@ export class PlayerLive extends Shift {
       o = S.poss === this.T,
       lock = this.lock,
       mine = S.ball.owner === S.active,
-      ft = S.phase === 'ft' && S.pl[S.ft.p].t === this.T && (lock == null || lock === S.ft.p);
+      ft = S.phase === 'ft' && S.pl[S.ft.p].t === this.T && (lock == null || lock === S.ft.p),
+      n = this.sim.pick;
+    if (n) return this.pickup(n, o, lock, mine);
     return {
       stick: true,
       slots: ft
@@ -109,8 +115,29 @@ export class PlayerLive extends Shift {
           : [],
     };
   }
+  // A pickup game: no timeouts, and nobody to pass to one on one.
+  pickup(n, o, lock, mine) {
+    const S = this.S,
+      call = o && lock != null && !mine && S.phase === 'live' && n > 1;
+    return {
+      stick: true,
+      slots: call
+        ? { pass: 'Call for ball' }
+        : o
+          ? { shoot: S.clear ? 'Clear it first' : 'Shoot', ...(n > 1 ? { pass: 'Pass' } : {}), steal: 'Fake', skill: 'Skill' }
+          : { shoot: 'Block', ...(lock == null && n > 1 ? { pass: 'Switch' } : {}), steal: 'Steal', skill: 'Contest' },
+      choices:
+        this.app.opt.chips && n > 1 && (lock == null || (mine && o))
+          ? S.pl.slice(this.T * 5, this.T * 5 + n).map((p, i) => ({
+              icon: '#' + this.sim.info(p).number,
+              label: this.sim.info(p).name.split(' ').pop(),
+              on: S.active === this.T * 5 + i,
+            }))
+          : [],
+    };
+  }
   down(s, n = 0) {
-    if (s === 'timeout') return n ? null : this.app.tactics();
+    if (s === 'timeout') return n || this.sim.pick ? null : this.app.tactics();
     if (!n) this.tips?.did(s);
     this.sim.cmd(s, undefined, n);
   }
@@ -386,89 +413,6 @@ class Tips {
   end() {
     this.node?.remove();
     this.node = null;
-  }
-}
-class PlayerPre extends Shift {
-  // shootaround on the main floor, then starting line-ups
-  setup() {
-    this.title = 'Warm-up';
-    this.goal = 'Get hot before tip-off: hold, then release in the green.';
-    const m = this.m;
-    this.app.poseWarmup(true);
-    m.ballLock = true;
-    this.d = new Drill(this, m.group, m.arena.hoops[1], 1, {
-      look: userLook(this.app),
-      r: this.app.rosters[this.app.sel.mine][mySpot(this.app)].r,
-      ball: m.ball,
-    });
-    this.sp = [
-      [5.6, 0],
-      [7.4, 4.6],
-      [7.4, -4.6],
-      [11.8, 7.1],
-      [11.8, -7.1],
-      [8.8, 0],
-      [9.6, 3],
-      [9.6, -3],
-    ];
-    this.i = 0;
-    this.d.spot(...this.sp[0]);
-  }
-  get dur() {
-    return Math.min(60, this.app.opt.shift);
-  }
-  controls() {
-    return { slots: { shoot: 'Shoot' } };
-  }
-  down(s) {
-    if (s === 'shoot') this.d.press();
-  }
-  up(s) {
-    if (s === 'shoot') this.d.release();
-  }
-  shot(q, e) {
-    this.ui.toast(q >= 1 ? 'Perfect release' : e ? 'Early' : 'Late', q >= 1 ? 'good' : '');
-    this.i = (this.i + 1) % this.sp.length;
-    setTimeout(() => this.d?.spot(...(this.deep === 1 ? [4.6, 0] : this.sp[this.i])), 600);
-  }
-  landed(ok) {
-    ok ? this.good++ : this.bad++;
-    // Three straight earns one from way out. Make it and it counts twice.
-    if (this.deep === 1) {
-      this.deep = 0;
-      if (ok) {
-        this.good++;
-        this.ui.big('From downtown', 'Counts twice', 1000);
-        this.m.arena.cheer(0.7, 1.5);
-      }
-    } else if (ok && this.d.run && this.d.run % 3 === 0) {
-      this.deep = 1;
-      this.ui.toast('Three straight. Try one from deep', 'good');
-    }
-    this.best = Math.max(this.best, this.d.run);
-  }
-  update(dt) {
-    this.d.update(dt);
-  }
-  camera(dt) {
-    const d = this.d;
-    this.m.camera(this.app.stage.camera, dt, this.sim, { mode: 'Custom', pose: (v => [v.p, v.l, v.f, 3])(d.view(9.2)) });
-  }
-  end() {
-    this.d.dispose();
-    this.d = null;
-    this.m.ballLock = false;
-    this.app.day.hot = clamp(this.good / 12);
-  }
-  result() {
-    return {
-      grade: clamp(Math.round(45 + (60 * this.good) / Math.max(8, this.good + this.bad)), 0, 100),
-      lines: [
-        ['Made', `${this.good}/${this.good + this.bad}`],
-        ['Best streak', this.best],
-        ['Tip-off boost', this.good > 7 ? 'Hot start' : this.good > 3 ? 'Loose' : 'Cold'],
-      ],
-    };
   }
 }
 class CoachLive extends Shift {
@@ -983,6 +927,14 @@ class RefLive extends Shift {
     };
   }
 }
+// Where teammates shoot at the far basket.
+const OWN = [
+  [-C.FT, 0],
+  [-10.4, 3.6],
+  [-7, -4.8],
+  [-10.4, -3.6],
+  [-7, 4.8],
+];
 class Practice extends Shift {
   // How the autopilot plays this one.
   pilot(P) {
@@ -1013,6 +965,10 @@ class Practice extends Shift {
     const K = this.m.kits[0];
     this.venue(new Gym(this.app.sel.mine, K.court, K.accent || K.alt, this.app.q));
     this.res = [];
+    // You are never the only one in there: a coach feeds you, somebody rebounds, and three
+    // teammates work at the other end.
+    this.crew = new Crew(this.app, this.v.group, () => this.d);
+    this.pals = mates(this.app, this.v.group, this.v.hoop2, -1);
     this.begin();
   }
   begin() {
@@ -1027,6 +983,8 @@ class Practice extends Shift {
     const L = userLook(this.app),
       r = this.app.rosters[this.app.sel.mine][mySpot(this.app)].r;
     this.d = new Drill(this, g, v.hoop, 1, { look: L, r, ball: v.ball });
+    if (this.di % 3 === 0) this.d.source = () => this.crew.feed();
+    Object.assign(this.crew, this.di % 3 ? { stay: [3.4, 6], pose: ['clap', {}, true] } : { stay: null, pose: null });
     const D = ['Shooting rack', 'Passing', 'One-on-one defense', 'Free throws'][this.di];
     this.ui.big(
       D.toUpperCase(),
@@ -1204,6 +1162,11 @@ class Practice extends Shift {
     this.dt += dt;
     const d = this.d,
       b = this.v.ball;
+    this.pals.forEach(p => {
+      work(p, dt, OWN, 1.6);
+      p.update(dt);
+    });
+    this.crew.update(dt);
     if (!d) return;
     if (this.di === 1) {
       this.openT -= dt;
@@ -1347,6 +1310,8 @@ class Practice extends Shift {
     this.venueCam(dt);
   }
   end() {
+    this.crew.dispose();
+    this.pals.forEach(p => p.dispose());
     this.clean();
   }
   result() {
@@ -1932,7 +1897,7 @@ export function makeShift(app, role, key) {
     case 'team':
       return live ? new PlayerLive(app, key) : new (key === 'post' ? TeamPhoto : FilmRoom)(app, key);
     case 'player':
-      return live ? new PlayerLive(app, key) : new { pre: PlayerPre, half: Recovery, post: Autographs }[key](app, key);
+      return live ? new PlayerLive(app, key) : new { pre: Workout, half: Recovery, post: Autographs }[key](app, key);
     case 'coach':
       return live ? new CoachLive(app, key) : key === 'post' ? new Handshakes(app, key) : new Board(app, key);
     case 'referee':
@@ -1951,7 +1916,11 @@ export function makeShift(app, role, key) {
     case 'mascot':
       if (live) return new MascotLive(app, key);
       if (key === 'pre') return new MeetGreet(app, key);
-      if (key === 'half') return new Trampoline(app, key);
+      if (key === 'half')
+        return new HalfPick(app, key, [
+          { icon: '🚀', label: 'Trampoline dunks', sub: 'Sprint, flip, slam', make: (a, k) => new Trampoline(a, k) },
+          { icon: '🎩', label: 'Trick shots', sub: 'Behind the back and worse', make: (a, k) => new TrickShow(a, k) },
+        ]);
       break;
     case 'broadcaster':
       return live ? new Director(app, key) : key === 'pre' ? new CamOp(app, key) : new Studio(app, key);
@@ -2001,9 +1970,29 @@ export function makeShift(app, role, key) {
     case 'photographer':
       return new Photo(app, key);
     case 'singer':
-      return new Sing(app, key);
+      return key === 'half'
+        ? new HalfPick(app, key, [
+            { icon: '🎤', label: 'Sing the show', sub: 'Marks, melody, big finish', make: (a, k) => new Sing(a, k) },
+            { icon: '🍽️', label: 'Stack plates', sub: 'On your head, as high as it goes', make: (a, k) => new Plates(a, k) },
+          ])
+        : new Sing(app, key);
     case 'hype':
       if (live) return new Hype(app, key);
+      if (key === 'half' && !app.day.dance)
+        return new HalfPick(app, key, [
+          { icon: '🎩', label: 'Trick shots', sub: 'Six shots, no normal ones', make: (a, k) => new TrickShow(a, k) },
+          {
+            icon: '🕺',
+            label: 'Fan dance-off',
+            sub: 'Hit the pads on the beat',
+            make: (a, k) => {
+              a.day.dance = 1;
+              const s = makeShift(a, 'hype', k);
+              a.day.dance = 0;
+              return s;
+            },
+          },
+        ]);
       if (key === 'pre')
         return new (class extends Runner {
           role1 = role;

@@ -20,6 +20,7 @@ import { adSign, arenaName, house, nameSign, partners } from './sponsors.js';
 import { Regular } from './courtgames.js';
 import { orderFood, drink, tryOn, yard, tower, court, pep } from './amenities.js';
 import { mill, few, queue } from './crowd.js';
+import { Lanes } from './lanes.js';
 import { Meeting, Clip, MEETING_BLOCKS } from './film.js';
 
 // The middle window of the box office.
@@ -126,10 +127,12 @@ export const ROOMS = {
     job: 'security',
     make(app, c) {
       const v = new Gate(app.sel.home, c);
-      worker(v, 1, 0x14181f, -3.4, 0.4, Math.PI, 'hips');
+      worker(v, 1, 0x14181f, -5.1, 0.2, Math.PI, 'hips');
       worker(v, 5, c, 5.4, 0.8, Math.PI, 'desk');
-      for (let i = 0; i < 4; i++)
-        worker(v, 30 + i, 0x3f7a55 + i * 0x102040, -5 + i * 0.9 + (i > 1 ? 6.6 : 0), -6 - (i % 2), 0, i % 2 ? 'phone' : 'talk');
+      // Three lanes with real lines. One is kept for staff unless you came to watch.
+      line = v.lanes = new Lanes(app, v, app.day.role === 'fan' ? -1 : 2);
+      (v.mills ??= []).push(dt => v.lanes.update(dt));
+      (v.ends ??= []).push(() => v.lanes.end());
       worker(v, 9, 0x14181f, 1.75, -0.6, Math.PI, 'wand');
       // Nobody goes round the scanners: glass between them, and the street doors at the back.
       for (const [x, w] of FENCE) {
@@ -153,7 +156,13 @@ export const ROOMS = {
     exit: [0, 3],
     cam: { ...cam, k: 0.8, cz: -2 },
     acts: [
-      { x: -3.4, z: -0.9, r: 1.1, label: 'Walk through the scanner', do: w => (w.v.light(0, 0), w.happy('All clear')) },
+      {
+        x: () => line.tail.x,
+        z: () => line.tail.z,
+        r: 3,
+        label: w => (w.role !== 'fan' || w.cleared || w.steps || line.me || w.z > -1.6 ? null : 'Join the shortest line'),
+        do: w => line.join(w),
+      },
       { x: 5.4, z: -0.2, r: 1.2, label: 'Ask for directions', do: w => w.happy('“Food both ways, elevators past the doors, gym upstairs”') },
     ],
   },
@@ -511,7 +520,7 @@ Object.assign(ROOMS, {
     wide: 1,
     cam: { h: 4.8, d: 8, f: 48, k: 0.12, cz: 0, ly: 1.3, ahead: 1.4, lim: [-10, 10], port: 1.35 },
     acts: [
-      { x: 6.5, z: 0, r: 3.4, label: 'Pick a game: PIG, HORSE, 21...', do: w => court(w) },
+      { x: 6.5, z: 0, r: 3.4, label: 'Play PIG, HORSE or 21', do: w => court(w) },
       { x: 4, z: -8.2, r: 1.8, label: 'Take a ball and shoot around', do: w => court(w, 'shoot') },
       { x: -4, z: -8.2, r: 1.8, label: 'Take a ball and shoot around', do: w => court(w, 'shoot') },
     ],
@@ -606,6 +615,8 @@ Object.assign(ROOMS, {
     acts: [],
   },
 });
+// The lines at the front door, as of the last time somebody walked in.
+let line;
 const FENCE = [
   [-5.6, 2.9],
   [-1.7, 2.1],

@@ -1,4 +1,6 @@
 // Fan, DJ, mascot, broadcaster and front office: the people who make it a show.
+import { trick } from './tricks.js';
+import { OneTrick } from './acts.js';
 import * as T from 'three';
 import { h } from './ui.js';
 import { abbr, nick } from './data.js';
@@ -492,7 +494,16 @@ export class DJLive extends Walk {
 }
 
 // ================= MASCOT: LIVE =====================================================
+// Good from anywhere the crowd can see it. [trick, x, z]
+const TOSS = [
+  ['behind', 8, 1.6],
+  ['backward', 7, -1.4],
+  ['tramp', 6, 1.2],
+  ['floor', 7.4, 0],
+];
 export class MascotLive extends Floor {
+  // The floor is yours at timeouts.
+  stage = 1;
   setup() {
     this.title = 'Work the floor';
     const me = this.app.sel.home;
@@ -509,10 +520,60 @@ export class MascotLive extends Floor {
     return mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
   }
   get kinds() {
-    return ['five', 'dance', 'cannon'];
+    return this.S.phase === 'timeout' ? ['trick'] : ['five', 'dance', 'cannon'];
+  }
+  // A timeout is yours: the floor is clear and everybody is looking.
+  event(e) {
+    if (e.k === 'timeout' && this.job?.k !== 'trick' && !this.tk) this.next();
+  }
+  tricks(J) {
+    const [k, x, z] = pickOne(TOSS),
+      side = this.x < 0 ? -1 : 1;
+    J.tk = trick(k);
+    J.x = x * side;
+    J.z = z;
+    J.s = this.spot({
+      x: J.x,
+      z,
+      fx: side,
+      r: 1.3,
+      y: 2.4,
+      label: () => (this.tk ? null : `Hold: ${J.tk.name.toLowerCase()}`),
+      hold: () => ({ t: 1, green: 1, w: [0.16, 0.11, 0.08][this.app.opt.level], pose: 'carry', done: (p, ok) => this.throw1(J, ok) }),
+    });
+  }
+  throw1(J, ok) {
+    this.frozen = 1;
+    this.goal2 = null;
+    const good = Math.random() < (ok ? 0.93 : 0.12);
+    this.tk = new OneTrick(this.m, this.au, this.me, J.tk.k, good, hit => {
+      if (this.job !== J) return;
+      if (hit) {
+        this.pts += 14;
+        this.au.roar(0.8);
+        this.ui.big(J.tk.name, 'Nothing but net', 1400);
+        this.win(`${J.tk.name}: it went in!`);
+      } else {
+        this.miss(ok ? 'In and out!' : 'Off the mark: let go in the green');
+        this.after(0.5, () => this.job === J && this.next());
+        J.over = 1;
+      }
+    });
+  }
+  // The body belongs to the trick until it lands.
+  steer(dt) {
+    if (!this.tk) return super.steer(dt);
+    if (!this.tk.update(dt)) return void this.me.update(dt);
+    this.tk.end();
+    this.tk = null;
+    const p = this.me.root.position;
+    this.x = p.x;
+    this.z = p.z;
+    this.frozen = 0;
+    this.me.a.stop();
   }
   get signs() {
-    return { five: '🙌 High-five line', dance: '🕺 Dance break', cannon: '👕 They want shirts' };
+    return { five: '🙌 High-five line', dance: '🕺 Dance break', cannon: '👕 They want shirts', trick: '🎩 Trick shot' };
   }
   rig() {}
   slap() {}
@@ -528,7 +589,12 @@ export class MascotLive extends Floor {
   }
   text1(J) {
     return [
-      { five: 'Run along the line and slap every hand', dance: 'Get there and dance on the beat', cannon: 'Aim at the stand and fire' }[J.k],
+      {
+        five: 'Run along the line and slap every hand',
+        dance: 'Get there and dance on the beat',
+        cannon: 'Aim at the stand and fire',
+        trick: `Timeout! ${J.tk?.name} from the spot`,
+      }[J.k],
       J.k === 'five' ? `${J.n} of 6` : J.k === 'dance' ? '●'.repeat(1 + (Math.floor(this.t * 2) % 4)) : '',
     ];
   }
@@ -590,9 +656,10 @@ export class MascotLive extends Floor {
         label: () => 'Hold to charge the cannon',
         hold: () => ({ t: 1.2, green: 1, pose: 'cannon', done: (p, ok) => this.fire(p, ok) }),
       });
+    if (k === 'trick') this.tricks(J);
     this.rig(J);
     this.tg = this.tag(h('span', {}, this.signs[k]));
-    this.ui.pinSet([{ pos: new T.Vector3(x, 2.7, z), node: this.tg.node }]);
+    this.ui.pinSet([{ pos: new T.Vector3(J.x, 2.7, J.z), node: this.tg.node }]);
   }
   step1() {
     // Past two in a row on the beat, the section copies you.
@@ -634,6 +701,8 @@ export class MascotLive extends Floor {
     if (J.over) return;
     J.t -= (dt / 17) * this.rush;
     this.gauge(this.tg.bar, J.t);
+    // Play is back on: get off the floor, no harm done.
+    if (J.k === 'trick' && !this.tk && this.S.phase !== 'timeout') return this.next();
     if (J.t < 0) {
       this.miss('The moment passed');
       return this.next();
@@ -681,6 +750,7 @@ export class MascotLive extends Floor {
   }
   close() {
     super.close();
+    this.tk?.end();
     this.sh.forEach(s => s.m.removeFromParent());
   }
 }

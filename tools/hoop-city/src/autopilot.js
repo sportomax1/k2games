@@ -142,7 +142,7 @@ export class Pilot {
       S = s.S;
     // The gym and the contests: jump shots.
     if (s.d?.press && s.d.release && (s.atSpot ?? true)) {
-      if (s.d.st === 'ready' && !s.lock && !this.held && this.ready(0.4)) this.hold('shoot');
+      if (s.d.st === 'ready' && !s.d.moving && !s.lock && !this.held && this.ready(0.4)) this.hold('shoot');
       if (s.d.st === 'charge' && s.d.c > 0.765) this.free();
       if (s.d.st !== 'charge' && s.d.st !== 'ready') this.free();
       if (!s.defend) return true;

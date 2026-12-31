@@ -259,7 +259,9 @@ export const menusMixin = {
         ['Quick game', 'Pick the clubs and the rules, then straight to tip-off', () => this.setup('quick'), { cta: 1 }],
         ['Two players', 'Share the screen: against each other or on the same team', () => this.twoPlayer()],
         ['Contests', 'Three-point contest, dunk contest and clutch moments', () => this.contests()],
-        ['Practice gym', 'Drills, or PIG, HORSE, 21, Around the World and Knockout', () => this.gymMenu()],
+        ['Pickup games', '1 on 1 up to 5 on 5: first to 11, half court or full', () => this.pickupMenu()],
+        ['PIG and HORSE', 'Call a shot and dare them to match it: trick shots, props or plain', () => this.gymMenu()],
+        ['Practice gym', 'Shooting drills, 21, Around the World and Knockout', () => this.gymMenu()],
       ],
       { sub: 'No jobs, just hoops', back: () => this.ui.close() },
     );
@@ -1263,7 +1265,7 @@ export const menusMixin = {
         {},
         item('Resume', () => this.ui.close(), '.cta'),
         head('This game', [
-          day || event?.type === 'clutch' ? item('Box score', () => this.boxScore()) : null,
+          day || ['clutch', 'pickup'].includes(event?.type) ? item('Box score', () => this.boxScore()) : null,
           court ? item('Tactics and subs', () => this.tactics()) : null,
           s && live && !this.venue
             ? item(
@@ -1274,11 +1276,17 @@ export const menusMixin = {
           court && !event && !this.day.two ? item('Undo possession', then(undo)) : null,
           item('Photo mode', () => this.photoMode()),
         ]),
-        head(event ? 'This contest' : 'Your shift', [
+        head(event?.type === 'pickup' ? 'This game' : event ? 'This contest' : 'Your shift', [
           event
             ? item(
                 'Start again',
-                then(() => (event.type === 'clutch' ? this.startClutch(event.c) : this.startContest(event.type, event.i))),
+                then(() =>
+                  event.type === 'pickup'
+                    ? this.startPickup()
+                    : event.type === 'clutch'
+                      ? this.startClutch(event.c)
+                      : this.startContest(event.type, event.i),
+                ),
               )
             : null,
           s && day && !this.day.quick

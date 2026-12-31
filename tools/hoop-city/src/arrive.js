@@ -169,7 +169,7 @@ const R = {
 // The first stop: show who you are at the security desk.
 const BADGE = ['gate:3.4,-3.2', 'Show your badge', '“Good to see you. Staff lane is open”', 'ticket'];
 const GEAR = {
-  fan: ['gate:0,-3.2', 'Show your ticket', '“Bag on the table, please”', 'ticket'],
+  fan: ['gate:line', 'Join the shortest line', '“All clear. Enjoy the game”', 'ticket'],
   parking: ['lot:4.6,9.5', 'Sign in at the booth', '“Full house tonight”', 'ticket'],
   tickets: ['lot:4.6,-20.3', 'Say hi at will call', '“Yours is the middle window”', 'wave'],
 };
@@ -192,7 +192,7 @@ export class Arrive extends World {
       L = R[r],
       G = GEAR[r] || BADGE,
       p = place('hall', 23, GATE.i);
-    this.title = 'Getting to work';
+    this.title = r === 'fan' ? 'Getting inside' : 'Getting to work';
     this.goal = null;
     this.i = 0;
     this.ready = 0;
@@ -229,16 +229,18 @@ export class Arrive extends World {
         go = () => this.did(i, line, change),
         s = this.spot({
           ...q,
-          r: 1.35,
+          r: w.line ? 3 : 1.35,
           y: 1.7,
           first: 0.5,
-          label: () => (this.i === i ? label : null),
+          label: () => (this.i === i && !(w.line && this.v?.lanes?.me) ? label : null),
           tap: () => {
+            if (w.line) return this.v.lanes.join(this);
             this.act(pose, 1);
             go();
           },
           hold: () => (hold ? { t: 1.1, pose, done: go } : null),
         });
+      if (w.line) this.lined = go;
       return { s, label, rm: w.rm };
     });
     this.goRoom('lot', 2, 'none');
@@ -249,6 +251,8 @@ export class Arrive extends World {
     this.app.ui.big?.(roles[r].name, r === 'fan' ? 'Game night. In through security' : 'Time to get ready for work', 1700);
   }
   spotOf(t) {
+    // The back of whichever line is shortest as you walk up.
+    if (t === 'gate:line') return { rm: 'gate', line: 1, x: () => this.v?.lanes?.tail.x ?? 0, z: () => this.v?.lanes?.tail.z ?? -8 };
     const [a, b] = t.includes(':') ? t.split(':') : ['floor', t],
       [x, z] = b.split(',').map(Number);
     return a === 'floor' ? { x, z } : a === 'hall' || a === 'bowl' ? { lv: a, o: x, i: z } : { rm: a, x, z };
@@ -275,13 +279,19 @@ export class Arrive extends World {
   }
   want() {
     const s = this.steps[this.i];
-    if (!s) return null;
+    if (!s || this.v?.lanes?.me) return null;
     if (s.rm ? s.rm === this.room : !this.v) return s.s;
     return this.toward(s.rm || (s.s.lv === 'bowl' ? 'court' : 'hall'));
   }
   tick() {
     const s = this.steps[this.i];
     if (this.guards) return this.task('Security is after you');
+    const q = this.v?.lanes;
+    if (q?.me)
+      return this.task(
+        q.ahead ? `In line: ${q.ahead} ahead of you` : 'Your turn at the scanner',
+        'You move up by yourself. Walk away to leave the line',
+      );
     this.task(
       !s
         ? 'Ready to go'
@@ -306,7 +316,7 @@ export class Arrive extends World {
     return !s ? -1 : VIA[s.rm] === 'club' ? 2 : s.s.lv === 'up' || s.rm === 'restaurant' ? 1 : 0;
   }
   second() {
-    return super.second() || 'Skip to work';
+    return super.second() || this.job1 === 'fan' ? 'Skip ahead' : 'Skip to work';
   }
   second2() {
     if (this.sat) return super.second2();

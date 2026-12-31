@@ -34,6 +34,8 @@ import * as T from 'three';
 import { lookMixin } from './look.js';
 import { sayMixin } from './say.js';
 import { quickMixin } from './quick.js';
+import { gymMixin } from './gym.js';
+import { TimeoutTrick } from './acts.js';
 import { everyone } from './people.js';
 import { castOf } from './cast.js';
 import { ROOM_RU } from './venues.js';
@@ -366,6 +368,7 @@ class App {
       cutTo: 1,
       held: null,
       off: null,
+      showRefs: o.refs,
     });
     this.posed = null;
     this.acc = 0;
@@ -502,14 +505,18 @@ class App {
       if (!home) {
         this.act?.event(e);
         this.pickEvent(e);
-        this.chat.event(e);
-        this.vibe.event(e);
-        this.fancam.event(e);
+        // A pickup game has nobody in the seats to react.
+        if (!sim.pick) {
+          this.chat.event(e);
+          this.vibe.event(e);
+          this.fancam.event(e);
+        }
         this.call(e);
       }
     }
     this.chat.tick(dt);
-    if (!home) this.vibe.tick(paused ? 0 : dt);
+    if (!paused && !home) (this.tt ??= new TimeoutTrick(this)).tick(dt);
+    if (!home && !sim.pick) this.vibe.tick(paused ? 0 : dt);
     m.arena.calm = this.opt.calm;
     m.arena.phones = !home && s && s.role === 'singer' ? 1 : 0;
     if (!paused && !home) this.pulseTick(dt);
@@ -528,7 +535,7 @@ class App {
         if (s.fin || (L === 0 && !s.fly && !s.tapHold)) this.finishShift();
       }
     }
-    if (this.day.event?.type === 'clutch') {
+    if (['clutch', 'pickup'].includes(this.day.event?.type)) {
       // A clutch moment ends with the period: level is a pass only where the goal says so.
       if (this.day.live && !paused && ['final', 'break'].includes(S.phase)) {
         this.endT = (this.endT || 0) + dt;
@@ -742,6 +749,7 @@ for (const mixin of [
   tvMixin,
   roveMixin,
   quickMixin,
+  gymMixin,
   pilotMixin,
 ])
   Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(mixin));

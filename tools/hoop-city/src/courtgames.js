@@ -9,16 +9,26 @@ import { Shift, userLook, mySpot, pickOne } from './shift.js';
 import { makeBall } from './arena.js';
 import { Gym } from './venues.js';
 import { C } from './sim.js';
+import { TRICKS, trick } from './tricks.js';
+import { load as read } from './store.js';
 import { clamp } from './anim.js';
 
 export const COURT = [
   ['shoot', '🏀', 'Shoot around', 'No score, no clock'],
-  ['pig', '🐷', 'PIG', 'Match the shot or take a letter. Three letters'],
-  ['horse', '🐴', 'HORSE', 'Match the shot or take a letter. Five letters'],
+  ['pig', '🐷', 'PIG', 'Call a shot, trick shots too. Miss the match and take a letter: three and out'],
+  ['horse', '🐴', 'HORSE', 'The same game to five letters: behind the back, off the floor, from a chair'],
   ['world', '🌍', 'Around the World', 'Make it from every spot, first one home wins'],
   ['knock', '💥', 'Knockout', 'Score before the shooter behind you does'],
   ['21', '🔢', '21', 'Two from the line, one from close. Exactly 21'],
 ];
+// Which shots people may call in PIG and HORSE. Set on the gym menu.
+export const RULES = [
+  ['any', 'Anything goes'],
+  ['plain', 'Normal shots'],
+  ['props', 'Props only'],
+];
+export const rules = () => read('k2-hoopcity-gym', {}).shots || 'any';
+const allowed = r => TRICKS.filter(t => (r === 'plain' ? t.k === 'normal' : r === 'props' ? t.prop : 1));
 const FT = C.FT - 0.12;
 // Seven spots round the key and one at the top.
 const WORLD = [...Array(7)].map((_, i) => {
@@ -40,15 +50,15 @@ const NAMES = ['Dee', 'Ro', 'Big Mike', 'Tasha', 'Flip', 'Coach B'];
 const quiet = app =>
   Object.create(app, {
     meter: { value: () => {} },
-    input: { value: { rumble() {}, move: { x: 0, y: 0 } } },
+    input: { value: { rumble() {}, feel() {}, move: { x: 0, y: 0 } } },
     ui: { value: { big() {}, toast() {} } },
   });
-export const shooter = (app, group, hoop, dir, seed, on = {}) => {
+export const shooter = (app, group, hoop, dir, seed, on = {}, look = null) => {
   const ball = makeBall();
   group.add(ball);
   const q = quiet(app),
     d = new Drill({ app: q, ui: q.ui, au: app.audio, ...on }, group, hoop, dir, {
-      look: { ...npcSpec(seed), cache: null, outfit: 'casual' },
+      look: look || { ...npcSpec(seed), cache: null, outfit: 'casual' },
       r: { shotConsistency: 60, threePointer: 66, midrange: 72, freeThrow: 75 },
       ball,
     }),
@@ -135,6 +145,9 @@ export class CourtGame {
     w.ui.big?.(this.name.toUpperCase(), info[3], 2000);
     this.p.forEach((p, i) => this.stand(p, i));
     this.word = kind === 'pig' ? 'PIG' : 'HORSE';
+    // Trick shots belong to the games where you make up the shot.
+    this.can = ['pig', 'horse'].includes(kind) ? allowed(rules()) : kind === 'shoot' ? TRICKS : [TRICKS[0]];
+    this.mine = this.can[0].k;
     if (kind === 'knock') {
       this.q = [...this.p].sort(() => Math.random() - 0.5);
       this.lineUp();
@@ -162,6 +175,26 @@ export class CourtGame {
   line() {
     return this.p.map(p => `${p.name} ${this.score(p)}`).join('  ·  ');
   }
+  // Next or previous kind of shot, for whoever is calling it.
+  swap(n) {
+    const L = this.can,
+      i = L.findIndex(t => t.k === this.mine);
+    this.mine = L[(i + n + L.length) % L.length].k;
+    this.me.d.trick = this.mine;
+    this.w.au.tone(480 + n * 60, 0.05, { v: 0.1 });
+    this.ask1();
+  }
+  ask1() {
+    const t = trick(this.mine),
+      pct = Math.round(t.odds * 10) / 10,
+      how = pct > 0.85 ? 'Easy' : pct > 0.65 ? 'Tricky' : 'Wild';
+    this.say(
+      this.can.length < 2 ? 'Your shot: pick a spot' : `Your call: ${t.icon} ${t.name}`,
+      this.can.length < 2
+        ? this.line()
+        : `${how}${t.near ? '' : `, good to ${Math.round(t.far * 3.28)} ft`}  ·  ${this.kind === 'shoot' ? `${this.made} of ${this.shots}` : this.line()}`,
+    );
+  }
   // ---- whose go it is
   turn(i) {
     const p = this.p[i],
@@ -170,11 +203,12 @@ export class CourtGame {
     this.p.forEach((q, j) => j !== i && this.stand(q, j));
     this.dot.visible = false;
     this.free = 0;
+    if (this.can.length > 1) p.d.trick = this.match?.k || (p.me ? this.mine : 'normal');
     if (k === 'shoot') {
       p.live = 1;
       this.free = 1;
       p.d.spot(FT, 0);
-      return this.say('Shoot from anywhere', '0 of 0');
+      return this.ask1();
     }
     if (k === 'world') {
       const [x, z] = WORLD[Math.min(7, p.at)];
@@ -191,9 +225,12 @@ export class CourtGame {
       this.free = 1;
       p.d.spot(FT, 0);
     } else {
-      const s = pickOne(PICKS.slice(0, 5 + this.w.app.opt.level));
+      const s = pickOne(PICKS.slice(0, 5 + this.w.app.opt.level)),
+        // Half the fun is what they come up with.
+        t = this.can.length > 1 && Math.random() < 0.7 ? pickOne(this.can) : this.can[0];
+      p.d.trick = t.k;
       this.put(p, s[0], s[1]);
-      this.call = s[2];
+      this.call = t.near ? `a ${t.name.toLowerCase()}` : t.k === 'normal' ? s[2] : `${t.icon} ${t.name.toLowerCase()}, ${s[2]}`;
     }
     this.say(
       p.me
@@ -202,7 +239,9 @@ export class CourtGame {
           : k === '21'
             ? 'From the line, for two'
             : this.match
-              ? 'Match the shot'
+              ? this.match.k === 'normal'
+                ? 'Match the shot'
+                : `Match it: ${trick(this.match.k).icon} ${trick(this.match.k).name}`
               : 'Your shot: pick a spot'
         : this.match
           ? `${p.name} has to match it`
@@ -211,6 +250,7 @@ export class CourtGame {
             : `${p.name} is up`,
       this.line(),
     );
+    if (this.free && !this.match) this.ask1();
   }
   mark(x, z) {
     this.dot.visible = true;
@@ -232,7 +272,10 @@ export class CourtGame {
         this.top = this.run;
         if (this.run > 2) this.w.ui.toast(`${this.run} straight: your best today`, 'good');
       }
-      return this.say(this.run > 1 ? `${this.run} in a row` : 'Shoot from anywhere', `${this.made} of ${this.shots}  ·  best run ${this.top || 0}`);
+      return this.say(
+        this.run > 1 ? `${this.run} in a row` : `${trick(this.mine).icon} ${trick(this.mine).name}`,
+        `${this.made} of ${this.shots}  ·  best run ${this.top || 0}`,
+      );
     }
     if (k === 'knock') return this.knock(p, ok);
     if (!p.live) return;
@@ -291,7 +334,9 @@ export class CourtGame {
         this.w.ui.toast(p.me ? 'Missed: they get to call it' : 'They missed: your call');
         return next(0.8, () => this.turn(1 - i));
       }
-      this.match = { x: p.d.x, z: p.d.z, by: i };
+      // From where it was taken, not from where they landed.
+      this.match = { x: p.d.from?.x ?? p.d.x, z: p.d.from?.z ?? p.d.z, by: i, k: p.d.trick };
+      if (p.d.trick !== 'normal' && p.me) this.w.ui.toast(pickOne(['Now they have to do that', 'Top that!', 'Good luck matching it']), 'good');
       return next(0.8, () => this.turn(1 - i));
     }
     // Playground rules: on your last letter you get one more try to prove it.
@@ -380,7 +425,11 @@ export class CourtGame {
     const p = this.me;
     return {
       stick: !!this.free,
-      slots: { ...(p.live && !p.hold ? { shoot: 'Hold, let go in the green' } : {}), pass: this.kind === 'shoot' ? 'Done' : 'Quit' },
+      slots: {
+        ...(p.live && !p.hold ? { shoot: p.d.trick === 'tramp' ? 'Hold, slam in the green' : 'Hold, let go in the green' } : {}),
+        ...(this.free && p.live && !this.match && this.can.length > 1 ? { skill: 'Next trick', steal: 'Last trick' } : {}),
+        pass: this.kind === 'shoot' ? 'Done' : 'Quit',
+      },
     };
   }
   choice(i) {
@@ -394,6 +443,8 @@ export class CourtGame {
     if (s === 'pass') return this.done?.(null, this);
     const p = this.me,
       d = p.d;
+    if ((s === 'skill' || s === 'steal') && this.free && p.live && !this.match && this.can.length > 1 && d.st === 'ready')
+      return this.swap(s === 'skill' ? 1 : -1);
     if (s !== 'shoot' || !p.live || p.hold || this.ask) return;
     if (this.free || Math.hypot(d.tx - d.x, d.tz - d.z) < 0.25) {
       d.spot(d.x, d.z);
