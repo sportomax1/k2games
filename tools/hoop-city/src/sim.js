@@ -2506,9 +2506,11 @@ export class Sim {
       const L = S.pl.slice().sort((a, c) => hyp(a.x - px, a.z - pz) - hyp(c.x - px, c.z - pz));
       let k = [0, 0];
       for (const p of L) {
-        if (k[p.t]++ < (sh ? (p.t === D ? 3 : 2) : 2)) {
-          p.tx = px + (sh ? (p.s - 2) * 0.7 : 0);
-          p.tz = pz + (sh ? (p.t ? 0.9 : -0.9) + (p.s - 2) * 0.35 : 0);
+        const n = k[p.t]++;
+        if (n < (sh ? (p.t === D ? 3 : 2) : 2)) {
+          // The closest goes for the spot itself, the next ones cover either side of it from where they are.
+          p.tx = px + (sh ? [0, 0.8, -0.7][n] : 0);
+          p.tz = pz + (sh ? (p.z > pz ? 1 : -1) * [0.4, 1.1, 1.5][n] : 0);
           p.sp = 1;
           p.face = null;
         }
