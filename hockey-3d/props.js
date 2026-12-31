@@ -59,10 +59,43 @@ export class Bench {
   set(bodies, teams, crests) {
     this.clear(); teams.forEach((t, i) => {
       const tmp = new Athlete(bodies, t, t.roster[6], { white: i === 1, goalie: false, crest: crests[i], detail: false, kind: 'ref' }), a = newAnim(); tmp.pose(a, i); const g = bakeGeometry(tmp); tmp.dispose();
-      const mat = uniformMaterial(t, t.roster[6], { white: i === 1, goalie: false, crest: crests[i] }), bm = mat.userData.baked(), m = new THREE.InstancedMesh(g, bm, 9), o = new THREE.Object3D(); for (let k = 0; k < 9; k++) { o.position.set(-14.35 - (k % 2) * .55, .28, (i ? -7 : 7) + (k - 4) * .92); o.rotation.y = Math.PI / 2 + Math.sin(k * 7) * .35; o.scale.setScalar(SCALE * (.95 + (k % 3) * .03)); o.updateMatrix(); m.setMatrixAt(k, o.matrix); } m.frustumCulled = false; m.receiveShadow = true; this.scene.add(m); this.items.push([m, mat]); m.userData.t = i;
+      const mat = uniformMaterial(t, t.roster[6], { white: i === 1, goalie: false, crest: crests[i] }), bm = mat.userData.baked(), m = new THREE.InstancedMesh(g, bm, 9), o = new THREE.Object3D(); for (let k = 0; k < 9; k++) { o.position.set(-14.35 - (k % 2) * .55, .28, (i ? -7 : 7) + (k - 4) * .92); o.rotation.y = Math.PI / 2 + Math.sin(k * 7) * .35; o.scale.setScalar(SCALE * (.95 + (k % 3) * .03)); o.updateMatrix(); m.setMatrixAt(k, o.matrix); } m.frustumCulled = false; m.receiveShadow = true; this.scene.add(m); m.userData.t = i;
+      const tm = new Athlete(bodies, t, t.roster[6], { white: i === 1, goalie: false, crest: crests[i], detail: false, kind: 'ref' }), fa = newAnim(); fa.tap = 1; tm.pose(fa, i); const f = new THREE.InstancedMesh(bakeGeometry(tm), bm, 9); tm.dispose(); f.frustumCulled = false; f.visible = false; this.scene.add(f); this.items.push([m, mat, f]);
     });
   }
+  /** Everyone up at the boards with a glove out; `near` is where each skater is along the bench. */
+  fists(t, near, now) { const o = this.bo ||= new THREE.Object3D(); for (const [m, , f] of this.items) { const on = m.userData.t === t; m.visible = !on; f.visible = on; if (!on) continue; for (let k = 0; k < 9; k++) { const z = (t ? -7 : 7) + (k - 4) * .92, e = near.reduce((v, q) => Math.max(v, Math.exp(-((q - z) ** 2) * 9)), 0), w = Math.sin(now * (1.4 + k % 3 * .3) + k * 2); o.position.set(-13.98 + e * .16, .28 + Math.abs(Math.sin(now * 5 + k)) * .03, z); o.rotation.set(0, Math.PI / 2 + w * .1, -e * .07); o.scale.setScalar(SCALE * (.95 + (k % 3) * .03)); o.updateMatrix(); f.setMatrixAt(k, o.matrix); } f.instanceMatrix.needsUpdate = true; } }
   /** Lean in on a chance, jump up for a goal. */
   update(now, up) { const o = this.bo ||= new THREE.Object3D(); for (const [m] of this.items) { const e = up[m.userData.t]; for (let k = 0; k < 9; k++) { const w = Math.sin(now * (1.1 + k % 3 * .2) + k * 2.1), j = Math.abs(Math.sin(now * 7.5 + k * 1.7)); o.position.set(-14.35 - (k % 2) * .55 + e * .12, .28 + e * j * .2, (m.userData.t ? -7 : 7) + (k - 4) * .92); o.rotation.set(0, Math.PI / 2 + Math.sin(k * 7) * .35 + w * .14, w * .03 + e * Math.sin(now * 6 + k) * .06); o.scale.setScalar(SCALE * (.95 + (k % 3) * .03)); o.updateMatrix(); m.setMatrixAt(k, o.matrix); } m.instanceMatrix.needsUpdate = true; } }
-  clear() { for (const [m, mat] of this.items) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose(); mat.userData.dispose(); } this.items = []; }
+  clear() { for (const [m, mat, f] of this.items) { f.removeFromParent(); f.geometry.dispose(); f.dispose(); m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose(); mat.userData.dispose(); } this.items = []; }
 }
+
+/** Caps thrown from the stands: they arc in, bounce, slide, settle, and get stacked on a shovel. */
+export class Hats {
+  constructor(scene, max) {
+    const crown = new THREE.SphereGeometry(.16, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .82, 1.08), brim = new THREE.CylinderGeometry(.15, .15, .014, 20, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.15).translate(0, .012, .11), g = mergeHat(crown, brim);
+    this.max = max; this.m = new THREE.InstancedMesh(g, std({ color: '#ffffff', roughness: .85, side: THREE.DoubleSide }), max); this.m.castShadow = true; this.m.frustumCulled = false; this.m.visible = false; this.m.layers.enable(1); scene.add(this.m); this.o = new THREE.Object3D(); this.list = [];
+  }
+  /** n hats from seats all round, aimed near (x, z). */
+  rain(n, x, z, cols) {
+    const c = new THREE.Color(); this.list = Array.from({ length: Math.min(n, this.max) }, (_, i) => {
+      const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 9, tx = THREE.MathUtils.clamp(x + Math.sin(a) * r, -10.5, 10.5), tz = THREE.MathUtils.clamp(z + Math.cos(a) * r * 1.2, -23, 23), s = Math.random() < .5 ? -1 : 1, x0 = s * (16.5 + Math.random() * 5), y0 = 3 + (Math.abs(x0) - 16) * .5, z0 = tz + (Math.random() - .5) * 9, T = 1 + Math.random() * .5;
+      this.m.setColorAt(i, c.set(cols[Math.floor(Math.random() * cols.length)])); return { tx, tz, x: x0, y: y0, z: z0, vx: (tx - x0) / T, vz: (tz - z0) / T, vy: 4.9 * T - y0 / T, ry: Math.random() * 6, rx: Math.random() * 6, wy: (Math.random() - .5) * 14, wx: 5 + Math.random() * 8, end: Math.random() < .3 ? Math.PI : 0, wait: Math.pow(Math.random(), 1.3) * 3.2, by: null };
+    }); this.m.count = this.list.length; this.m.instanceColor.needsUpdate = true; this.m.visible = true; this.draw();
+  }
+  step(dt) {
+    for (const h of this.list) {
+      if (h.by) continue; if (h.wait > 0) { h.wait -= dt; continue; } h.x += h.vx * dt; h.z += h.vz * dt; h.y += h.vy * dt; const air = h.y > 0; h.vy -= 9.8 * dt;
+      if (!air) { h.y = 0; h.vy = h.vy < -1.6 ? -h.vy * .24 : 0; const k = Math.exp(-dt * 2.6); h.vx *= h.vy ? .55 : k; h.vz *= h.vy ? .55 : k; h.wx = 0; h.wy *= k; }
+      h.rx = h.y > .02 ? h.rx + h.wx * dt : h.rx + Math.atan2(Math.sin(h.end - h.rx), Math.cos(h.end - h.rx)) * (1 - Math.exp(-dt * 12)); h.ry += h.wy * dt;
+    }
+    this.draw();
+  }
+  /** Stack everything within reach of a shovel onto it. */
+  scoop(c, r = 1) { const p = c.p, s = Math.sin(p.rot), k = Math.cos(p.rot), x = p.x + s * 1.05, z = p.z + k * 1.05; let n = 0; for (const h of this.list) if (!h.by && Math.hypot(h.x - x, h.z - z) < r) { h.by = c; h.k = c.hats = (c.hats || 0) + 1; n++; } return n; }
+  carry() { for (const h of this.list) if (h.by) { const p = h.by.p, i = h.k - 1, s = Math.sin(p.rot), k = Math.cos(p.rot), a = (i % 3 - 1) * .3, f = 1.05 + (i % 2) * .16; h.x += (p.x + s * f + k * a - h.x) * .4; h.z += (p.z + k * f - s * a - h.z) * .4; h.y += (.05 + Math.floor(i / 3) * .085 - h.y) * .4; h.rx *= .7; h.ry = p.rot + i * 1.3; h.gone = !h.by.on; } }
+  get left() { return this.list.filter((h) => !h.by); }
+  draw() { this.list.forEach((h, i) => { this.o.position.set(h.x, h.y + (Math.abs(Math.cos(h.rx)) < .5 ? .08 : Math.cos(h.rx) < 0 ? .13 : 0), h.z); this.o.rotation.set(h.rx, h.ry, 0, 'YXZ'); this.o.scale.setScalar(h.wait > 0 || h.gone ? 0 : 1.15); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix); }); this.m.instanceMatrix.needsUpdate = true; }
+  clear() { this.list = []; this.m.count = 0; this.m.visible = false; }
+}
+function mergeHat(a, b) { const g = new THREE.BufferGeometry(), pa = a.attributes, pb = b.attributes, n = pa.position.count; for (const k of ['position', 'normal']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array([...pa[k].array, ...pb[k].array]), 3)); g.setIndex([...a.index.array, ...[...b.index.array].map((i) => i + n)]); return g; }
