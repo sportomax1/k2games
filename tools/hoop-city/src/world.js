@@ -26,12 +26,18 @@ import {
   FRONTS,
   GATE,
   SKY,
-  LIFTS,
   EATS,
+  RAMP,
   eatsBy,
+  escAt,
+  escOf,
+  overRamp,
+  rampY,
+  inner,
+  outer,
 } from './ring.js';
 import { eats, around } from './eats.js';
-import { SHOPS, STANDS, KIOSKS, PLACES, spotAt } from './concourse.js';
+import { SHOPS, STANDS, PLACES, RIDE, spotAt } from './concourse.js';
 import { ROOMS, BOX, doorsOf, snack } from './rooms.js';
 import { Doormen } from './doormen.js';
 import { nick, hoops } from './data.js';
@@ -136,8 +142,7 @@ export const exitOf = s => {
 export const VIA = { lot: 'gate', suite: 'club', owner: 'club', pressbox: 'club', meeting: 'locker' };
 // Everything with a door or a counter on the outer walls.
 export const WAYS = [{ to: 'gate', lv: 'hall', i: GATE.i, n: 2 }, ...PLACES.map((p, n) => ({ ...p, n: 20 + n }))];
-const OUTER = [...LIFTS, ...WAYS.filter(q => q.lv === 'hall').map(q => q.i), ...KIOSKS.map(k => k.i)];
-const UPPER = [...LIFTS, ...WAYS.filter(q => q.lv === 'up').map(q => q.i), ...STANDS.map(s => s.i)];
+
 export class World extends Floor {
   // p: { lv, x, z }. The actor may already be standing there.
   out(actor, p, yaw) {
@@ -384,9 +389,8 @@ export class World extends Floor {
   }
   // Out of a door in the outer wall: back to the wall, the building in front of you.
   faceIn() {
-    this.inw = 1;
-    this.hh = this.lh = this.head(1);
-    this.me.yaw = this.me.root.rotation.y = this.hh + Math.PI;
+    const c = ringOf(this.p.x, this.p.z);
+    this.me.yaw = this.me.root.rotation.y = ringAt(c.o, c.u)[2];
   }
   // Pop-a-shot: three balls, let go on the green.
   hoops(lv, o, i) {
@@ -491,7 +495,7 @@ export class World extends Floor {
     this.busy = 0;
   }
   // Doors work by walking at them. `thru` stops you bouncing straight back out.
-  doorway() {
+  doorway(dt = 0.016) {
     const I = this.app.input.move,
       push = Math.hypot(I.x, I.y) > 0.35 || this.goal2;
     if (!push) this.thru = 0;
@@ -524,7 +528,11 @@ export class World extends Floor {
     const p = this.p,
       c = ringOf(p.x, p.z),
       [ax, az] = ringAt(c.o + 0.1, c.u),
-      out = ((ax - p.x) * this.vx + (az - p.z) * this.vz) * 10;
+      out = ((ax - p.x) * this.vx + (az - p.z) * this.vz) * 10,
+      // Straight at the door for a moment, not just brushing past it along the wall.
+      at = Math.abs(out) > 0.72 * Math.hypot(this.vx, this.vz) && Math.abs(out) > 1;
+    this.pushT = at ? (this.pushT || 0) + dt : 0;
+    const go = this.pushT > 0.2;
     this.door1 = -1;
     if ((p.lv === 'hall' && c.o > 19.5) || (p.lv === 'up' && c.o > 26)) {
       // Doors in the outer wall: the main entrance and the places beyond it.
@@ -534,7 +542,7 @@ export class World extends Floor {
         d = D(q);
       if (c.o > lim - 2.4 && d < 2.4 && !this.men.stops(q.to)) this.door1 = q.to;
       if (c.o < lim - 1.4 || d > 2.4) this.thru = 0;
-      if (!this.thru && push && c.o > lim - 0.2 && d < GATE.w && out > 1) {
+      if (!this.thru && push && go && c.o > lim - 0.2 && d < GATE.w && out > 1) {
         this.thru = 1;
         this.mine?.(q.to) ? this.home(q.to) : this.enter(q.to, q.n);
       }
@@ -546,7 +554,7 @@ export class World extends Floor {
       if (!to) return;
       if (c.o < 17.4 && d < 2 && !this.men.stops(to)) this.door1 = n;
       if (c.o > (kit ? 18.4 : 16.4) || d > 2) this.thru = 0;
-      if (!this.thru && push && c.o < (kit ? EATS.front + 0.12 : 14.72) && d < 0.95 && out < -1) {
+      if (!this.thru && push && go && c.o < (kit ? EATS.front + 0.12 : 14.72) && d < 0.95 && out < -1) {
         this.thru = 1;
         this.mine?.(to) ? this.home(to) : this.enter(to, n);
       }
@@ -605,7 +613,8 @@ export class World extends Floor {
     this.vx = this.vz = 0;
     this.me.at(p.x, p.z, yaw ?? this.me.yaw, this.p.y);
     this.regroup();
-    this.hh = this.lh = this.head();
+    this.app.orbit.x = 0;
+    this.begin0();
     this.m.cutTo = 1;
     this.frozen = 0;
   }
@@ -638,69 +647,147 @@ export class World extends Floor {
     this.fun = (this.fun || 0) + 1;
   }
   // Which way is the camera, seen from you: 0 looks across from the near side.
-  head(inward) {
+  head() {
     if (this.kind !== 'ring') return 0;
-    const c = ringOf(this.p.x, this.p.z),
-      // By a counter or a door in the outer wall, turn to face it, unless you are walking away.
-      by = this.p.lv === 'hall' && c.o > 19.8 && OUTER.some(i => Math.abs(off(c.o, c.u, i)) < 2.6),
-      G = !inward && !this.inw && by && (this.out2 = this.stickOut > 0.2 ? true : this.stickOut < -0.2 ? false : (this.out2 ?? true)),
-      sky = !inward && !this.inw && this.p.lv === 'up' && c.o > 27.4 && UPPER.some(i => Math.abs(off(c.o, c.u, i)) < 3.4);
-    if (!by) this.out2 = null;
-    // Just out of a door: keep looking into the building until you let go of the stick.
-    if (this.inw && (Math.hypot(this.app.input.move.x, this.app.input.move.y) < 0.15 ? this.inw++ > 40 : c.o < 21)) this.inw = 0;
-    return ringAt(c.o, c.u)[2] + (G || sky ? 0 : Math.PI);
+    const c = ringOf(this.p.x, this.p.z);
+    return ringAt(c.o, c.u)[2] + Math.PI;
+  }
+  // On either concourse, or on the way between them, the camera looks along the building.
+  get along() {
+    const p = this.p;
+    return !this.v && (p.lv === 'hall' || p.lv === 'ramp' || (p.lv === 'up' && p.o >= SKY.i));
+  }
+  // A fresh start somewhere: pick the way to look, and keep a stick that is already held meaning
+  // "out of the door".
+  begin0() {
+    const p = this.p,
+      c = ringOf(p.x, p.z),
+      a = ringAt(c.o, c.u)[2],
+      I = this.app.input.move;
+    this.ra = null;
+    this.hv = this.flipT = 0;
+    this.sv = [0, 0];
+    this.ct = 1;
+    this.cs1 = 0;
+    this.lookT = 9;
+    this.side = this.swing1 = this.latch = this.blend = null;
+    if (!this.along) return void (this.hh = this.lh = this.head());
+    // Towards the job if there is one, else the way round that shows you the escalators.
+    let k = -1;
+    const g = this.aim;
+    if (g) {
+      const [x, z] = guide(p, { lv: g.lv || 'bowl', x: this.sx(g), z: this.sz(g) });
+      k = (p.x - x) * Math.cos(a) + (z - p.z) * Math.sin(a) < -0.3 ? -1 : 1;
+    }
+    this.side = k;
+    this.hh = this.lh = a + (k * Math.PI) / 2;
+    if (Math.hypot(I.x, I.y) > 0.15) {
+      this.latch = Math.atan2(I.x, I.y);
+      this.lh = a + (c.o < 19 && p.lv === 'hall' ? Math.PI : 0) - this.latch;
+    }
   }
   base0() {
     return this.v ? 0 : this.hh;
   }
+  // Which way the stick sends you. The camera may swing round while you walk; as long as the stick
+  // stays where it is you keep your line. Move it, and it means what you now see.
   stick(I) {
     if (this.v) return Walk.prototype.stick.call(this, I);
-    // Moving from the floor to the stands turns the camera; hold your line until you let go.
-    if (Math.hypot(I.move.x, I.move.y) < 0.15) {
-      this.held = null;
+    const { x, y } = I.move;
+    if (Math.hypot(x, y) < 0.15) {
+      this.latch = this.blend = null;
       this.lh = this.hh;
     } else {
-      this.held ??= this.kind;
-      if (this.held === this.kind) this.lh = this.hh;
+      const g = Math.atan2(x, y);
+      this.latch ??= g;
+      if (Math.abs(wrap(g - this.latch)) > 0.5) {
+        this.latch = g;
+        this.blend = 1;
+      }
     }
     const a = this.lh + this.app.orbit.x,
       c = Math.cos(a),
       s = Math.sin(a);
-    const v = [I.move.x * c + I.move.y * s, -I.move.x * s + I.move.y * c],
-      L = Math.hypot(this.x, this.z) || 1;
-    // How much of that is away from the court.
-    this.stickOut = (v[0] * this.x + v[1] * this.z) / L;
-    return v;
+    return [x * c + y * s, -x * s + y * c];
+  }
+  // Turn the camera: with the curve of the building, with you, and otherwise gently.
+  turnCam(dt) {
+    const p = this.p,
+      ring = this.kind === 'ring',
+      c = ringOf(p.x, p.z),
+      a = ringAt(c.o, c.u)[2],
+      on = this.along,
+      O = this.app.orbit;
+    // Round a corner everything turns together, so straight on stays straight on.
+    if (ring && this.ra != null) {
+      const d = wrap(a - this.ra);
+      if (Math.abs(d) < 0.3) {
+        this.hh += d;
+        this.lh += d;
+      }
+    }
+    this.ra = ring ? a : null;
+    if (this.blend) {
+      const d = wrap(this.hh - this.lh);
+      this.lh += d * (1 - Math.exp(-dt * 10));
+      if (Math.abs(d) < 0.04) this.blend = null;
+    }
+    let to = null,
+      max = 2.4;
+    if (on) {
+      // Here the view is yours: a turn you make stays, and your steps turn with it.
+      this.lookT = Math.abs(O.x) > 1e-4 ? 0 : (this.lookT ?? 9) + dt;
+      this.hh += O.x;
+      this.lh += O.x;
+      O.x = 0;
+      const [vx, vz] = this.sv || [0, 0],
+        sp = Math.hypot(vx, vz),
+        vt = vz * Math.sin(a) - vx * Math.cos(a),
+        k = sp > 1 && Math.abs(vt) > 0.6 * sp ? Math.sign(vt) : 0,
+        near1 = Math.abs(wrap(a + Math.PI / 2 - this.hh)) < Math.PI / 2 ? 1 : -1;
+      // Walking back the way you came for a while brings the camera round behind you.
+      if (k && k !== this.side) {
+        this.flipT = (this.flipT || 0) + dt;
+        if (!this.side || this.flipT > (this.app.opt.calm ? 1e9 : 0.8)) this.side = k;
+      } else this.flipT = 0;
+      if (this.lookT < 1.6) this.swing1 = null;
+      else if (sp > 1) {
+        const dev = Math.abs(wrap(Math.atan2(vx, vz) - this.hh - Math.PI));
+        if ((k && k === this.side && dev > 0.6) || this.ct < 0.55) this.swing1 = 1;
+      }
+      const w = a + ((this.side || near1) * Math.PI) / 2;
+      if (this.swing1 && sp > 0.6) {
+        to = w;
+        if (Math.abs(wrap(w - this.hh)) < 0.03) this.swing1 = null;
+      }
+      max = this.app.opt.calm ? 0.8 : 1.9;
+    } else {
+      this.side = this.swing1 = null;
+      to = this.head();
+    }
+    // Ease in and out of a turn, and never faster than a person would look round.
+    const want = to == null ? 0 : clamp(wrap(to - this.hh) * 3, -max, max);
+    this.hv = (this.hv || 0) + (want - (this.hv || 0)) * (1 - Math.exp(-dt * 8));
+    this.hh += this.hv * dt;
   }
   place(dt, ox, oz) {
     this.ride = null;
     if (this.v) return Walk.prototype.place.call(this, dt, ox, oz);
-    const p = this.p,
-      was = p.lv;
+    const p = this.p;
     step(p, this.x + this.vx * dt, this.z + this.vz * dt);
     if (p.lv === 'ramp') {
-      // Outer lanes move: up on one side, down on the other, with stairs between.
-      const e = off(ringOf(p.x, p.z).o, ringOf(p.x, p.z).u, p.bank),
+      // The inner lane goes up and the outer one comes down, with stairs between.
+      const e = escOf(p.x, p.z),
         k = this.m.arena.esc.find(q => q.i === p.bank),
-        d = !k.on || Math.abs(e) < 0.6 ? 0 : e < 0 ? -1 : 1;
+        d = !k.on || Math.abs(e.o - RAMP.o) < 0.54 ? 0 : e.o < RAMP.o ? 1 : -1;
       if (d) {
-        const c = ringOf(p.x, p.z),
-          [x, z] = ringAt(c.o + d * dt * 1.5, c.u),
+        const [x, z] = escAt(e.i, e.o, e.s + d * dt * RIDE),
           bx = p.x,
           bz = p.z;
         step(p, x, z);
         this.ride = [p.x - bx, p.z - bz];
       }
     }
-    // Counters on the outer side of the lower concourse.
-    if (p.lv === 'hall' && p.o > 22.75) {
-      const u = ringOf(p.x, p.z).u;
-      if (KIOSKS.some(k => Math.abs(off(p.o, u, k.i)) < 2.1)) {
-        const [x, z] = ringAt(22.75, u);
-        step(p, x, z);
-      }
-    }
-    if (p.lv !== was && [p.lv, was].includes('up')) this.m.cutTo = 1;
     this.x = p.x;
     this.z = p.z;
     this.slow = (p.slow || 1) * (this.pep > 0 ? 1.18 : 1);
@@ -712,16 +799,15 @@ export class World extends Floor {
     const p = this.p,
       z = this.app.zoom,
       k = this.kind;
-    this.hh += wrap(this.head() - this.hh) * (1 - Math.exp(-dt * 3.2));
+    this.turnCam(dt);
+    if (this.along && !this.sat) return this.follow(dt);
     let h = 5.6,
       d = 7.4,
       a = 1.4;
     if (k === 'ring') {
       a = 1.6;
       if (p.lv === 'bowl') [h, d] = [4.9, 5.4];
-      else if (p.lv === 'up') [h, d] = p.o >= SKY.i ? [2.9, 5.4] : [6, 4.8];
-      else if (p.lv === 'ramp') [h, d] = [3.1, 5];
-      else [h, d] = [3, 6];
+      else [h, d] = [6, 4.8];
     }
     if (this.sat) [h, d, a] = [2.5, 2.3, 5];
     const c = this.app.orbit,
@@ -738,12 +824,8 @@ export class World extends Floor {
     if (p.lv === 'bowl' && o > 11.5) cy = Math.min(cy, 8.2 + Math.max(0, o - 13.4) * 0.6);
     // Out through a doorway behind you: low enough to see under its sign and the lamps.
     if (p.lv === 'bowl' && o > 12.2) cy = Math.min(cy, HALL.y + 2.1);
-    const lo = p.lv === 'hall' ? 14.9 : p.lv === 'up' && p.o >= SKY.i ? 20 : 0,
-      hi =
-        p.lv === 'hall' ? (KIOSKS.some(k => Math.abs(off(o, ringOf(cx, cz).u, k.i)) < 2.6) ? 22.7 : c.x ? 24 : 99) : p.lv === 'up' ? SKY.o - 0.5 : 99,
-      q1 = o < lo ? lo : o > hi ? hi : 0;
-    if (q1) {
-      const w = ringAt(q1, ringOf(cx, cz).u);
+    if (p.lv === 'up' && o > SKY.o - 0.5) {
+      const w = ringAt(SKY.o - 0.5, ringOf(cx, cz).u);
       cx = w[0];
       cz = w[1];
     }
@@ -758,6 +840,72 @@ export class World extends Floor {
         b ? [b.x * 0.8, 1.2, b.z * 0.8] : [this.x - s * a, this.o.y + (k === 'ring' ? 1.1 : 0.9) - c.y * 2.6, this.z - q * a],
         k === 'ring' ? 52 : 46,
         lerp(6, 30, this.app.lookK),
+      ],
+    });
+  }
+  // Behind you on a concourse or an escalator. Walls bring the camera closer; they never turn it.
+  follow(dt) {
+    const p = this.p,
+      z = this.app.zoom,
+      port = innerHeight > innerWidth,
+      c = this.app.orbit,
+      s = Math.sin(this.hh),
+      q = Math.cos(this.hh),
+      d = (port ? 6 : 5.4) * z,
+      bay = p.lv === 'ramp' || p.o > 23.55,
+      // Next to something that sticks out into the walkway: step the whole view out past it.
+      near1 = ringOf(this.x, this.z),
+      [ox, oz] = ringAt(near1.o + 1, near1.u),
+      cam0 = ringOf(this.x + s * d, this.z + q * d),
+      mid = ringOf(this.x + s * d * 0.5, this.z + q * d * 0.5),
+      back = bay && p.lv !== 'up' ? escOf(this.x + s * d, this.z + q * d) : null,
+      // At the foot of the escalators the end of the bay is right behind you: look past it from the hall.
+      need = back
+        ? back.s < 0.4 - RAMP.land && back.o > 23.2
+          ? Math.max(23.2 - back.o, -3.8)
+          : 0
+        : p.lv !== 'hall'
+          ? 0
+          : clamp(Math.max(...[cam0, mid].map(m => (Math.abs(m.o - near1.o) < 3 ? inner(m.u) + (inner(m.u) > 15 ? 1.7 : 0.5) - m.o : 0))), 0, 2.2);
+    this.cs1 = (this.cs1 || 0) + (need - (this.cs1 || 0)) * (1 - Math.exp(-dt * 3));
+    const sx = (ox - this.x) * this.cs1,
+      sz = (oz - this.z) * this.cs1,
+      fits = (x, w) => {
+        const { o, u } = ringOf(x, w);
+        if (p.lv === 'up') return o > 20 && o < SKY.o - 1.2;
+        const e = bay ? escOf(x, w) : null;
+        if (e && e.s > -RAMP.land && e.s < RAMP.run + 9 && o > RAMP.o - RAMP.w + 0.1 && o < RAMP.o + RAMP.w + 0.1) return true;
+        return p.lv === 'hall' && o > inner(u) + 0.3 && o < outer(u) + 0.15;
+      };
+    let t = 1;
+    while (t > 0.2 && !(fits(this.x + sx + s * d * t, this.z + sz + q * d * t) && fits(this.x + sx + s * d * t * 0.6, this.z + sz + q * d * t * 0.6)))
+      t -= 0.05;
+    this.ct += (t - this.ct) * (1 - Math.exp(-dt * (t < this.ct ? 9 : 2.5)));
+    const k = this.ct,
+      cx = this.x + sx + s * d * k,
+      cz = this.z + sz + q * d * k,
+      e = escOf(cx, cz),
+      tip = clamp(c.y, -0.6, 0.9) * 3;
+    let cy = this.o.y + Math.max(0.6, 2.7 + (1 - k) * 0.7 + tip) * z,
+      ly = this.o.y + 1.25;
+    // Over the steps, go by their slope: looking up them on the way up, down them on the way down.
+    if (
+      overRamp(e) &&
+      (p.lv === 'ramp' ||
+        (p.lv === 'hall' && bay) ||
+        (p.lv === 'up' && e.s > RAMP.run - 6 && this.o.y < SKY.y + 0.1 && overRamp(escOf((cx + this.x) / 2, (cz + this.z) / 2))))
+    )
+      cy = rampY(e.s) + Math.max(0.8, 2.2 + tip * 0.5);
+    if (p.lv === 'up') cy = Math.min(cy, 20.1);
+    this.m.arena.booth.visible = this.m.arena.inner.visible = true;
+    for (const f of this.m.arena.frames || []) f.visible = Math.hypot(f.position.x - cx, f.position.z - cz) > 2.4 || p.lv === 'up';
+    this.m.camera(this.app.stage.camera, dt, this.sim, {
+      mode: 'Custom',
+      pose: [
+        [cx, cy, cz],
+        [this.x + (this.cs1 > 0 ? sx : 0) - s * 2.4, ly - c.y * 2.6, this.z + (this.cs1 > 0 ? sz : 0) - q * 2.4],
+        52,
+        lerp(7, 30, this.app.lookK),
       ],
     });
   }
@@ -1087,9 +1235,10 @@ export class World extends Floor {
     });
   }
   walkTick(dt) {
-    const sky = this.p.lv === 'up' && this.p.o >= 22,
+    const sky = (this.p.lv === 'up' && this.p.o >= 22) || (this.p.lv === 'ramp' && this.p.y > 11),
       want = !this.v && (sky || ['hall', 'ramp'].includes(this.p.lv)),
-      dO = sky ? 10 : 0;
+      // Everybody keeps to one side, so nobody comes straight at you.
+      lane = (i, dir) => (sky ? (dir > 0 ? 27.6 : 28.7) + (i % 3) * 0.3 : (dir > 0 ? 20 : 17.4) + (i % 3) * 0.65);
     if (this.walkers.length && this.walkers.sky !== sky) {
       this.walkers.forEach(b => b.end());
       this.walkers = [];
@@ -1102,11 +1251,11 @@ export class World extends Floor {
           b = new Body(
             this,
             npc(120 + i * 3, i % 3 ? {} : { top: this.m.arena.color }),
-            place(sky ? 'up' : 'hall', dO + (sky ? 15.4 : 17) + ((i * 7) % 5) * 0.6, c.u * SECTIONS, d),
+            place(sky ? 'up' : 'hall', lane(i, i % 2 ? -1 : 1), c.u * SECTIONS, d),
           );
         b.v = 1.2 + (i % 4) * 0.2;
         b.dir = i % 2 ? -1 : 1;
-        b.o = sky ? 25.6 + ((i * 7) % 5) * 0.85 : 16.95 + ((i * 7) % 5) * 0.6;
+        b.n = i;
         this.walkers.push(b);
       }
       this.walkers.sky = sky;
@@ -1124,12 +1273,19 @@ export class World extends Floor {
         continue;
       }
       // Give the line at a food stand some room.
-      const by = !sky && eatsBy(c.o, c.u, 1.5) != null ? 1.9 : 0,
-        [x, z] = ringAt(b.o + by, c.u + (b.dir * 2.5) / L);
+      let o = lane(b.n, b.dir) + (!sky && b.dir < 0 && eatsBy(c.o, c.u, 1.5) != null ? 1.6 : 0);
+      // You are in the way: step round you, on the side with more room.
+      if (me < 3.2) {
+        const m = ringOf(this.x, this.z);
+        if (Math.abs(m.o - o) < 1) o = m.o + (o >= m.o ? 1.1 : -1.1);
+      }
+      const [x, z] = ringAt(o, c.u + (b.dir * 2.5) / L);
       if (Math.abs(b.p.x - x) + Math.abs(b.p.z - z) > 0.1) b.go({ lv: sky ? 'up' : 'hall', x, z }, b.v, dt);
       // Drift far behind and they come back round from the other side.
       if (me > 34) b.dir *= -1;
-      if (me < 0.6 && !(b.wait > 0)) {
+      // Stand still next to somebody and they say hello.
+      if (me < 1.4 && Math.hypot(this.vx, this.vz) < 0.4 && !(b.wait > 0) && !(b.hi > this.t)) {
+        b.hi = this.t + 20;
         b.wait = 1.5;
         b.a.face(this.x, this.z);
         b.a.play('wave');
@@ -1137,7 +1293,7 @@ export class World extends Floor {
     }
   }
   run(dt) {
-    this.doorway();
+    this.doorway(dt);
     this.m.arena.doorTick(this.v ? -1 : this.door1, dt);
     this.pep = (this.pep || 0) - dt;
     this.crowd?.forEach(a => a.update(dt));
@@ -1404,7 +1560,7 @@ export class Rove extends World {
               : {
                   bowl: this.p.o < -0.4 ? 'Courtside' : 'In the stands',
                   hall: 'Lower concourse',
-                  ramp: 'Escalator',
+                  ramp: 'Between concourses',
                   up: this.p.o >= SKY.i ? 'Upper concourse' : 'Upper deck',
                 }[this.p.lv],
       this.caught

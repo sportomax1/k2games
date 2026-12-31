@@ -78,7 +78,7 @@ export class Custodian extends World {
       const b = new Body(
         this,
         new Actor({ ...npcSpec(4 + i * 3), cache: 'clean' + i, outfit: 'casual', top: 0x2f8f8a, bottom: 0x20242c }),
-        i ? place('up', 26, 13) : place('hall', 17, 16),
+        i ? place('up', 28, 13) : place('hall', 17, 16),
       );
       b.name = ['Rosa', 'Sam'][i];
       b.t = 3 + i * 5;
@@ -106,7 +106,7 @@ export class Custodian extends World {
         q = L.find(e => e[2].i === i);
       p = place(q[0], q[1], i, 1.4);
     } else if (k === 'row') p = place('bowl', 1.6 + (this.no % 4) * 2.2, near(open, 1), 1.6);
-    else p = up ? place('up', 25.6, near(open, 1)) : place('hall', k === 'bin' ? 20.6 : 17 + (this.no % 3) * 0.9, near(open, 1), 1);
+    else p = up ? place('up', 28, near(open, 1)) : place('hall', k === 'bin' ? 20.6 : 17 + (this.no % 3) * 0.9, near(open, 1), 1);
     if (this.f.some(q => q.p.lv === p.lv && Math.hypot(q.p.x - p.x, q.p.z - p.z) < 5)) return;
     n.p = p;
     n.g.position.set(p.x, p.y, p.z);

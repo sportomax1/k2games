@@ -12,7 +12,7 @@ import { snack } from './rooms.js';
 import { Mini } from './mini.js';
 import { rest } from './crew.js';
 
-const UP = 27.4;
+const UP = 28.2;
 const wr = d => ((d + SECTIONS * 1.5) % SECTIONS) - SECTIONS / 2;
 const aisles = [...Array(SECTIONS).keys()].filter(q => !BANKS.includes(q));
 const where = p => ({ hall: 'Lower concourse', bowl: 'Down in the bowl', up: p.o > 23 ? 'Upper concourse' : 'Upper deck' })[p.lv];

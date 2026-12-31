@@ -39,7 +39,7 @@ the files in `src/`, then rebuild:
   `step` moves somebody through it, `guide` finds the way. `concourse.js` draws it and
   `rooms.js` lists the rooms behind the doors. The food stands are part of it (`eats.js`): no
   door, no change of scene. The way in is parking lot, security,
-  lower concourse, then escalators or elevators to the upper deck and upper concourse.
+  lower concourse, then escalators, stairs or elevators to the upper concourse, and down its aisles to the upper deck.
   Above that is the private third level (`suites.js`): suites, the owner's suite and the
   press box, by stairs or elevator, for pass holders and the people who work there.
 - `world.js`: walking anywhere. `Rove` stands in for any job while its owner wanders off,

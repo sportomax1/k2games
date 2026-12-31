@@ -116,7 +116,7 @@ export class Maintenance extends World {
       n.esc = A.esc.find(q => q.i === i);
       if (!n.esc.on) return;
       n.esc.on = false;
-      o = 23.7;
+      o = 23.2;
     } else if (k === 'spill') {
       i = by(
         [...Array(SECTIONS).keys()].filter(q => !BANKS.some(b => Math.abs(b - q) < 1)),
@@ -322,7 +322,7 @@ export class Maintenance extends World {
           ? `Open up ${GAMES[n.game].name}`
           : 'In the arcade, lower concourse'
         : n && !this.v
-          ? { hall: 'On the concourse', up: 'Upper deck, take the escalator', bowl: 'Down in the bowl' }[n.lv]
+          ? { hall: 'On the concourse', up: 'Upper level, take the escalator', bowl: 'Down in the bowl' }[n.lv]
           : '',
     );
   }

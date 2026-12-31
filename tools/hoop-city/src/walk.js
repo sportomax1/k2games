@@ -415,7 +415,15 @@ export class Walk extends Station {
       rx = (this.x - ox - ride[0]) / Math.max(dt, 0.001),
       rz = (this.z - oz - ride[1]) / Math.max(dt, 0.001),
       sp = Math.hypot(rx, rz);
-    if (sp > 0.35 && !this.sub) m.yaw = Math.atan2(rx, rz);
+    // Face the way you are really going, evened out so a wall under your elbow does not shake you.
+    const V2 = (this.sv ??= [0, 0]),
+      ev = 1 - Math.exp(-dt * 14),
+      ride1 = this.ride ? 1 / Math.max(dt, 0.001) : 0;
+    V2[0] += (rx + ride[0] * ride1 - V2[0]) * ev;
+    V2[1] += (rz + ride[1] * ride1 - V2[1]) * ev;
+    const wx = V2[0] - ride[0] * ride1,
+      wz = V2[1] - ride[1] * ride1;
+    if (sp > 0.35 && Math.hypot(wx, wz) > 0.5 && !this.sub) m.yaw = Math.atan2(wx, wz);
     else if (!this.sub && this.at && (this.work || this.actT > 0))
       m.yaw = Math.atan2(this.sx(this.at) + (this.at.fx || 0) - this.x, this.sz(this.at) + (this.at.fz || 0) - this.z);
     const dy = wrap(m.yaw - m.root.rotation.y) * (1 - Math.exp(-dt * 12));

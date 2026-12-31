@@ -2,7 +2,7 @@
 // upper deck. Pure geometry, no drawing. A position is { lv, x, z, y } where lv is
 //   bowl  the court, the apron, the lower rows and the walkway above them
 //   hall  the concourse behind the suites
-//   ramp  one of the escalator and stair banks between the hall and the upper deck
+//   ramp  one of the escalator and stair banks between the two concourses
 //   up    the upper deck, and the upper concourse behind its last row
 const PI = Math.PI;
 export const A = 13,
@@ -82,8 +82,12 @@ export const SECTIONS = 24;
 export const TOP = 11.48; // where the lower rows end and the walkway begins
 export const HALL = { y: 5.24, i: 13, o: 24.2 };
 export const PORTS = [0, 3, 6, 9, 12, 15, 18, 21]; // aisles that lead out to the concourse
-export const BANKS = [2, 8, 14, 20]; // aisles above which the escalators come up
-export const RAMP = { lo: 23, hi: 15, y1: 9.9, w: 1.8 };
+// Escalators and stairs: four bays in the outer wall, each next to an elevator, where a bank climbs
+// along the curve of the building to the upper concourse. BANKS: where their feet are. o: the middle
+// of a bank, w half its width, run its length, land the open floor in front of it, hole how much of
+// the upper floor is cut away over its top.
+export const BANKS = [2.95, 8.95, 14.95, 20.95];
+export const RAMP = { o: 25.35, w: 1.7, run: 17, land: 3.6, hole: 4.6 };
 export const PORT_W = 1.3;
 // The upper concourse: from behind the last row out to its own ring of stands.
 export const SKY = { y: 16.5, i: 23.62, o: 32, lim: 30.2 };
@@ -100,7 +104,26 @@ export const off = (o, u, i) => {
 };
 export const near = (u, L) => L.reduce((a, b) => (Math.abs(off(0, u, b)) < Math.abs(off(0, u, a)) ? b : a));
 const aisle = u => ((Math.round(u * SECTIONS) % SECTIONS) + SECTIONS) % SECTIONS;
-const rampY = o => HALL.y + ((RAMP.lo - o) / (RAMP.lo - RAMP.hi)) * (RAMP.y1 - HALL.y);
+// In a bay: s meters along the bank from its foot, o meters out as everywhere else.
+const RC = R0 + RAMP.o;
+const FEET = BANKS.map(i => {
+  const [x, z, a] = ringAt(RAMP.o, i / SECTIONS);
+  return { i, a, x: Math.sign(x) * A, z: Math.sign(z) * B };
+});
+export const escAt = (i, o, s) => {
+  const f = FEET.find(q => q.i === i),
+    a = f.a - s / RC;
+  return [f.x - Math.sin(a) * (R0 + o), f.z - Math.cos(a) * (R0 + o), a];
+};
+export const escOf = (x, z) => {
+  if (Math.abs(x) <= A || Math.abs(z) <= B) return null;
+  const f = FEET.find(q => q.x * x > 0 && q.z * z > 0),
+    d = f.a - Math.atan2(f.x - x, f.z - z);
+  return { i: f.i, o: Math.hypot(x - f.x, z - f.z) - R0, s: Math.atan2(Math.sin(d), Math.cos(d)) * RC };
+};
+export const rampY = s => HALL.y + cl(s / RAMP.run, 0, 1) * (SKY.y - HALL.y);
+// Is this point over a bank, foot to top?
+export const overRamp = e => !!e && e.s > 0 && e.s < RAMP.run && Math.abs(e.o - RAMP.o) < RAMP.w + 0.1;
 // Frontages along the inner wall of the concourse, one in each stretch between portals.
 export const FRONTS = PORTS.map(p => p + 1.15);
 const FW = 3.9;
@@ -109,6 +132,29 @@ const FW = 3.9;
 // register. o: where the cooks stand, front: the outer edge of the counter.
 export const EATS = { n: [0, 4], d: -2, door: -5.35, line: 0.5, o: 15.55, front: 16.72, w: 5.1 };
 export const eatsBy = (o, u, m = 0) => EATS.n.find(n => Math.abs(off(o, u, FRONTS[n]) - EATS.d) < EATS.w + m);
+// Things standing against the glass of the lower concourse: { i, w: half the width, o }. See concourse.js.
+export const OUTS = [];
+// How far in and out you can walk on the lower concourse at u. Whatever sticks out has sloping
+// shoulders, so you slide round it instead of stopping dead.
+const bump = (d, w, sh) => {
+  const k = cl(1 - (Math.abs(d) - w) / sh, 0, 1);
+  return k * k * (3 - 2 * k);
+};
+export function inner(u) {
+  const o = 15;
+  if (Math.abs(off(HALL.i, u, near(u, PORTS))) < PORT_W) return HALL.i;
+  let m = HALL.i + 0.4 + 1.2 * bump(off(o, u, near(u, FRONTS)), FW + 0.3, 0.8);
+  for (const n of EATS.n) {
+    const d = off(o, u, FRONTS[n]) - EATS.d;
+    m = Math.max(m, HALL.i + 0.4 + (EATS.front - HALL.i - 0.4) * bump(d, EATS.w, d > 0 ? 2.4 : 0.8));
+  }
+  return m;
+}
+export function outer(u) {
+  let m = HALL.o - 0.4;
+  for (const q of OUTS) m = Math.min(m, HALL.o - 0.4 - (HALL.o - 0.4 - q.o) * bump(off(HALL.o, u, q.i), q.w, 1.6));
+  return m;
+}
 export const TABLES = [
   [0, -9.15, 7.4, 0.8],
   [-7.48, -9.35, 6.3, 0.6],
@@ -123,7 +169,7 @@ const free = (p, o, u) => {
 };
 // Move p towards (nx, nz) obeying walls, seats, stairs and doorways.
 export function step(p, nx, nz, blocks = TABLES) {
-  const was = ringOf(p.x, p.z),
+  const was = { ...ringOf(p.x, p.z), x: p.x, z: p.z },
     to = ringOf(nx, nz);
   let { o, u } = to;
   const dr = o - was.o,
@@ -174,60 +220,52 @@ export function step(p, nx, nz, blocks = TABLES) {
     }
   } else if (p.lv === 'hall') {
     const pt = off(o, u, near(u, PORTS)),
-      e = near(u, BANKS),
-      eo = off(o, u, e);
+      e = escOf(nx, nz),
+      w = was.o > 23.55 ? escOf(was.x, was.z) : null,
+      bay = !!w && w.s < 0.1 && w.s > 0.3 - RAMP.land,
+      len = Math.hypot(nx - p.x, nz - p.z);
     if (o < HALL.i + 0.15 && Math.abs(pt) < PORT_W) p.lv = 'bowl';
-    else {
-      // Frontages stand out from the wall; the doorways between them do not.
-      const f = FRONTS.reduce((m, q) => (Math.abs(off(o, u, q)) < Math.abs(off(o, u, m)) ? q : m)),
-        fo = off(o, u, f),
-        lim = eatsBy(o, u) != null ? EATS.front : Math.abs(fo) < FW + 0.3 ? 14.6 : Math.abs(pt) < PORT_W ? HALL.i : HALL.i + 0.4;
-      if (o < lim) {
-        if (was.o >= lim - 0.1 || lim < 14 || eatsBy(was.o, was.u) != null) o = lim;
-        else u = was.u;
+    else if (e && bay && o > 23.55) {
+      // In front of the escalators: the walls of the bay either side, the steps ahead.
+      let y = cl(o, 23.55, RAMP.o + RAMP.w - 0.3);
+      // Walked into the end of the bay: along it, back out to the concourse.
+      if (e.s < 0.35 - RAMP.land && w.s - e.s > Math.abs(o - was.o) * 0.6) y = Math.max(23.5, was.o - len * 0.8);
+      if (e.s > 0) {
+        p.lv = 'ramp';
+        p.bank = e.i;
       }
-      o = Math.min(o, HALL.o - 0.4);
-      const w = RAMP.w + 0.3;
-      if (o < RAMP.lo && o > 17.6 && Math.abs(eo) < w) {
-        if (was.o >= RAMP.lo - 0.02 && Math.abs(eo) < RAMP.w) {
-          p.lv = 'ramp';
-          p.bank = e;
-        } else if (was.o <= 17.65) o = 17.6;
-        else if (Math.abs(off(was.o, was.u, e)) >= w - 0.05) u = was.u;
-        else o = RAMP.lo;
+      [p.x, p.z] = escAt(e.i, y, Math.max(e.s, 0.35 - RAMP.land));
+      return grade(p);
+    } else {
+      const lo = inner(u),
+        open = e && e.s > 0.3 - RAMP.land && e.s < 0,
+        hi = open ? 99 : e && e.s > -RAMP.land - 0.4 && e.s < RAMP.run + 0.4 ? Math.min(23.5, outer(u)) : outer(u);
+      // A corner in the way: go round it at walking pace.
+      if (o < lo) {
+        if (lo - was.o > len + 0.02) {
+          u = was.u;
+          o = Math.max(Math.min(was.o + len, lo), inner(u));
+        } else o = lo;
+      } else if (o > hi) {
+        if (was.o - hi > len + 0.02) {
+          u = was.u;
+          o = was.o - len;
+        } else o = hi;
       }
     }
     free(p, o, u);
   } else if (p.lv === 'ramp') {
-    const e = p.bank,
-      w = RAMP.w - 0.3,
-      eo = cl(off(o, u, e), -w, w);
-    u = e / SECTIONS + eo / ringLen(o);
-    if (o > RAMP.lo) p.lv = 'hall';
-    else if (o < RAMP.hi) {
+    const e = escOf(nx, nz);
+    if (!e) return grade(p);
+    if (e.s < 0) p.lv = 'hall';
+    else if (e.s > RAMP.run) {
       p.lv = 'up';
-      p.row = 2;
+      p.row = null;
     }
-    free(p, o, u);
+    p.slow = 0.8;
+    [p.x, p.z] = escAt(e.i, cl(e.o, RAMP.o - RAMP.w + 0.35, RAMP.o + RAMP.w - 0.35), e.s);
   } else {
-    const a = aisle(was.u),
-      e = near(u, BANKS),
-      eo = off(o, u, e);
-    if (was.o < 15.65 && o > 15.25 && dr > Math.abs(dt) * 0.6 && Math.abs(eo) < RAMP.w + 0.15) {
-      // Back down the way you came up.
-      if (Math.abs(eo) < RAMP.w && dr > 0) {
-        p.lv = 'ramp';
-        p.bank = e;
-        free(p, RAMP.hi + 0.05, u);
-        return grade(p);
-      }
-      o = 15.4;
-    }
-    if (o > 15.5 && o < 17.25 && Math.abs(eo) < RAMP.w + 0.4) {
-      if (was.o >= 17.25) o = 17.25;
-      else if (was.o > 15.5) u = was.u;
-      else o = 15.4;
-    }
+    const a = aisle(was.u);
     if (was.o >= SKY.i || (o > 23.5 && p.row == null && Math.abs(off(o, u, a)) < 0.6)) {
       // Out on the upper concourse. Steps lead back down at every aisle; a rail runs between them.
       p.row = null;
@@ -236,6 +274,26 @@ export function step(p, nx, nz, blocks = TABLES) {
         else o = SKY.i;
       }
       free(p, Math.min(o, SKY.lim), u);
+      // The opening over the escalators: a rail round three sides, the way down on the fourth.
+      const e = escOf(p.x, p.z),
+        edge = RAMP.o + RAMP.w + 0.25;
+      if (e && e.o < edge && e.s < RAMP.run && e.s > RAMP.run - RAMP.hole - 0.3) {
+        const w = escOf(was.x, was.z);
+        if (w.s >= RAMP.run - 0.01) {
+          if (e.o < edge - 0.35) {
+            p.lv = 'ramp';
+            p.bank = e.i;
+            e.o = cl(e.o, RAMP.o - RAMP.w + 0.35, RAMP.o + RAMP.w - 0.35);
+          } else e.o = edge;
+        } else if (w.o >= edge - 0.02) e.o = edge;
+        else {
+          // Up against the end of the rail: along it, and round the outside.
+          const len = Math.hypot(nx - was.x, nz - was.z);
+          if (e.s - w.s > Math.abs(e.o - w.o) * 0.6) e.o = Math.min(edge, w.o + len * 0.8);
+          e.s = RAMP.run - RAMP.hole - 0.3;
+        }
+        [p.x, p.z] = escAt(e.i, e.o, e.s);
+      }
       return grade(p);
     }
     p.row = seats(p, 1, was, cl(o, 13.45, 23.6), u, a, dr, dt);
@@ -266,7 +324,7 @@ function seats(p, ti, was, o, u, a, dr, dt) {
 export function grade(p) {
   const { o } = ringOf(p.x, p.z);
   if (p.lv === 'hall') p.y = HALL.y;
-  else if (p.lv === 'ramp') p.y = rampY(cl(o, RAMP.hi, RAMP.lo));
+  else if (p.lv === 'ramp') p.y = rampY(escOf(p.x, p.z)?.s ?? 0);
   else {
     const t = TIERS[p.lv === 'up' ? 1 : 0],
       k = (o - t.o) / t.d;
@@ -291,58 +349,49 @@ export function guide(p, q) {
       return ringAt(o, c.u + cl(d, -3 / L, 3 / L)).slice(0, 2);
     };
   const port = near(p.lv === 'hall' || q.lv === 'bowl' ? t.u : c.u, PORTS),
-    bank = near(q.lv === 'up' ? t.u : c.u, BANKS);
-  if (p.lv === 'ramp') return q.lv === 'up' ? at(RAMP.hi - 0.3, p.bank, -1.2) : at(RAMP.lo + 0.4, p.bank, 1.2);
+    bank = near(q.lv === 'up' ? t.u : c.u, BANKS),
+    esc = (o, s, i = bank) => escAt(i, o, s).slice(0, 2),
+    here = escOf(p.x, p.z);
+  if (p.lv === 'ramp') return q.lv === 'up' ? esc(24.25, here.s + 1.5, p.bank) : esc(26.45, here.s - 1.5, p.bank);
   if (p.lv === 'up') {
     const lane = 15.2,
       sky = t.o >= SKY.i && q.lv === 'up';
     if (c.o >= SKY.i - 0.05) {
-      if (sky) return Math.abs(wrap(t.u - c.u)) * ringLen(26) < 5 ? [q.x, q.z] : round(26.2, t.u, [q.x, q.z], 3);
+      if (sky) {
+        const d = Math.abs(wrap(t.u - c.u)) * ringLen(26);
+        // Round the outside of the openings over the escalators.
+        const h = RAMP.run - RAMP.hole;
+        if (here && c.o < 27.5 && here.s > h - 2.5 && here.s < RAMP.run + 2.5 && (d > 1.2 || t.o > 27.2))
+          return esc(28.2, here.s > RAMP.run - 0.1 ? Math.max(here.s, RAMP.run + 0.6) : Math.min(here.s, h - 0.6), here.i);
+        return d < 2.4 || (d < 6 && c.o > 27.4 && t.o > 27.2) ? [q.x, q.z] : round(28.3, t.u, [q.x, q.z], 3);
+      }
+      if (q.lv !== 'up') {
+        // Down: to the top of a bank, and onto the outer lane.
+        if (here?.i === bank && here.s > RAMP.run - 0.2 && here.s < RAMP.run + 3 && c.o < 28.8)
+          return Math.abs(here.o - 26.4) < 0.5 ? esc(26.4, here.s - 1.5) : esc(26.4, RAMP.run + 0.9);
+        const [x, z] = esc(28.3, RAMP.run + 1.6);
+        return round(28.3, ringOf(x, z).u, esc(26.4, RAMP.run + 1), 2);
+      }
       return climb(p, c, 23, at);
     }
-    if (sky) {
-      // Off the top of an escalator, the next aisle along is the way up.
-      const a = aisle(c.u);
-      if (c.o < 15.8 && BANKS.includes(a)) return round(lane, (a + 1) / SECTIONS, at(16, a + 1));
-      return climb(p, c, 24.4, at);
-    }
-    if (q.lv !== 'up') {
-      if (Math.abs(c.o - lane) > 0.3) return climb(p, c, lane, at);
-      return round(lane, bank / SECTIONS + 1.2 / ringLen(lane), at(17, bank, 1.2));
-    }
+    if (sky || q.lv !== 'up') return climb(p, c, 24.4, at);
     return rows(p, q, c, t, lane, 1, round, at);
   }
   if (p.lv === 'hall') {
-    // Step clear of the foot of the stairs before turning inwards.
-    const nb = near(c.u, BANKS),
-      ne = off(c.o, c.u, nb);
-    // Somewhere at the foot of an escalator: come round the side, as if going up.
-    const tb = near(t.u, BANKS),
-      foot = q.lv === 'hall' && t.o > RAMP.lo - 0.6 && Math.abs(off(t.o, t.u, tb)) < 3;
-    if (foot) {
-      const e = off(c.o, c.u, tb);
-      if (c.o > RAMP.lo - 0.6 && Math.abs(e) < 6) return [q.x, q.z];
-      if (c.o > 17 && Math.abs(e) < 5) return at(RAMP.lo + 0.5, tb, e > 0 ? 3 : -3);
-      return Math.abs(e) < 4.5 && Math.abs(e) > 2.8
-        ? at(20, tb, Math.sign(e) * 3.4)
-        : round(16.95, tb / SECTIONS - 3.6 / ringLen(16.95), at(20, tb, -3.6));
-    }
-    if (q.lv !== 'up' && c.o > 17.7 && Math.abs(ne) < 2.75 && Math.hypot(q.x - p.x, q.z - p.z) > 2)
-      return at(Math.abs(ne) < 2.25 ? RAMP.lo + 0.4 : c.o - 1, nb, (Math.sign(ne) || 1) * 2.9);
+    const out = here && c.o > 23.55 && here.s < 0.2;
+    if (out && q.lv !== 'up') return Math.hypot(q.x - p.x, q.z - p.z) < 4 && t.o > 23.55 ? [q.x, q.z] : esc(22.6, -RAMP.land / 2, here.i);
     if (q.lv === 'hall') {
-      const L = ringLen(16.95),
+      const L = ringLen(18),
         d = Math.abs(wrap(t.u - c.u)) * L;
       if (d < 4 && Math.abs(c.o - t.o) < 8) return [q.x, q.z];
-      return round(16.95, t.u, [q.x, q.z]);
+      return round(18, t.u, [q.x, q.z]);
     }
-    if (q.lv === 'bowl') return round(16.95, port / SECTIONS, at(12.2, port), 4.8);
-    // Up: round the side of the bank to its foot.
-    const e = off(c.o, c.u, bank);
-    if (c.o > RAMP.lo - 0.5 && Math.abs(e) < 2.6) return Math.abs(e + 1.2) < 0.5 ? at(RAMP.lo - 1.5, bank, -1.2) : at(RAMP.lo + 0.5, bank, -1.2);
-    if (c.o > 17 && Math.abs(e) < 5) return at(RAMP.lo + 0.5, bank, e > 0 ? 2.5 : -2.5);
-    return Math.abs(e) < 4.5 && Math.abs(e) > 2.8
-      ? at(20, bank, Math.sign(e) * 3.4)
-      : round(16.95, bank / SECTIONS - 3.6 / ringLen(16.95), at(20, bank, -3.6));
+    if (q.lv === 'bowl') return round(18, port / SECTIONS, at(12.2, port), 6);
+    // Up: to the open floor in front of a bank, then onto the inner lane.
+    if (out) return Math.abs(here.o - 24.3) < 0.45 ? esc(24.3, here.s + 1.5, here.i) : esc(24.3, -RAMP.land / 2, here.i);
+    const foot = esc(24.4, -RAMP.land / 2);
+    if (Math.hypot(p.x - foot[0], p.z - foot[1]) < 7.5) return Math.abs((here?.s ?? 0) + RAMP.land / 2) < 1 ? foot : esc(22.4, -RAMP.land / 2);
+    return round(18, ringOf(...foot).u, esc(22.4, -RAMP.land / 2));
   }
   if (q.lv !== 'bowl') {
     if (c.o > TOP) return round(12.1, port / SECTIONS, at(14, port));
@@ -370,7 +419,6 @@ function climb(p, c, o, at) {
   let a = aisle(c.u);
   // Two aisles come down behind a basket: use the next one along.
   if (o < 0 && a % 12 === 6) a++;
-  if (p.lv === 'up' && c.o > 15.6 && BANKS.includes(a)) a++;
   if (Math.abs(off(c.o, c.u, a)) > 0.45) return at(c.o, a);
   return at(c.o + cl(o - c.o, -1, 1), a);
 }
@@ -401,7 +449,6 @@ function rows(p, q, c, t, lane, ti, round, at) {
     k = o => Math.floor((o - T.o) / T.d),
     here = aisle(c.u);
   let a = aisle(t.u);
-  if (ti === 1 && t.o > 15.5 && BANKS.includes(a)) a++;
   if (k(c.o) === k(t.o) && Math.abs(wrap(t.u - c.u)) < 1.7 / SECTIONS) {
     const L = ringLen(c.o);
     return ringAt(c.o, c.u + cl(wrap(t.u - c.u), -0.8 / L, 0.8 / L)).slice(0, 2);

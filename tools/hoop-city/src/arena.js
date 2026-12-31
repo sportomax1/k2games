@@ -6,7 +6,7 @@ import { pack } from './assets.js';
 import { Human, shade } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
 import { teams, logo, nick, abbr, city } from './data.js';
-import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, SKY, off, near } from './ring.js';
+import { ringAt, ringLen, TIERS, SECTIONS, PORTS, PORT_W, SKY } from './ring.js';
 import { concourse } from './concourse.js';
 import { Rafters } from './rafters.js';
 import { Partners, ad, mark, arenaName, partners } from './sponsors.js';
@@ -563,15 +563,11 @@ export class Arena {
       };
     for (const t of TIERS)
       for (let r = 0; r < t.rows; r++)
-        strip(
-          [
-            [t.o + r * t.d, t.y + r * t.h - (r ? t.h : 0.3)],
-            [t.o + r * t.d, t.y + r * t.h],
-            [t.o + (r + 1) * t.d, t.y + r * t.h],
-            // The escalators come up through two rows of the upper deck.
-          ],
-          t.o && (r === 3 || r === 4) ? u => Math.abs(off(t.o + r * t.d, u, near(u, BANKS))) < RAMP.w + 0.35 : null,
-        );
+        strip([
+          [t.o + r * t.d, t.y + r * t.h - (r ? t.h : 0.3)],
+          [t.o + r * t.d, t.y + r * t.h],
+          [t.o + (r + 1) * t.d, t.y + r * t.h],
+        ]);
     strip([
       [11.48, 5.24],
       [13.05, 5.24],
@@ -688,8 +684,8 @@ export class Arena {
             f = u * SECTIONS,
             a = (Math.abs(f - Math.round(f)) * ringLen(o)) / SECTIONS;
           if (a < 0.55) continue;
-          // Nobody sits on the upper walkway or over the escalators.
-          if (ti && (k === 2 || ((k === 3 || k === 4) && Math.abs(off(o, u, near(u, BANKS))) < RAMP.w + 0.7))) continue;
+          // Nobody sits on the upper walkway.
+          if (ti && k === 2) continue;
           const [x, z, ry] = ringAt(o, u);
           if (ti === 0 && k < 7 && Math.abs(z + 9) < 4 && Math.abs(Math.abs(u - 0.5) - 0.145) * ringLen(o) < 1.6) continue;
           seats.push({ x, y: t.y + k * t.h, z, ry, u, tier: ti, row: k, sec: ti * SECTIONS + Math.floor((u * SECTIONS) % SECTIONS) });

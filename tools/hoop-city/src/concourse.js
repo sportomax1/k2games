@@ -1,15 +1,38 @@
 // Everything a visitor walks through: the steps up the aisles, the doorways, the
-// concourse with its shops and offices, and the escalators to the upper deck.
+// concourse with its shops and offices, and the escalators to the upper concourse.
 import { mirror } from './post.js';
 import * as T from 'three';
 import { mergeBoxes } from './arena.js';
-import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRONTS, SKY, GATE, LIFTS, EATS } from './ring.js';
+import {
+  ringAt,
+  ringLen,
+  TIERS,
+  SECTIONS,
+  PORTS,
+  BANKS,
+  PORT_W,
+  RAMP,
+  HALL,
+  FRONTS,
+  SKY,
+  GATE,
+  LIFTS,
+  EATS,
+  OUTS,
+  escAt,
+  ringOf,
+  near,
+  off,
+} from './ring.js';
 import { sign, tiles, cyl, glow } from './venues.js';
 import { shade } from './human.js';
 import { gallery, BOX3 } from './suites.js';
 import { arenaName } from './sponsors.js';
 
 const PI = Math.PI;
+// How fast the steps move, in meters a second.
+export const RIDE = 2.1;
+const cl = s => Math.max(0, Math.min(RAMP.run, s));
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
 // What stands along the concourse wall. `to` names the room behind the door (see rooms.js).
 export const SHOPS = [
@@ -51,6 +74,9 @@ export const KIOSKS = [
   { i: 22.7, k: 'signs', name: 'MAKE A SIGN', c: 0x2f7a55 },
   ...[4.55, 11.5, 16.55].map(i => ({ i, k: 'wc', name: 'RESTROOMS', c: 0x3a4a63 })),
 ].map(k => ({ ...k, w: 3.8 }));
+// Benches and planters stand against the glass, wherever nothing else does.
+const SITS = [1.1, 5, 6.15, 7.05 + 0.9, 10.1, 11.95, 13.05, 16.1, 17.15, 18.15, 22.1, 23.25, 0.05, 23.8].map((i, n) => ({ i, bench: n % 2 === 0 }));
+OUTS.push(...KIOSKS.map(k => ({ i: k.i, w: 2.1, o: 22.75 })), ...SITS.map(q => ({ i: q.i, w: q.bench ? 1.3 : 0.7, o: 23 })));
 // Doors in the outer walls of both concourses.
 export const PLACES = [
   { to: 'patio', lv: 'up', i: 0, name: 'ROOFTOP PATIO', c: 0x2f7a55 },
@@ -122,7 +148,7 @@ export function concourse(ar, band, low) {
   TIERS.forEach((t, ti) => {
     for (let k = 0; k < t.rows; k++)
       for (let i = 0; i < SECTIONS; i++) {
-        if (ti && (!k || k === 2 || (k < 6 && k > 2 && BANKS.includes(i)))) continue;
+        if (ti && (!k || k === 2)) continue;
         const p = spotAt(t.o + k * t.d - 0.2, i);
         steps.push([p.x, t.y + k * t.h - t.h * 0.75, p.z, p.a, t.h]);
       }
@@ -157,17 +183,50 @@ export function concourse(ar, band, low) {
   });
   // ---- concourse floor, inner wall, far wall of glass
   const N = low ? 72 : 144,
-    fl = (o0, o1, y, mat, rep) => {
+    // cuts: [from, to] in meters along each escalator bank, left open. only: just those stretches instead.
+    fl = (o0, o1, y, mat, rep, cuts, only) => {
       const P = [],
         U = [],
-        I = [];
-      for (let i = 0; i <= N; i++)
-        for (const o of [o0, o1]) {
-          const [x, z] = ringAt(o, i / N);
-          P.push(x, y, z);
-          U.push(x / rep, z / rep);
-          if (i < N && o === o0) I.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+        I = [],
+        row = at => {
+          for (const o of [o0, o1]) {
+            const [x, z] = at(o);
+            P.push(x, y, z);
+            U.push(x / rep, z / rep);
+          }
+        },
+        join = () => {
+          const k = P.length / 3;
+          I.push(k - 4, k - 2, k - 3, k - 3, k - 2, k - 1);
+        };
+      if (only)
+        for (const b of BANKS)
+          for (let k = 0; k <= 12; k++) {
+            row(o => escAt(b, o, only[1] + ((only[0] - only[1]) * k) / 12));
+            if (k) join();
+          }
+      else {
+        const u1 = (b, s) => {
+            const [x, z] = escAt(b, (o0 + o1) / 2, s);
+            return ringOf(x, z).u;
+          },
+          gaps = cuts ? BANKS.map(b => [u1(b, cuts[1]), u1(b, cuts[0]), b]) : [];
+        for (let i = 0; i <= N; i++) {
+          const g = gaps.find(q => i / N > q[0] && i / N < q[1]),
+            was = gaps.find(q => (i - 1) / N > q[0] && (i - 1) / N < q[1]),
+            into = gaps.find(q => q[0] >= (i - 1) / N && q[0] <= i / N);
+          // Close the floor at the near edge of an opening, start again at the far one.
+          if (into) {
+            row(o => escAt(into[2], o, cuts[1]));
+            join();
+          }
+          if (g) continue;
+          const b = was || (into && into[1] <= i / N ? into : null);
+          if (b) row(o => escAt(b[2], o, cuts[0]));
+          row(o => ringAt(o, i / N));
+          if (i) join();
         }
+      }
       const q = new T.BufferGeometry();
       q.setAttribute('position', new T.Float32BufferAttribute(P, 3));
       q.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
@@ -181,6 +240,9 @@ export function concourse(ar, band, low) {
   const tile = tiles('#8d939c', '#868c95', 8, 1024, 0.62),
     polish = mirror(new T.MeshStandardMaterial({ map: tile, side: T.DoubleSide, roughness: 0.42, envMapIntensity: 0.5 }), ar.hallRU, 0.15, 0.5, 1.4);
   fl(13, HALL.o + 0.4, HALL.y - 0.005, polish, 6);
+  // The escalator bays carry on through the glass.
+  const BO = RAMP.o + RAMP.w + 0.25;
+  fl(HALL.o + 0.4, BO, HALL.y - 0.005, polish, 6, null, [-RAMP.land, RAMP.run]);
   fl(15.9, 16.2, HALL.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
   const back = m => ((m.side = T.BackSide), m);
   // Cut for the doorways and for the two open kitchens.
@@ -197,13 +259,19 @@ export function concourse(ar, band, low) {
     ),
   );
   inn.add(band(13.02, 7.6, 8.75, back(lam(shade(col, 0.55))), 1));
-  ar.glass = band(HALL.o + 0.4, HALL.y, 15.2, new T.MeshBasicMaterial({ color: 0x16283c }), 1);
+  const inBay = (u, m = 0) => {
+      const i = near(u, BANKS),
+        d = off(HALL.o + 0.4, u, i);
+      return d < RAMP.land + m && d > -RAMP.run - m;
+    },
+    bayMid = BANKS.map(i => [i + ((RAMP.land - RAMP.run) / 2 / ringLen(HALL.o + 0.4)) * SECTIONS, (RAMP.land + RAMP.run) / 2]);
+  ar.glass = band(HALL.o + 0.4, HALL.y, 15.2, new T.MeshBasicMaterial({ color: 0x16283c }), 1, bayMid, 0);
   // Mullions and a row of lights make the glass read as a window wall.
   const mu = new T.InstancedMesh(new T.PlaneGeometry(0.14, 9.9), lam(0x8b94a1), 120),
     lt = new T.InstancedMesh(new T.BoxGeometry(1.7, 0.05, 0.22), glow(0xfff0d8, 1.7), 96);
   for (let i = 0; i < 120; i++) {
     const [x, z, a] = ringAt(HALL.o + 0.3, i / 120);
-    put(mu, i, x, HALL.y + 4.95, z, a);
+    put(mu, i, x, HALL.y + 4.95, z, a, inBay(i / 120) ? new T.Vector3(0.001, 0.001, 0.001) : S1);
   }
   for (let i = 0; i < 96; i++) {
     const [x, z, a] = ringAt(15.1, i / 96);
@@ -332,8 +400,9 @@ export function concourse(ar, band, low) {
       g.add(d);
     }
   // ---- the upper concourse: floor, a rail behind the last row, lights and stands
-  fl(SKY.i, SKY.o + 0.1, SKY.y - 0.005, polish, 6);
-  fl(25, 25.25, SKY.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
+  fl(SKY.i, BO, SKY.y - 0.005, polish, 6, [RAMP.run - RAMP.hole, RAMP.run]);
+  fl(BO, SKY.o + 0.1, SKY.y - 0.005, polish, 6);
+  fl(BO + 0.15, BO + 0.4, SKY.y + 0.004, new T.MeshBasicMaterial({ color: shade(col, 0.9), side: T.DoubleSide }), 6);
   {
     const R1 = SECTIONS * 8,
       rail = new T.InstancedMesh(
@@ -451,10 +520,9 @@ export function concourse(ar, band, low) {
   ar.stands = STANDS.map(s => front(s, 1));
   KIOSKS.forEach(s => front(s));
   PLACES.forEach(s => front(s, s.lv === 'up'));
-  // ---- benches, planters and bins round the outside
-  const bench = [],
-    pot = [];
-  for (let i = 0; i < 24; i++) if (!BANKS.includes(i) && i !== 7 && i !== 6) (i % 2 ? bench : pot).push(spotAt(21.6, i + 0.1));
+  // ---- benches and planters against the glass, clear of where people walk
+  const bench = SITS.filter(q => q.bench).map(q => spotAt(23.75, q.i)),
+    pot = SITS.filter(q => !q.bench).map(q => spotAt(23.7, q.i));
   const im = (geo, mat, L, y) => {
     const m = new T.InstancedMesh(geo, mat, L.length);
     L.forEach((p, i) => put(m, i, p.x, y, p.z, p.a));
@@ -470,61 +538,232 @@ export function concourse(ar, band, low) {
   );
   im(cyl(0.42, 0.32, 0.6, 24), lam(0xd9dde2), pot, HALL.y + 0.3);
   im(new T.IcosahedronGeometry(0.55, 2).scale(1, 1.15, 1), lam(0x3f7a45), pot, HALL.y + 1.05);
-  // ---- escalator up, stairs, escalator down: one bank at each of four places
-  const run = RAMP.lo - RAMP.hi,
-    rise = RAMP.y1 - HALL.y,
-    n = 22;
-  ar.esc = BANKS.map(i => {
-    const lo = spotAt(RAMP.lo, i),
-      hi = spotAt(RAMP.hi, i),
-      b = new T.Group(),
-      dx = hi.x - lo.x,
-      dz = hi.z - lo.z,
-      L = Math.hypot(dx, dz);
-    b.position.set(lo.x, HALL.y, lo.z);
-    b.rotation.y = Math.atan2(dx, dz);
-    const sl = Math.atan2(rise, L),
-      mid = (w, h, d, x, y, mat) => {
-        const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
-        m.position.set(x, rise / 2 + y, L / 2);
-        m.rotation.x = -sl;
-        b.add(m);
-        return m;
-      };
-    const D = Math.hypot(L, rise);
-    mid(3.7, 0.22, D, 0, -0.33, lam(0x39414d));
-    const stair = new T.InstancedMesh(new T.BoxGeometry(1.12, rise / n + 0.03, L / n + 0.02), lam(0x9aa2ad), n);
-    for (let k = 0; k < n; k++) stair.setMatrixAt(k, M4.makeTranslation(0, ((k + 0.5) * rise) / n - 0.09, ((k + 0.5) * L) / n));
-    b.add(stair);
-    const lanes = [-1, 1].map(s => {
-      const m = new T.InstancedMesh(new T.BoxGeometry(1.0, 0.16, L / n - 0.02), lam(0x4b535f), n + 1);
-      m.position.x = s * 1.2;
+  // ---- escalator up, stairs, escalator down: a bank in each bay, curving up with the building
+  const n = 46,
+    seg = RAMP.run / n,
+    rise = (SKY.y - HALL.y) / n,
+    tilt = Math.atan2(SKY.y - HALL.y, RAMP.run),
+    lane = 1.08,
+    Q2 = new T.Quaternion(),
+    // At s along bank i, o out; tipped to the slope or level. Local -x is up the bank.
+    pose = (i, o, s, y, tip, sc = S1) => {
+      const [x, z, a] = escAt(i, o, s);
+      Q.setFromAxisAngle(Y, a);
+      if (tip) Q.multiply(Q2.setFromAxisAngle(Z, -tip * tilt));
+      return M4.compose(new T.Vector3(x, y, z), Q, sc);
+    },
+    Z = new T.Vector3(0, 0, 1),
+    yAt = s => HALL.y + (s / RAMP.run) * (SKY.y - HALL.y),
+    many = (geo, mat, L) => {
+      const m = new T.InstancedMesh(geo, mat, L.length);
+      L.forEach((q, i) => m.setMatrixAt(i, q));
       m.frustumCulled = false;
-      b.add(m);
-      return { m, s, k: 0 };
+      g.add(m);
+      return m;
+    },
+    // A strip that follows the curve: pts(s) gives [o, y] of its two edges.
+    ribbon = (i, s0, s1, pts, mat, k = 24) => {
+      const P = [],
+        I = [];
+      for (let q = 0; q <= k; q++) {
+        const s = s0 + ((s1 - s0) * q) / k;
+        for (const [o, y] of pts(s)) {
+          const [x, z] = escAt(i, o, s);
+          P.push(x, y, z);
+        }
+        if (q) {
+          const v = q * 2;
+          I.push(v - 2, v - 1, v, v, v - 1, v + 1);
+        }
+      }
+      const b = new T.BufferGeometry();
+      b.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+      b.setIndex(I);
+      b.computeVertexNormals();
+      const m = new T.Mesh(b, mat);
+      m.frustumCulled = false;
+      g.add(m);
+      return m;
+    },
+    two = o => ({ side: T.DoubleSide, ...o }),
+    clad = lam(shade(col, 0.6), two({ emissive: shade(col, 0.34) })),
+    dark = lam(0x4a5462, two({ emissive: 0x20262f })),
+    pane = new T.MeshLambertMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.26, depthWrite: false, side: T.DoubleSide }),
+    rail = lam(0x15181d, two()),
+    wallM = new T.MeshBasicMaterial({ color: 0x1b3049, side: T.DoubleSide }),
+    LO = [RAMP.o - lane, RAMP.o + lane];
+  // Treads of the fixed stairs, and the bright edge on each.
+  many(
+    new T.BoxGeometry(seg + 0.04, rise + 0.03, 0.98),
+    lam(0x9aa2ad),
+    BANKS.flatMap(i => [...Array(n)].map((_, k) => pose(i, RAMP.o, (k + 0.5) * seg, HALL.y + (k + 0.5) * rise).clone())),
+  );
+  many(
+    new T.BoxGeometry(0.05, 0.03, 0.98),
+    new T.MeshBasicMaterial({ color: 0xd9b23c }),
+    BANKS.flatMap(i => [...Array(n)].map((_, k) => pose(i, RAMP.o, k * seg + 0.02, HALL.y + (k + 1) * rise + 0.012).clone())),
+  );
+  const step = new T.BoxGeometry(seg - 0.02, 0.2, 0.94),
+    lip = new T.BoxGeometry(0.03, 0.21, 0.94),
+    lit = new T.MeshBasicMaterial({ color: 0xd9b23c });
+  ar.esc = BANKS.map(i => {
+    const lanes = LO.map((o, k) => {
+      const m = many(step, lam(0x4b535f), Array(n + 1).fill(new T.Matrix4())),
+        e = many(lip, lit, Array(n + 1).fill(new T.Matrix4()));
+      return { m, e, o, s: k ? -1 : 1, k: 0 };
     });
-    for (const x of [-1.8, -0.6, 0.6, 1.8]) {
-      mid(0.07, 0.72, D, x, 0.42, new T.MeshLambertMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.32, depthWrite: false }));
-      mid(0.11, 0.09, D + 0.3, x, 0.82, lam(0x15181d));
+    // The underside, clad down to the floor on the side you walk past.
+    const inn = RAMP.o - RAMP.w,
+      out = RAMP.o + RAMP.w;
+    ribbon(
+      i,
+      0,
+      RAMP.run,
+      s => [
+        [inn, yAt(s) - 0.12],
+        [out, yAt(s) - 0.12],
+      ],
+      dark,
+    );
+    ribbon(
+      i,
+      0,
+      RAMP.run,
+      s => [
+        [inn, HALL.y],
+        [inn, yAt(s) + 0.1],
+      ],
+      clad,
+    );
+    ribbon(
+      i,
+      0,
+      RAMP.run,
+      s => [
+        [inn - 0.02, yAt(s) - 0.02],
+        [inn - 0.02, yAt(s) + 0.12],
+      ],
+      glow(0xfff0d0, 1.2),
+    );
+    // What is up there, in big letters along the side.
+    {
+      const q = sign([`UPPER CONCOURSE  ▲`], 5.4, 0.62, css(shade(col, 0.6)), '#ffffff'),
+        [x, z, a] = escAt(i, inn - 0.12, RAMP.run - 4);
+      q.position.set(x, HALL.y + 2.1, z);
+      q.rotation.y = a;
+      g.add(q);
     }
-    const s = sign(['▲  UPPER DECK'], 2.6, 0.42, '#0f1318', '#ffd34d');
-    s.position.set(0, 3.1, 0.6);
-    s.rotation.y = PI;
-    b.add(s);
-    b.traverse(o => (o.frustumCulled = false));
-    g.add(b);
-    return { i, b, lanes, L, rise, n, on: true };
+    // Glass balustrades with a black handrail, between the lanes and outside them.
+    for (const o of [inn, RAMP.o - 0.53, RAMP.o + 0.53, out]) {
+      ribbon(
+        i,
+        -0.5,
+        RAMP.run + 0.5,
+        s => [
+          [o, yAt(cl(s)) + 0.05],
+          [o, yAt(cl(s)) + 0.95],
+        ],
+        pane,
+      );
+      ribbon(
+        i,
+        -0.5,
+        RAMP.run + 0.5,
+        s => [
+          [o - 0.05, yAt(cl(s)) + 0.98],
+          [o + 0.05, yAt(cl(s)) + 0.98],
+        ],
+        rail,
+      );
+      ribbon(
+        i,
+        -0.5,
+        RAMP.run + 0.5,
+        s => [
+          [o - 0.05, yAt(cl(s)) + 0.9],
+          [o - 0.05, yAt(cl(s)) + 0.99],
+        ],
+        rail,
+      );
+    }
+    // The bay: a curved wall of glass behind, lights up it, and an end wall either side.
+    ribbon(
+      i,
+      -RAMP.land,
+      RAMP.run,
+      () => [
+        [BO, HALL.y],
+        [BO, SKY.y],
+      ],
+      wallM,
+    );
+    for (const s of [-RAMP.land, RAMP.run]) {
+      const [x, z, a] = escAt(i, (HALL.o + 0.4 + BO) / 2, s),
+        w = new T.Mesh(new T.PlaneGeometry(BO - HALL.o - 0.4, SKY.y - HALL.y), clad);
+      w.position.set(x, (SKY.y + HALL.y) / 2, z);
+      w.rotation.y = a + PI / 2;
+      g.add(w);
+    }
+    many(
+      new T.BoxGeometry(0.12, SKY.y - HALL.y, 0.08),
+      lam(0x8b94a1),
+      [...Array(11)].map((_, k) => pose(i, BO - 0.05, -RAMP.land + 0.3 + (k * (RAMP.run + RAMP.land - 0.6)) / 10, (SKY.y + HALL.y) / 2).clone()),
+    );
+    many(
+      new T.BoxGeometry(0.7, 0.05, 0.06),
+      glow(0xffe6c0, 0.9),
+      [...Array(7)].map((_, k) => pose(i, BO - 0.12, 1 + k * 1.8, yAt(1 + k * 1.8) + 2.5, 1).clone()),
+    );
+    // Upstairs: a rail round the opening.
+    const h0 = RAMP.run - RAMP.hole;
+    for (const [y0, y1, m] of [
+      [0.08, 0.95, pane],
+      [0.95, 1.05, rail],
+    ]) {
+      ribbon(
+        i,
+        h0,
+        RAMP.run,
+        () => [
+          [BO, SKY.y + y0],
+          [BO, SKY.y + y1],
+        ],
+        m,
+        8,
+      );
+      const [x, z, a] = escAt(i, (SKY.i + BO) / 2, h0),
+        e = new T.Mesh(new T.PlaneGeometry(BO - SKY.i, y1 - y0), m);
+      e.position.set(x, SKY.y + (y0 + y1) / 2, z);
+      e.rotation.y = a + PI / 2;
+      g.add(e);
+    }
+    // Signs: over the way in from the walkway, over the steps, and at the top.
+    const hang = (L, w, hh, o, s, y, turn, c = '#0f1318', t = '#ffd34d') => {
+      const q = sign(L, w, hh, c, t),
+        [x, z, a] = escAt(i, o, s);
+      q.position.set(x, y, z);
+      q.rotation.y = a + turn;
+      g.add(q);
+    };
+    hang(['▲ UPPER CONCOURSE', 'ESCALATOR  ·  STAIRS'], 3.5, 0.95, HALL.o + 0.35, -RAMP.land / 2, HALL.y + 3.3, 0, css(shade(col, 0.75)), '#ffffff');
+    hang(['▲ UP'], 0.95, 0.3, LO[0], 0.1, HALL.y + 2.35, -PI / 2);
+    hang(['STAIRS'], 0.95, 0.3, RAMP.o, 0.1, HALL.y + 2.35, -PI / 2, '#0f1318', '#ffffff');
+    hang(['NO ENTRY'], 0.95, 0.3, LO[1], 0.1, HALL.y + 2.35, -PI / 2, '#8d2a22', '#ffffff');
+    hang(['▼ LOWER CONCOURSE'], 2.6, 0.4, RAMP.o, RAMP.run + 0.05, SKY.y + 2.5, PI / 2);
+    return { i, lanes, on: true };
   });
   ar.escTick = dt => {
     for (const e of ar.esc) {
       if (!e.on) continue;
       for (const q of e.lanes) {
-        q.k = (q.k + dt * 0.95 + 1) % 1;
-        for (let k = 0; k <= e.n; k++) {
-          const f = (k + (q.s < 0 ? q.k : 1 - q.k)) / (e.n + 1);
-          q.m.setMatrixAt(k, M4.makeTranslation(0, f * e.rise - 0.05, f * e.L));
+        q.k = (q.k + (dt * RIDE) / seg) % 1;
+        for (let k = 0; k <= n; k++) {
+          const s = Math.min(RAMP.run, Math.max(0, (k - 0.5 + (q.s > 0 ? q.k : 1 - q.k)) * seg)),
+            y = yAt(s) + 0.02;
+          q.m.setMatrixAt(k, pose(e.i, q.o, s, y));
+          q.e.setMatrixAt(k, pose(e.i, q.o, s - seg / 2 + 0.03, y + 0.005));
         }
-        q.m.instanceMatrix.needsUpdate = true;
+        q.m.instanceMatrix.needsUpdate = q.e.instanceMatrix.needsUpdate = true;
       }
     }
   };
