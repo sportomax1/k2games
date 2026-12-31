@@ -187,7 +187,7 @@ export function objectives(role, key, pos, k = 1) {
   switch (role) {
     case 'player':
       if (live) return MISSION(pos, k);
-      if (key === 'pre') return [handled(8, 'Make %n warm-up shots'), grade(84, 'B+')];
+      if (key === 'pre') return [handled(30, 'Get %n good reps in'), grade(84, 'B+')];
       break;
     case 'team':
       if (live)
@@ -225,6 +225,7 @@ export function objectives(role, key, pos, k = 1) {
       if (live) return [handled(3, '%n photos worth three stars'), handled(6, '%n photos worth three stars'), grade(84, 'B+')];
       return [grade(70, 'C+'), grade(88, 'A-')];
     case 'singer':
+      if (key === 'half') return [grade(70, 'C+'), grade(84, 'B+'), grade(92, 'A')];
       return [line('In tune', 60, 'Stay in tune 60% of the time'), line('In tune', 80, 'Stay in tune 80% of the time'), grade(90, 'A')];
     case 'clock':
       if (live)
@@ -368,7 +369,10 @@ export const CONTROLS = {
       ['skill', 'Crossover, or contest'],
       ['timeout', 'Tactics'],
     ],
-    pre: [['shoot', 'Hold, release in the green']],
+    pre: [
+      ['shoot', 'Hold, release in the green'],
+      ['move', 'Cones and slides'],
+    ],
     half: DRAG('Move ice, water and tape to where it hurts'),
     post: DRAG('Trace the signature'),
   },
@@ -555,7 +559,7 @@ export const CONTROLS = {
 // What each job is about, shown in the briefing before a shift.
 export const BRIEF = {
   player: {
-    pre: 'Get shots up from the marked spots. A hot hand carries momentum into tip-off, then the starting five is introduced.',
+    pre: 'Six short drills with the team: layup lines, ball handling, slides, passing, catch and shoot, free throws. Coach feeds you, the staff rebounds. A good one carries momentum into tip-off.',
     live: 'You are one player for the whole half. Get open and call for the ball, take your matchup, and complete the missions for your position.',
     half: 'Your star is sore. Put ice, water, tape and towels where they are needed. The whole team starts the third fresher.',
     post: 'Fans are waiting along the tunnel. Sign everything they hand you before they have to go.',
@@ -592,7 +596,7 @@ export const BRIEF = {
   mascot: {
     pre: 'Meet your fans on both concourses: high-five lines, family photos, a dance battle and a round of hide and seek.',
     live: 'Slap a line of hands, dance on the beat, fire shirts into the seats. Get to each section before it cools off.',
-    half: 'Sprint, hit the trampoline, flip and slam. Four attempts, scored out of ten.',
+    half: 'Your choice. Trampoline: sprint, flip and slam, four attempts. Trick shots: six of them, from behind the back to a drop kick.',
   },
   cheer: {
     pre: 'Take the squad round the floor. Call and answer on the beat, then load, throw and catch the basket toss.',
@@ -704,11 +708,11 @@ export const BRIEF = {
   hype: {
     pre: 'Shirts, noise sticks and popcorn go out to the sections before the building fills.',
     live: 'Charge the cannon for the row that is asking, hand sticks down the line, run the flag. A timeout means the whole floor is yours.',
-    half: 'Pull four fans out of the crowd and dance. Hit the pads on the beat.',
+    half: 'Your choice: six trick shots at the basket, or pull four fans out of the crowd and dance on the beat.',
   },
   singer: {
     pre: 'Walk out to center court and take the mic. Follow the line with your voice, up and down. Hold the button to belt the long notes.',
-    half: 'Your own show. Get to the lit mark before each line starts, then sing it.',
+    half: 'Your choice. Sing: get to the lit mark before each line starts. Plates: step under the lean and call for the next one while the stack is still.',
   },
   security: {
     pre: 'Check guests at three gates. Take away what is not allowed, and walk people to the desk that can help.',

@@ -219,6 +219,7 @@ export class Match {
         o: p.o.r != null || p.o.c != null ? { ...p.o } : p.o,
         d: S.phase === 'live' && p.t !== S.poss && (p.on || i === S.active) ? 1 : 0,
         ov: this.over[i],
+        off: p.off ? 1 : 0,
       })),
     };
   }
@@ -226,6 +227,8 @@ export class Match {
     const seen = new Set();
     f.pl.forEach((p, i) => {
       const m = this.man(p.t, p.r);
+      // Not playing this one: they watch from the bench.
+      if (p.off) return void (this.on[i] = m);
       seen.add(m);
       if (this.on[i] !== m) {
         this.on[i] = m;
@@ -300,7 +303,7 @@ export class Match {
       if (!seen.has(m)) {
         const i = n[m.t]++,
           st = this.arena.benchSeats(m.t ? 1 : -1)[i];
-        m.h.root.visible = !!st && !this.noBench && (this.q !== 'low' || (this.bench1 && !m.t)) && !(m.t === 0 && m.r === this.gone);
+        m.h.root.visible = !!st && !this.noBench && (this.q !== 'low' || (!!this.bench1 && !m.t)) && !(m.t === 0 && m.r === this.gone);
         if (!m.h.root.visible) continue;
         m.h.root.position.set(st[0], 0, st[1] + 0.08);
         m.h.root.rotation.y = 0;
@@ -531,11 +534,13 @@ export class Match {
     this.arena.update(dt);
   }
   clock(sim) {
+    if (sim.pick) return (this.clk = `TO ${sim.o.target}`);
     const c = sim.S.clock,
       cs = Math.ceil(c);
     return (this.clk = c < 60 && c > 0 ? c.toFixed(1) : `${Math.floor(cs / 60)}:${String(cs % 60).padStart(2, '0')}`);
   }
   per(sim) {
+    if (sim.pick) return `${sim.pick} ON ${sim.pick}`;
     const q = sim.S.q,
       n = sim.periods;
     return q > n ? (q - n > 1 ? q - n : '') + 'OT' : n === 2 ? ['1ST HALF', '2ND HALF'][q - 1] : ['1ST', '2ND', '3RD', '4TH'][q - 1];

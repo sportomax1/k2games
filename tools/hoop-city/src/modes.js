@@ -1,7 +1,6 @@
 // Ways to play beyond a single game day: season, two players, contests, clutch
 // moments, saved days, trophies and photo mode. Mixed into App.
 import { rankOf } from './rank.js';
-import { COURT } from './courtgames.js';
 import * as T from 'three';
 import { h, css, seg, row, pick } from './ui.js';
 import { teams, roles, PHASE_NAME, abbr, nick, city, logo } from './data.js';
@@ -452,31 +451,6 @@ export const modes = {
       { cls: 'wide' },
     );
   },
-  // The practice gym: drills on one side, playground games on the other.
-  gymMenu() {
-    const card = (icon, name, text, fn) =>
-      h('button.role', { type: 'button', onclick: fn }, h('i', {}, icon), h('b', {}, name), h('em'), h('small', {}, text));
-    this.panel(
-      'Practice gym',
-      'No clock, no crowd. The gym is also open during a game day, upstairs',
-      [
-        h('h3', {}, 'Playground games'),
-        h(
-          'div.roles',
-          {},
-          COURT.map(([k, icon, name, text]) => card(icon, name, text, () => this.practice(k))),
-        ),
-        h('h3', {}, 'Training'),
-        h(
-          'div.roles',
-          {},
-          card('🎯', 'Skills drills', 'Shooting rack, passing, defense, free throws', () => this.practice()),
-        ),
-      ],
-      null,
-      { cls: 'wide' },
-    );
-  },
   contestPick(type) {
     const R = this.rosters[this.sel.mine];
     const skill = type === 'three' ? 'threePointer' : 'drivingDunk';
@@ -552,6 +526,7 @@ export const modes = {
     ev.over = 1;
     this.day.live = false;
     const again = () => (ev.type === 'clutch' ? this.startClutch(ev.c, ev.borrow) : this.startContest(ev.type, ev.i));
+    if (ev.type === 'pickup') return this.pickupDone();
     const leave = () => this.goHome().then(() => this.contests());
     if (ev.type !== 'clutch') {
       const fan = ev.type === 'fan' && FANS.find(f => f.k === ev.i),

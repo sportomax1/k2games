@@ -642,14 +642,14 @@ export class Hype extends MascotLive {
     if (this.job && !this.job.over && this.job.k !== 'rows') this.next();
   }
   get kinds() {
-    return this.tee3 ? ['rows'] : this.S.phase === 'timeout' ? ['flag'] : ['rows', 'five', 'rows', 'flag', 'dance'];
+    return this.tee3 ? ['rows'] : this.S.phase === 'timeout' ? ['flag', 'trick'] : ['rows', 'five', 'rows', 'flag', 'dance'];
   }
   get signs() {
-    return { five: '🥁 Hand out sticks', rows: '👕 They want shirts', flag: '🚩 Flag run', dance: '🕺 Lead a dance' };
+    return { five: '🥁 Hand out sticks', rows: '👕 They want shirts', flag: '🚩 Flag run', trick: '🎩 Trick shot', dance: '🕺 Lead a dance' };
   }
   event(e) {
     // A timeout belongs to you: drop everything and take the floor.
-    if (e.k === 'timeout' && this.job?.k !== 'flag') this.next();
+    if (e.k === 'timeout' && !['flag', 'trick'].includes(this.job?.k) && !this.tk) this.next();
   }
   rig(J) {
     const c = this.m.arena.color;
@@ -733,6 +733,7 @@ export class Hype extends MascotLive {
     if (J.k === 'rows') return [`Fire shirts into the ${J.row}`, 'Let go in the green'];
     if (J.k === 'flag') return [J.open ? 'Timeout! Run the flag round the floor' : 'Run the flag along the rail', `${J.i} of ${J.pts.length}`];
     if (J.k === 'five') return ['Run along the line and hand out noise sticks', `${J.n} of 6`];
+    if (J.k === 'trick') return [`Timeout! ${J.tk?.name} from the spot`, 'Let go in the green'];
     return ['Get there and dance on the beat', '●'.repeat(1 + (Math.floor(this.t * 2) % 4))];
   }
   slap(a) {

@@ -475,6 +475,7 @@ export class World extends Floor {
     this.pickGame = this.ride1 = null;
     this.app.swapVenue(v, 1);
     this.v = v;
+    if (v.lanes) v.lanes.w = this;
     this.room = k;
     this.from = n;
     this.away1 = 0;
@@ -513,14 +514,23 @@ export class World extends Floor {
       if (clear) this.thru = 0;
       // Through the scanners on the way in.
       if (this.room === 'gate') {
+        if (this.scan < -1.6 && this.z >= -1.6 && this.v.lanes?.stops(this)) {
+          this.z = -1.85;
+          this.vz = 0;
+          this.goal2 = null;
+          if (!(this.cutT > this.t)) this.ui.toast('“Back of the line, please. The green one is shortest”', 'bad');
+          this.cutT = this.t + 3;
+        }
         if (this.scan < -1.6 && this.z >= -1.6) {
           this.v.light?.(
             [-3.4, 0, 3.4].reduce((a, x, i, L) => (Math.abs(x - this.x) < Math.abs(L[a] - this.x) ? i : a), 0),
             0,
           );
           this.au.tone(980, 0.09, { v: 0.12 });
-          if (!this.cleared) this.ui.toast(this.role === 'fan' ? '“All clear. Enjoy the game”' : '“All clear. Have a good shift”', 'good');
+          if (!this.cleared && !this.lined)
+            this.ui.toast(this.role === 'fan' ? '“All clear. Enjoy the game”' : '“All clear. Have a good shift”', 'good');
           this.cleared = 1;
+          this.lined?.();
         }
         this.scan = this.z;
       }

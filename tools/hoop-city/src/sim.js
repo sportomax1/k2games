@@ -183,6 +183,8 @@ export class Sim {
     return this.rec(p).st;
   }
   dir(t) {
+    // Half court: everybody shoots at the same basket.
+    if (this.o.half) return 1;
     return (t === 0 ? 1 : -1) * (this.S.dirFlip ? -1 : 1);
   }
   // Human controllers. The first always plays for team 0; the second (local
@@ -314,8 +316,10 @@ export class Sim {
   possession(t) {
     const S = this.S;
     if (S.poss !== t) S.changes = (S.changes || 0) + 1;
+    // Half court: win the ball off them and it has to go back past the arc first.
+    S.clear = this.o.half && S.phase === 'live' && S.poss !== t ? 1 : 0;
     S.poss = t;
-    S.shot = 24;
+    S.shot = this.pick ? 16 : 24;
     S.crossed = false;
     S.pl.forEach(p => (p.paint = 0));
     this.snap();
@@ -326,11 +330,13 @@ export class Sim {
     if (S.phase === 'final' || S.phase === 'break') return;
     this.possession(t);
     this.subs();
+    // Half court has no baseline pass: check it up at the top.
+    if (this.o.half) spot = { x: C.RX - 8.8, z: 0, any: 1 };
     S.phase = 'inbound';
     S.ph = 0;
     S.spot = spot;
-    const L = S.pl.filter(p => p.t === t);
-    let b = L[3];
+    const L = S.pl.filter(p => p.t === t && !p.off);
+    let b = this.o.half ? L[0] : L[3];
     if (!spot.any)
       b = L.slice(1)
         .sort((a, c) => hyp(a.x - spot.x, a.z - spot.z) - hyp(c.x - spot.x, c.z - spot.z))
@@ -340,7 +346,7 @@ export class Sim {
     S.ball.owner = S.inb;
     L.forEach(p => (p.act = null));
     if (this.nets) return;
-    for (const c of this.humans) S[c.k] = this.lock ?? c.t * 5 + (c.t === t ? 0 : b.s ? 0 : 1);
+    for (const c of this.humans) S[c.k] = this.lock ?? c.t * 5 + (this.pick ? (c.t === t && this.o.half ? b.s : 0) : c.t === t ? 0 : b.s ? 0 : 1);
     const h = this.humans;
     if (h[1] && h[1].t === h[0].t) S.active2 = S.active ? 0 : b.s === 1 && t === 0 ? 2 : 1;
   }
@@ -398,6 +404,7 @@ export class Sim {
     return true;
   }
   subs() {
+    if (this.pick) return;
     const q = this.queue;
     this.queue = [];
     q.forEach(s => this.sub(s.t, s.slot, s.r));
@@ -495,6 +502,8 @@ export class Sim {
     else if (this.isThree(p)) b = x(r.threePointer, 0.38, 0.0048) - con * 0.31 - Math.max(0, d - 7.4) * 0.065;
     else b = x(r.midrange, 0.405, 0.005) - con * 0.3 - Math.max(0, d - 3) * 0.01;
     b += (e - 0.8) * 0.1;
+    // With nobody to pass to, the defender knows it is coming.
+    if (this.pick < 4) b -= (4 - this.pick) * 0.055;
     if (this.S.q >= this.periods && this.S.clock < 40) b += (r.clutch - 80) * 0.003;
     b += kind === 'dunk' ? 0 : (q - 0.6) * 0.42 + this.heat(p) * 0.035;
     if (kind !== 'dunk') {
@@ -525,8 +534,9 @@ export class Sim {
   shootStart(p, user, oop) {
     const S = this.S,
       d = this.rimD(p),
-      r = this.R(p),
-      dx = this.dir(p.t) * C.RX - p.x,
+      r = this.R(p);
+    if (S.clear) return void (user && this.ev('takeback', { p: this.idx(p) }));
+    const dx = this.dir(p.t) * C.RX - p.x,
       dz = -p.z,
       sp = hyp(p.vx, p.vz),
       toward = sp > 0.6 ? (p.vx * dx + p.vz * dz) / (sp * d) : 0;
@@ -696,7 +706,8 @@ export class Sim {
     const sh = (b.sh = {
       p: this.idx(p),
       t: p.t,
-      pts: three ? 3 : 2,
+      pts: (three ? 3 : 2) - (this.o.ones ? 1 : 0),
+      three,
       made,
       foul: foul ? this.idx(foul) : -1,
       kind: s.kind,
@@ -771,7 +782,7 @@ export class Sim {
     if (sh.made) {
       const st = this.st(p);
       st.fgm++;
-      if (sh.pts === 3) st.tpm++;
+      if (sh.three) st.tpm++;
       if (S.passer >= 0 && S.pl[S.passer].t === sh.t) {
         this.st(S.pl[S.passer]).ast++;
       }
@@ -790,7 +801,8 @@ export class Sim {
         late: S.clock <= 0,
       });
       this.streak(p, true);
-      if (F) {
+      if (this.o.target && S.score[sh.t] >= this.o.target) this.dead('score', { f: 'finish', a: [] }, 1.6);
+      else if (F) {
         this.foul(F, p, true, 1);
       } else {
         const o = 1 - sh.t;
@@ -1006,7 +1018,7 @@ export class Sim {
   }
   // Somebody who can finish above the rim, close to it, with room: throw it up there.
   lobTo(p, to, d) {
-    if (this.S.phase !== 'live' || d < 3 || d > 11 || this.rimD(p) < 3.4 || to.y > 0.02 || to.stun > 0) return false;
+    if (this.S.phase !== 'live' || this.S.clear || d < 3 || d > 11 || this.rimD(p) < 3.4 || to.y > 0.02 || to.stun > 0) return false;
     const R = this.R(to);
     return Math.max(R.drivingDunk, R.standingDunk) > 74 && this.rimD(to) < 4.4 && this.rimD(to) > 0.7 && this.open(to) > 0.95 && this.rnd() < 0.45;
   }
@@ -1014,7 +1026,7 @@ export class Sim {
     let best = null,
       m = -9;
     for (const q of this.S.pl)
-      if (q.t === p.t && q !== p) {
+      if (q.t === p.t && q !== p && !q.off) {
         const dx = q.x - p.x,
           dz = q.z - p.z,
           d = hyp(dx, dz) || 1;
@@ -1153,8 +1165,8 @@ export class Sim {
       this.take(c, c.t * 5 + a);
       return;
     }
-    const L = S.pl.filter(q => q.t === c.t && !this.human(q)).sort((x, y) => hyp(x.x - b.x, x.z - b.z) - hyp(y.x - b.x, y.z - b.z));
-    S[c.k] = this.idx(L[0]);
+    const L = S.pl.filter(q => q.t === c.t && !q.off && !this.human(q)).sort((x, y) => hyp(x.x - b.x, x.z - b.z) - hyp(y.x - b.x, y.z - b.z));
+    if (L.length) S[c.k] = this.idx(L[0]);
   }
   jump(p, k) {
     if ((p.act && !['guard'].includes(p.act)) || p.y > 0.05 || p.cd > 0) return;
@@ -1410,13 +1422,23 @@ export class Sim {
     p.tz = S.spot.z;
     p.sp = 0.85;
     if (at) p.face = Math.atan2(-Math.sign(S.spot.x) * (Math.abs(S.spot.x) > C.L ? 1 : 0), Math.abs(S.spot.z) > C.W ? -Math.sign(S.spot.z) : 0);
+    if (this.o.half) {
+      if ((at && S.ph > 1.3) || S.ph > 4) {
+        S.phase = 'live';
+        S.ph = 0;
+        p.act = null;
+        this.give(p);
+        this.ev('check', { p: S.inb });
+      }
+      return;
+    }
     if (at || S.ph > 3) {
       S.rdy = (S.rdy || 0) + 1 / 60;
       if (p.act !== 'hold' && !p.act) this.act(p, 'hold');
       const u = this.humans.some(c => c.t === S.poss);
       if (S.ph > (u ? 3.4 : 1.1)) {
         S.rdy = 0;
-        const L = S.pl.filter(q => q.t === p.t && q !== p),
+        const L = S.pl.filter(q => q.t === p.t && q !== p && !q.off),
           g = this.open(L[0]) > 1 || L[0] === p ? L[0] : this.bestPass(p);
         this.pass(p, g);
       }
@@ -1487,6 +1509,28 @@ export class Sim {
       p.z = z;
     });
     this.inbound(t, { x: 0, z: -(C.W + 0.35) });
+  }
+  // A pickup game: n a side, half or full court, ones and twos, first to a number.
+  // me, foe: who starts, by place in the roster.
+  pickup({ n = 5, half = true, target = 11, me = 0, foe = 0 }) {
+    const S = this.S;
+    this.pick = n;
+    Object.assign(this.o, { half, target, ones: true, fouls: false, shotClock: true, backcourt: false, defense: 'man', oppDefense: 'man' });
+    this.held = true;
+    S.pl.forEach(p => {
+      const lead = p.t ? foe : me;
+      // Your pick takes the first spot, the usual starters fill in behind.
+      p.r = p.s ? [0, 1, 2, 3, 4, 5].filter(r => r !== lead)[p.s - 1] : lead;
+      S.lineup[p.t][p.s] = p.r;
+      p.off = p.s >= n;
+      [p.x, p.z] = p.off ? [60 + p.s + p.t * 5, 60] : this.spotXZ(p.t, 6 + (p.t ? 0 : 2.4), SPOTS.normal[p.s][1] * 0.8);
+    });
+    this.inbound(this.rnd() < 0.5 ? 0 : 1, { x: 0, z: -(C.W + 0.35) });
+  }
+  finish() {
+    this.S.phase = 'final';
+    this.S.ph = 0;
+    this.ev('final', { q: this.S.q });
   }
   // Drop straight into a moment: {q, clock, score, poss, tf, energy}
   scenario(o) {
@@ -1643,6 +1687,10 @@ export class Sim {
           this.violation('oob', o);
           return;
         }
+        if (S.clear && this.isThree(o)) {
+          S.clear = 0;
+          this.ev('cleared', { p: b.owner });
+        }
         const u = o.x * this.dir(o.t);
         if (u > 0.3) S.crossed = true;
         if (this.o.backcourt && S.crossed && u < -0.25) this.violation('backcourt', o);
@@ -1774,7 +1822,7 @@ export class Sim {
         b.vz *= 0.82;
       }
       if (S.phase !== 'live') return;
-      if (Math.abs(b.x) > C.L + 0.1 || Math.abs(b.z) > C.W + 0.1) {
+      if (Math.abs(b.x) > C.L + 0.1 || Math.abs(b.z) > C.W + 0.1 || (this.o.half && b.x < -0.6)) {
         const o2 = 1 - (b.last ?? S.poss),
           k = Math.abs(b.x) > C.L;
         this.ev('violation', { type: 'oob', team: b.last, loose: 1 });
@@ -1834,6 +1882,7 @@ export class Sim {
     const S = this.S,
       b = S.ball;
     for (const p of S.pl) {
+      if (p.off) continue;
       const i = this.idx(p),
         R = this.R(p),
         rec = this.rec(p),
@@ -1976,7 +2025,7 @@ export class Sim {
       if (face != null) p.ang += wrap(face - p.ang) * Math.min(1, dt * 10);
       const inb = S.phase === 'inbound' && i === S.inb,
         lim = S.phase === 'live' && this.owner === p && user ? 0.3 : S.phase === 'timeout' ? 2.4 : inb ? 0.7 : 0.1;
-      p.x = cl(p.x, -C.L - lim, C.L + lim);
+      p.x = cl(p.x, this.o.half ? -0.4 : -C.L - lim, C.L + lim);
       p.z = cl(p.z, -C.W - lim, C.W + lim);
       p.face = null;
     }
@@ -2011,7 +2060,7 @@ export class Sim {
         const off = S.next?.f === 'inbound' ? S.next.a[0] : T;
         const [x, z] =
           p.t === off
-            ? this.spotXZ(p.t, 13 + p.s * 1.2, SPOTS.normal[p.s][1] * 0.75)
+            ? this.spotXZ(p.t, this.o.half ? 7.6 : 13 + p.s * 1.2, SPOTS.normal[p.s][1] * 0.75)
             : this.spotXZ(1 - p.t, 5 + (p.s % 3), SPOTS.normal[p.s][1] * 0.6);
         p.tx = x;
         p.tz = z;
@@ -2023,8 +2072,8 @@ export class Sim {
     const play = T === 0 ? this.o.play : 'normal',
       tempo = T === 0 ? this.o.tempo : 1,
       spots = SPOTS[play] || SPOTS.normal,
-      mine = S.pl.filter(p => p.t === T),
-      foe = S.pl.filter(p => p.t === D);
+      mine = S.pl.filter(p => p.t === T && !p.off),
+      foe = S.pl.filter(p => p.t === D && !p.off);
     S.rot = (S.rot || 0) + dt;
     if (S.rot > (play === 'cut' ? 2.4 : 4.2)) {
       S.rot = 0;
@@ -2067,7 +2116,7 @@ export class Sim {
       } else if (o && o.drive > 0 && p.spot === 4) sv = -Math.sign(o.z * this.dir(T) || 1) * 3;
       let [x, z] = this.spotXZ(T, su, sv);
       p.sp = p.cut > 0 ? 0.95 : 0.62 * tempo;
-      if (S.phase === 'inbound') {
+      if (S.phase === 'inbound' && !this.o.half) {
         if (p === mine[0] || (p === mine[1] && S.inb === this.idx(mine[0]))) {
           const s = S.spot;
           x = cl(s.x, -10.5, 10.5);
@@ -2228,7 +2277,7 @@ export class Sim {
       for (let j = i + 1; j < 10; j++) {
         const p = L[i],
           q = L[j];
-        if (p.t !== q.t || p.scr > 0 || q.scr > 0) continue;
+        if (p.t !== q.t || p.off || q.off || p.scr > 0 || q.scr > 0) continue;
         const dx = q.tx - p.tx,
           dz = q.tz - p.tz,
           d = hyp(dx, dz);
@@ -2253,6 +2302,16 @@ export class Sim {
       return;
     }
     p.think -= dt;
+    // Out past the arc first, away from whoever is chasing.
+    if (S.clear) {
+      const a = Math.atan2(p.z, C.RX - p.x) * 0.8,
+        w = 8.3;
+      p.tx = C.RX - Math.cos(a) * w;
+      p.tz = cl(Math.sin(a) * w, -6.6, 6.6);
+      p.sp = 0.95;
+      p.drive = 0;
+      return;
+    }
     const adv = p.x * d,
       urg = cl(1 - Math.min(S.shot, S.clock) / 14);
     if (adv < 4.5 && !p.drive) {
@@ -2278,7 +2337,7 @@ export class Sim {
     let best = null,
       bv = ev + 0.16 + (this.rnd() - 0.5) * 0.2;
     for (const q of S.pl)
-      if (q.t === p.t && q !== p && q.x * d > -1) {
+      if (q.t === p.t && q !== p && !q.off && q.x * d > -1) {
         const c2 = this.contest(q)[0],
           three2 = this.isThree(q),
           v =

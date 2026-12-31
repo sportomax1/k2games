@@ -724,7 +724,13 @@ export class Human {
     this.meshes.jersey.material.map = this.jerseyTex;
   }
   dispose() {
-    if (!this.o.cache) for (const m of Object.values(this.meshes)) m.geometry.dispose();
+    if (!this.o.cache)
+      for (const { geometry: g } of Object.values(this.meshes)) {
+        // Everybody shares these: throwing them out would take a piece of somebody else along.
+        for (const k of ['uv', 'skinIndex', 'skinWeight']) g.deleteAttribute(k);
+        g.setIndex(null);
+        g.dispose();
+      }
     this.jerseyTex?.dispose();
     this.meshes.body.material.dispose();
     this.skeleton.dispose();

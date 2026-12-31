@@ -518,7 +518,9 @@ export class GateShift extends Walk {
     });
     this.trail = new Trail(0.95);
     this.seed = Math.floor(Math.random() * 60);
-    this.L = [-3.4, 0, 3.4].map((x, i) => ({ x, i, g: null, t: i * 0.8 }));
+    this.L = [-3.4, 0, 3.4].map((x, i) => ({ x, i, g: null, t: i * 0.8, q: [] }));
+    this.goal = 'Guests pick the shortest line. Check each one, then act on what you find.';
+    this.inT = 0;
     this.L.forEach(l =>
       this.spot({
         x: l.x,
@@ -670,15 +672,51 @@ export class GateShift extends Walk {
       }),
     );
   }
+  // People come in off the plaza and join whichever line is shortest.
+  arrive1(dt) {
+    if ((this.inT -= dt) > 0) return;
+    this.inT = 1.1 + Math.random() * 1.5;
+    const n = l => l.q.length + (l.g ? 1 : 0),
+      most = { high: 4, med: 3, low: 2 }[this.app.q] || 3,
+      l = [...this.L].sort((a, b) => n(a) - n(b) || Math.random() - 0.5)[0];
+    if (n(l) >= most) return;
+    const a = this.v.actor(npc(this.seed++));
+    a.at(Math.random() - 0.5, -9.8, 0);
+    a.on = -1;
+    l.q.push(a);
+  }
+  // Everybody waiting stands one behind the other, and moves up when there is room.
+  queues(dt) {
+    this.arrive1(dt);
+    for (const l of this.L)
+      l.q.forEach((a, i) => {
+        if (a.on === i) return void (a.path.length || a.play(['phone', 'fold', 'hips'][(i + l.i) % 3], {}, true));
+        a.a.stop();
+        const z = -3.2 - i * 0.85;
+        a.go(
+          a.on < 0
+            ? [
+                [l.x, -8.9],
+                [l.x, z],
+              ]
+            : [[l.x, z]],
+          2.6,
+          q => (q.yaw = 0),
+        );
+        a.on = i;
+      });
+  }
   run(dt) {
     this.trail.walk(this.x, this.z);
     this.trail.people(4.6);
+    this.queues(dt);
     for (const l of this.L) {
       if (!l.g) {
-        if ((l.t -= dt) > 0) continue;
+        if ((l.t -= dt) > 0 || !l.q.length || l.q[0].path.length) continue;
         const r = Math.random(),
           k = r < 0.4 ? 0 : r < 0.66 ? 1 : r < 0.84 ? 2 : 3,
-          a = this.v.actor(npc(this.seed++));
+          a = l.q.shift();
+        a.a.stop();
         l.t = 1;
         l.g = {
           a,
@@ -690,7 +728,7 @@ export class GateShift extends Walk {
               ? pickOne(['already used', 'wrong date', 'not found'])
               : pickOne(['I can’t find my kids', 'Which way to the ramp?', 'I feel dizzy']),
         };
-        a.at(l.x, -9.5, 0).go([[l.x, -2.35]], 3.2, q => {
+        a.go([[l.x, -2.35]], 2.4, q => {
           q.yaw = 0;
           l.g.here = true;
           this.pins();

@@ -310,6 +310,123 @@ export const ACTIONS = {
       p.le = 1.4;
     }
   },
+  // ---- trick shots. o.c: 0..1 winding up; o.r: seconds since the ball left
+  behindback(p, t, a, o) {
+    const c = clamp(o.c ?? 0),
+      r = o.r ?? -1,
+      u = r >= 0 ? 1 : ss(0.1, 0.8, c),
+      f = r >= 0 ? ss(0, 0.12, r) : 0,
+      h = 1 - ss(0.5, 0.8, Math.max(0, r));
+    p.hy -= 0.14 - 0.1 * f;
+    p.sx += 0.2 - 0.12 * f;
+    // The chest opens to the ball side, then whips back round.
+    p.sy = lerp(-0.7 * bump(u, 0, 0.45, 0.6, 1), 0.45, f) * h;
+    p.nx = -0.2;
+    const x = K(u, 0, -0.2, 0.4, -0.42, 0.75, -0.12, 1, 0.16),
+      y = K(u, 0, 1.12, 0.4, 0.98, 1, 1.06),
+      z = K(u, 0, 0.32, 0.4, -0.05, 0.7, -0.27, 1, -0.24);
+    if (r < 0 && u < 0.16) hands2(p, a, x, y, z);
+    else {
+      p.rtx = lerp(x - 0.05, 0.14, f);
+      p.rty = lerp(y - 0.04, 1.3, f);
+      p.rtz = lerp(z + 0.02, -0.2, f);
+      p.wr = h;
+      p.rt = 1.2;
+      p.rc = 0.35;
+      p.lax = -0.5 - 0.5 * f;
+      p.laz = 0.75;
+      p.le = 0.5;
+      a.ball = [lerp(x, 0.34, f), lerp(y, 1.5, f), lerp(z, -0.05, f)];
+    }
+    p.lfz += 0.12;
+    p.rfz -= 0.1;
+  },
+  overhead(p, t, a, o) {
+    const c = clamp(o.c ?? 0),
+      r = o.r ?? -1,
+      u = r >= 0 ? 1 : c,
+      dip = bump(c, 0, 0.3, 0.42, 0.72) * (r < 0),
+      f = r >= 0 ? ss(0, 0.14, r) : 0,
+      h = 1 - ss(0.55, 0.9, Math.max(0, r)),
+      up = ss(0.4, 0.82, u);
+    p.hy -= 0.3 * dip;
+    p.sx += 0.5 * dip - 0.3 * up * h;
+    p.nx = -0.55 * up * h;
+    hands2(p, a, 0, lerp(lerp(1.1, 0.72, dip), 2.12, up), lerp(0.36, -0.02, up) - 0.26 * f, h);
+    p.lfp = p.rfp = 0.4 * up * h;
+  },
+  granny(p, t, a, o) {
+    const c = clamp(o.c ?? 0),
+      r = o.r ?? -1,
+      dip = r >= 0 ? 0 : bump(c, 0, 0.42, 0.5, 0.82),
+      up = r >= 0 ? 1 : ss(0.5, 0.85, c),
+      f = r >= 0 ? ss(0, 0.16, r) : 0,
+      h = 1 - ss(0.6, 0.95, Math.max(0, r));
+    p.hy -= 0.34 * dip;
+    p.sx += 0.55 * dip - 0.06 * up;
+    p.nx = -0.2 * dip - 0.12 * up;
+    p.lk = p.rk = 0.5 * dip;
+    p.lfx += 0.12;
+    p.rfx -= 0.12;
+    hands2(p, a, 0, lerp(lerp(1.05, 0.5, dip), 1.55, up) + 0.45 * f, lerp(lerp(0.38, 0.2, dip), 0.55, up), h);
+  },
+  floorshot(p, t, a, o) {
+    const c = clamp(o.c ?? 0),
+      r = o.r ?? -1,
+      u = r >= 0 ? 1 : ss(0.15, 0.7, c),
+      f = r >= 0 ? ss(0, 0.12, r) : 0,
+      h = 1 - ss(0.45, 0.75, Math.max(0, r));
+    p.hy -= 0.06 + 0.16 * f * h;
+    p.sx += 0.1 + 0.4 * f * h - 0.1 * u * (1 - f);
+    hands2(p, a, 0, lerp(lerp(1.2, 1.85, u), 0.95, f), lerp(lerp(0.36, 0.25, u), 0.62, f), h);
+  },
+  chairshot(p, t, a, o) {
+    ACTIONS.shoot(p, t, a, { ...o, air: 0, fade: 0 });
+    a.sit = 1;
+    p.hy = 0;
+    p.lfp = p.rfp = 0;
+    p.lty -= 0.44;
+    p.rty -= 0.44;
+    if (a.ball) a.ball[1] -= 0.44;
+  },
+  dropkick(p, t, a, o) {
+    const c = clamp(o.c ?? 0),
+      r = o.r ?? -1,
+      dn = r >= 0 ? 1 : ss(0.45, 0.85, c),
+      wind = r >= 0 ? 0 : bump(c, 0.2, 0.55, 0.62, 0.95),
+      f = r >= 0 ? ss(0, 0.13, r) * (1 - ss(0.45, 0.85, r)) : 0;
+    if (r < 0) hands2(p, a, -0.1, lerp(1.1, 0.62, dn), lerp(0.42, 0.55, dn), 1 - ss(0.3, 0.8, dn));
+    p.sx += 0.18 * dn - 0.4 * f;
+    p.rfz -= 0.42 * wind;
+    p.rfy += 0.22 * wind + 0.95 * f;
+    p.rfz += 0.75 * f;
+    p.rfp = 0.5 * wind + 0.4 * f;
+    p.lax = 0.3 * f;
+    p.laz = 0.8 * dn;
+    p.raz = -0.8 * dn;
+    p.le = p.re = 0.35;
+  },
+  // Both arms out, small steps under a load on the head. o.k: which way it is going, -1..1
+  balance(p, t, a, o) {
+    const k = o.k || 0,
+      s = sin(t * 3.1) * 0.04;
+    p.hrz = -0.1 * k;
+    p.sz = 0.16 * k;
+    p.hy -= 0.05 + Math.abs(k) * 0.07;
+    p.laz = 1.35 + 0.35 * k + s;
+    p.raz = -1.35 + 0.35 * k + s;
+    p.le = p.re = 0.2;
+    p.lfx += 0.06;
+    p.rfx -= 0.06;
+    // On one leg, for the brave.
+    if (o.leg) {
+      const u = ss(0, 0.4, o.leg);
+      p.rfy += 0.42 * u;
+      p.rfz -= 0.12 * u;
+      p.rfp = 0.5 * u;
+      p.rk = 0.6 * u;
+    }
+  },
   pass(p, t, a, o) {
     const e = ss(0.05, 0.17, t),
       b = ss(0.3, 0.55, t);

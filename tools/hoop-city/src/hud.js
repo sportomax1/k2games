@@ -145,7 +145,9 @@ export const hudMixin = {
             'div.t' + (S.poss === t && S.phase !== 'idle' ? '.poss' : ''),
             { style: `--c:${css(m.kits[t].court)}` },
             h('span', {}, abbr(m.clubs[t])),
-            h('small', { title: 'Timeouts left, team fouls' }, h('i', {}, '●'.repeat(S.to[t])), h('span', {}, b ? 'BONUS' : `Fouls ${S.tf[t]}`)),
+            this.sim.pick
+              ? ''
+              : h('small', { title: 'Timeouts left, team fouls' }, h('i', {}, '●'.repeat(S.to[t])), h('span', {}, b ? 'BONUS' : `Fouls ${S.tf[t]}`)),
             h('b', {}, String((m.posted || S.score)[t])),
           );
         },

@@ -56,8 +56,8 @@ export const showMixin = {
   poseWarmup(user) {
     this.pose('warm', S => {
       if (user) {
-        S.pl[0].x = 60;
-        S.pl[0].z = 60;
+        // 2: the whole team is busy with its own warm-up.
+        for (let i = 0; i < (user === 2 ? 5 : 1); i++) S.pl[i].x = S.pl[i].z = 60;
       }
       this.posed.user = user;
       if (user) this.match.showRefs = false;
@@ -83,7 +83,7 @@ export const showMixin = {
     // layup lines: a moving loop past each rim
     if (this.posed?.mode !== 'warm') return;
     this.sim.S.pl.forEach((p, i) => {
-      if (!i && this.posed.user) return;
+      if (this.posed.user && i < (this.posed.user === 2 ? 5 : 1)) return;
       const d = i < 5 ? (this.posed.user ? -1 : 1) : this.posed.user ? -1 : -1,
         u = (this.time * 0.085 + i * 0.2 + (i > 4 ? 0.1 : 0)) % 1,
         Q = [
@@ -231,7 +231,7 @@ export const showMixin = {
       if (e.k === 'score') {
         const hm = e.team === H,
           big = e.kind === 'dunk' || e.pts === 3;
-        hm ? A.roar(big ? 1 : 0.55) : A.aww();
+        if (!this.sim.pick) hm ? A.roar(big ? 1 : 0.55) : A.aww();
       }
     }
     if (e.k === 'score' && msg) {
@@ -241,7 +241,7 @@ export const showMixin = {
         this.third(
           P.number,
           P.name,
-          `${e.kind === 'dunk' ? 'Dunk' : e.pts === 3 ? 'Three-pointer' : e.kind === 'layup' ? 'Layup' : 'Jumper'}  ·  ${st.pts} pts${a}`,
+          `${e.kind === 'dunk' ? 'Dunk' : e.pts === 3 ? 'Three-pointer' : this.sim.pick && e.pts === 2 ? 'Two-pointer' : e.kind === 'layup' ? 'Layup' : 'Jumper'}  ·  ${st.pts} pts${a}`,
           this.match.kits[e.team].court,
         );
       if (e.kind === 'dunk' && e.team === 0) {
@@ -288,6 +288,7 @@ export const showMixin = {
           oob: 'Out of bounds',
         }[e.type] || 'Violation',
       );
+    if (e.k === 'takeback') this.ui.toast('Take it back past the arc first');
     if (e.k === 'block') this.ui.toast(`Blocked by ${P.name.split(' ').pop()}`, S.pl[e.p].t === 0 ? 'good' : '');
     if (e.k === 'steal') this.ui.toast(`Steal, ${P.name.split(' ').pop()}`, S.pl[e.p].t === 0 ? 'good' : '');
     if (e.k === 'timeout' && this.shift?.role !== 'coach') this.ui.toast('Timeout');

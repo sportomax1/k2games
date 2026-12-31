@@ -63,6 +63,12 @@ the files in `src/`, then rebuild:
 - `rafters.js`: each club's made-up history (Hall of Famers, titles) and the banners that show it over
   the court. Winning a season hangs one of your own. `fancontest.js`: the fan contests, at halftime
   as a fan or from the Contests menu.
+- `gym.js`: the practice gym menu and pickup games, 1 on 1 to 5 on 5 (rules in `Sim.pickup`).
+- `workout.js`: the team warm-up before a game (six short drills) and `Crew`, the coach and rebounder who
+  are there whenever you practice.
+- `tricks.js`: every trick shot: pose, odds, ball path and props. Shared by PIG, HORSE, the mascot and the hype crew.
+- `acts.js`: halftime acts (trick-shot show, plate stacking), and the trick the mascot does at timeouts.
+- `lanes.js`: lines at the security entrance. Everybody joins the shortest one.
 - `quick.js`: Jump in (pick a mood, play at once; a mood borrows settings through `borrow` and never
   saves them), today's challenge (same job for everyone, kept on the device) and the share text.
 - `rank.js`: experience and rank per job, and the one line of advice in the shift report.
