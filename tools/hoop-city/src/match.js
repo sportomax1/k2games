@@ -13,12 +13,12 @@ const EAR = new T.Vector3(),
   EAR2 = new T.Vector3();
 // What the bench does about it.
 const BENCH = {
-  dunk: ['jumpjoy', 'flex', 'handsup', 'armsout', 'fistpump'],
+  dunk: ['jumpjoy', 'capjoy', 'flex', 'handsup', 'armsout', 'fistpump'],
   poster: ['jumpjoy', 'armsout', 'point', 'handsup', 'flex'],
-  three: ['threes', 'threes', 'handsup', 'fistpump', 'clap'],
+  three: ['threes', 'capjoy', 'threes', 'handsup', 'fistpump', 'clap'],
   ankle: ['point', 'armsout', 'jumpjoy', 'shush', 'handsup'],
   block: ['flex', 'chest', 'fistpump', 'armsout', 'clap'],
-  buzzer: ['jumpjoy', 'handsup', 'jumpjoy', 'armsout', 'fistpump'],
+  buzzer: ['capjoy', 'jumpjoy', 'handsup', 'jumpjoy', 'armsout', 'fistpump'],
   fire: ['clap', 'threes', 'handsup', 'fistpump', 'clap'],
 };
 const UP = new T.Vector3(0, 1, 0),
@@ -348,7 +348,10 @@ export class Match {
         // A couple of them spill out toward the floor.
         const out = bu?.big && i % 3 === 0 ? 0.55 : 0;
         m.so = lerp(m.so || 0, up ? out : 0, Math.min(1, dt * 5));
-        const hop = up && bu.big && (i + bu.n) % 2 ? Math.abs(Math.sin((bu.a + i * 0.13) * 7.5)) * 0.2 * m.su * clamp((bu.T - bu.a) * 1.5) : 0;
+        const hop =
+          up && bu.big && (i + bu.n) % 2 && m.a.action !== 'capjoy'
+            ? Math.abs(Math.sin((bu.a + i * 0.13) * 7.5)) * 0.2 * m.su * clamp((bu.T - bu.a) * 1.5)
+            : 0;
         m.h.root.position.set(st[0], hop, st[1] + 0.08 + m.su * 0.34 + m.so);
         m.a.y = hop;
         m.h.root.rotation.y = 0;

@@ -3,6 +3,7 @@
 // current action writes over it, channels are smoothed, then legs and arms are
 // solved with two-bone IK so feet stay planted and hands stay on the ball.
 import * as T from 'three';
+import { TR, CH, DATA } from './mocap.js';
 
 const KEYS = [
   'hx',
@@ -56,6 +57,47 @@ const KEYS = [
   'cl',
   'cr',
 ];
+// ---- captured movement (see bake/mocap.mjs)
+const unpack = b => {
+  const s = atob(b),
+    u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return Float32Array.from(new Int16Array(u.buffer), v => v / 5000);
+};
+const GAIT = [DATA.gait.walk, DATA.gait.run].map(g => ({ t: unpack(g.t), f: unpack(g.f) }));
+// Channel k of a stride at phase u, r of the way from the walk to the run.
+const stride = (k, u, r) => {
+  const x = (u - Math.floor(u)) * 32,
+    i = Math.floor(x) % 32,
+    f = x - Math.floor(x),
+    o = TR.indexOf(k) * 32,
+    [a, b] = GAIT.map(g => g.t[o + i] + (g.t[o + ((i + 1) % 32)] - g.t[o + i]) * f);
+  return a + (b - a) * r;
+};
+// The foot: c 0 height, 1 roll, 2 how far through the step; air 1 while it swings.
+const footAt = (air, u, c, r) => {
+  const x = Math.min(15.999, Math.max(0, u * 16)),
+    i = Math.floor(x),
+    o = (air * 17 + i) * 3 + c,
+    [a, b] = GAIT.map(g => g.f[o] + (g.f[o + 3] - g.f[o]) * (x - i));
+  return a + (b - a) * r;
+};
+const CLIPS = Object.fromEntries(Object.entries(DATA.clip).map(([k, c]) => [k, { n: c.n, v: unpack(c.b) }]));
+const captured = k => (p, t) => {
+  const c = CLIPS[k],
+    x = Math.min(c.n - 1.001, t * 15),
+    i = Math.floor(x),
+    f = x - i,
+    w = ss(0, 0.2, t) * (1 - ss((c.n - 1) / 15 - 0.25, (c.n - 1) / 15, t));
+  CH.forEach((n, j) => {
+    const a = c.v[i * CH.length + j],
+      v = a + (c.v[(i + 1) * CH.length + j] - a) * f;
+    // Hands are aimed outright and faded by weight; everything else blends from the resting pose.
+    p[n] = j < 21 ? lerp(p[n], v, w) : v;
+  });
+  p.wl = p.wr = w;
+  p.lc = p.rc = 0.5;
+};
 const FAST = new Set(['lfx', 'lfy', 'lfz', 'lfp', 'rfx', 'rfy', 'rfz', 'rfp']);
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -737,6 +779,7 @@ export const ACTIONS = {
     p.le = p.re = 0.2;
     p.nx = -0.2 * k;
   },
+  capjoy: captured('capjoy'),
   jumpjoy(p, t) {
     ACTIONS.handsup(p, t);
     const j = Math.abs(sin(t * 6.5));
@@ -1414,6 +1457,7 @@ function a_jump(p, y) {
   p.lfp = p.rfp = 0.5 * Math.min(1, y * 5);
 }
 export const ACTION_LEN = {
+  capjoy: (DATA.clip.capjoy.n - 1) / 15,
   pass: 0.55,
   catch: 0.3,
   steal: 0.5,
@@ -1536,6 +1580,9 @@ export class Animator {
       dz = v > 0.05 ? this.vz / v : 0,
       S = v * Tc * D;
     const fx = this.feet * lerp(1.25, 0.55, run * (1 - side)) + (def ? 0.06 : 0);
+    // Going forward, the stride is a captured one: cap is how much of it, gr from walk to run.
+    const cap = def || back ? 0 : act * clamp((dz - 0.55) * 3) * clamp(v / 1.1),
+      gr = ss(1.7, 4.4, v);
     for (const [f, s, off] of [
       ['lf', 1, 0],
       ['rf', -1, 0.5],
@@ -1556,6 +1603,15 @@ export class Animator {
         pt = lerp(0.55, 1.25, run) * (1 - ss(0.1, 0.75, u)) * (back ? 0 : 1) - 0.25 * ss(0.7, 1, u);
         if (def || side > 0.7) pt *= 0.3;
       }
+      if (cap > 0) {
+        const air = ph < D ? 0 : 1,
+          u = air ? (ph - D) / (1 - D) : ph / D;
+        if (air) {
+          a = lerp(a, footAt(1, u, 2, gr) * S, cap);
+          y = lerp(y, footAt(1, u, 0, gr), cap);
+        }
+        pt = lerp(pt, footAt(air, u, 1, gr), cap);
+      }
       p[f + 'x'] = s * fx + dx * a * act;
       p[f + 'z'] = dz * a * act + (this.stance === 'idle' ? s * 0.025 : 0) - 0.03;
       p[f + 'y'] = y * act * (turn > v ? 0.6 : 1);
@@ -1575,6 +1631,9 @@ export class Animator {
     p.sz = -dx * 0.1 * run - s1 * 0.03 * act;
     p.cl = p.cr = br * 0.01 + tired * br * 0.012;
     const sw = c1 * lerp(0.42, 0.95, run) * act * clamp(v / 1.2) * (0.35 + 0.65 * Math.abs(dz)) * Math.sign(dz || 1);
+    if (cap > 0)
+      for (const k of ['hx', 'hy', 'hrx', 'hry', 'hrz', 'sx', 'sy', 'sz'])
+        p[k] = lerp(p[k], stride(k, this.phase, gr) + (k === 'sx' ? br * 0.008 : 0), cap);
     // Weight goes into the push: lean into a start, sit back to brake, bank through a turn.
     const [ax, az] = this.acc,
       ln = this.action || this.dribble ? 0.6 : 1;
@@ -1596,6 +1655,17 @@ export class Animator {
     p.lt = 0.15;
     p.rt = -0.15;
     p.nx = -lerp(0.02, 0.12, run);
+    if (cap > 0) {
+      for (const [n, sg, o] of [
+        ['l', 1, 0],
+        ['r', -1, 0.5],
+      ]) {
+        p[n + 'ax'] = lerp(p[n + 'ax'], stride('ax', this.phase + o, gr), cap);
+        p[n + 'az'] = lerp(p[n + 'az'], sg * Math.max(0.1, stride('az', this.phase + o, gr)), cap);
+        p[n + 'e'] = lerp(p[n + 'e'], stride('e', this.phase + o, gr) + 0.45 * run, cap);
+      }
+      p.nx = lerp(p.nx, stride('nx', this.phase, gr), cap * 0.7);
+    }
     if (this.stance === 'idle' && !this.action) {
       p.hx += sin(this.t * 0.55) * 0.025;
       p.hrz += sin(this.t * 0.55) * 0.025;
