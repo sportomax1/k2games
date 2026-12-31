@@ -46,8 +46,12 @@ export class Sound {
 /* ---------- the booth ---------- */
 export class Booth {
   constructor(S) { this.s = S; this.last = {}; this.q = []; this.end = 0; this.pri = 0; this.pack = null; const y = window.speechSynthesis; if (y) { const f = () => this.pick(); f(); y.addEventListener?.('voiceschanged', f); }
-    fetch(new URL('./voice/index.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((j) => { this.idx = j; }).catch(() => {}); }
-  async load() { if (!this.idx || this.pack || !this.s.x) return; const P = {}; await Promise.all(Object.keys(this.idx.files).map(async (k) => { try { const b = await (await fetch(new URL('./voice/' + this.idx.files[k], import.meta.url))).arrayBuffer(); P[k] = await this.s.x.decodeAudioData(b); } catch { /* that voice falls back to speech synthesis */ } })); this.pack = P; }
+    this.ready = fetch(new URL('./voice/index.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((j) => { this.idx = j; }).catch(() => {}); }
+  /** Recorded clips: the shared phrases plus the name files of the two teams playing. Decoded at 24 kHz to keep memory low. */
+  async load(teams) {
+    await this.ready; if (!this.idx) return; const need = ['m', 'c', 'a', ...teams.map((i) => 't' + i)], old = this.pack || {}, P = {};
+    await Promise.all(need.map(async (k) => { try { P[k] = old[k] || await new OfflineAudioContext(1, 1, 24000).decodeAudioData(await (await fetch(new URL('./voice/' + this.idx.files[k], import.meta.url))).arrayBuffer()); } catch { /* lines that need this file fall back to speech synthesis */ } })); this.pack = P;
+  }
   get busy() { return performance.now() < this.end; }
   pick() { const v = (speechSynthesis.getVoices() || []).filter((q) => /^en/i.test(q.lang)), rank = (q) => (/natural|neural|premium|enhanced|siri/i.test(q.name) ? 6 : 0) + (/google/i.test(q.name) ? 3 : 0) + (/en[-_]GB/i.test(q.lang) ? 3 : 0) + (/ryan|thomas|daniel|arthur|oliver|male|guy|andrew|brian/i.test(q.name) && !/female/i.test(q.name) ? 2 : 0) - (/espeak|compact|albert|zarvox|bells|whisper|trinoids|fred|ralph|junior|cellos|organ|boing|bubbles|jester|superstar|wobble/i.test(q.name) ? 9 : 0); const s = v.sort((a, b) => rank(b) - rank(a)); this.v = { m: s[0], c: s[1] || s[0], a: s[2] || s[0] }; }
   /** pri 0 filler, 1 play, 2 big moment, 3 must be heard. A bigger moment cuts a smaller one off. */
@@ -57,8 +61,8 @@ export class Booth {
     const y = window.speechSynthesis; if (!y) return false; const u = new SpeechSynthesisUtterance(text.replace(/\{(\w)\}/g, (_, k) => vars[k] ?? '')); if (this.v?.[L[0]]) u.voice = this.v[L[0]]; u.rate = L[0] === 'a' ? .88 : hot ? 1.18 : 1.05; u.pitch = L[0] === 'c' ? .86 : hot ? 1.22 : 1; u.volume = min(1, this.s.vol.voice * (L[0] === 'a' ? .75 : 1)); u.onend = () => { if (this.u === u) this.end = 0; }; this.u = u; y.cancel(); y.speak(u); this.end = now + 700 + text.length * (hot ? 52 : 62); return true;
   }
   clips(role, parts, vars, hot) {
-    const P = this.pack?.[role], ix = this.idx?.clips?.[role]; if (!P || !ix) return false; const seq = []; for (const p of parts) { const m = p.match(/^\{(\w)\}$/), k = m ? String(vars[m[1]]) : p, c = (hot && ix[k + '|h']) || ix[k] || ix[k + '|h']; if (!c) return false; seq.push(c); }
-    const x = this.s.x; let t = x.currentTime + .02; this.src = []; for (const [st, d] of seq) { const s = x.createBufferSource(); s.buffer = P; s.connect(role === 'a' ? this.s.pain : this.s.vo); s.start(t, st, d); this.src.push(s); t += d + .015; } this.end = performance.now() + (t - x.currentTime) * 1000 + (role === 'a' ? 500 : 120); return true;
+    const P = this.pack, ix = this.idx?.clips?.[role]; if (!P || !ix) return false; const seq = []; for (const p of parts) { const m = p.match(/^\{(\w)\}$/), k = m ? String(vars[m[1]]) : p, c = (hot && ix[k + '|h']) || ix[k] || ix[k + '|h']; if (!c || !P[c[2] || role]) return false; seq.push(c); }
+    const x = this.s.x; let t = x.currentTime + .02; this.src = []; for (const [st, d, f] of seq) { const s = x.createBufferSource(); s.buffer = P[f || role]; s.connect(role === 'a' ? this.s.pain : this.s.vo); s.start(t, st, d); this.src.push(s); t += d - .07; } this.end = performance.now() + (t - x.currentTime) * 1000 + (role === 'a' ? 500 : 120); return true;
   }
   stop() { for (const s of this.src || []) try { s.stop(); } catch { /* already finished */ } this.src = []; if (this.u) { speechSynthesis.cancel(); this.u = null; } this.end = 0; }
   clear() { this.q = []; this.stop(); }
