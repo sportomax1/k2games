@@ -55,7 +55,7 @@ export class Stage {
       { t: { value: null }, d: { value: new T.Vector2() } },
     );
     this.mOut = pass(
-      `uniform sampler2D t,b1,b2,ao,df;uniform float dk,fade,ex,time,aok,imp,rad;uniform vec3 fc;uniform vec2 fp;void main(){vec3 c=texture2D(t,v).rgb;if(dk>0.){vec4 q=texture2D(df,v);c=mix(c,q.rgb,smoothstep(.06,.4,q.a)*dk);}if(rad>0.){vec2 rd=(fp-v)*rad*.22;for(int i=1;i<8;i++)c+=texture2D(t,v+rd*float(i)/7.).rgb;c*=.125;}float a=mix(1.,texture2D(ao,v).r,aok*(1.-smoothstep(.9,1.7,max(c.r,max(c.g,c.b)))));c*=mix(vec3(a),vec3(1.),(1.-a)*c*.6);c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
+      `uniform sampler2D t,b1,b2,ao,df;uniform float dk,fade,ex,time,aok,imp,rad;uniform vec3 fc;uniform vec2 fp;void main(){vec3 c=texture2D(t,v).rgb;if(dk>0.){vec2 h=1./vec2(textureSize(df,0));vec4 q=texture2D(df,v)*.2;for(int i=0;i<8;i++){float a=float(i)*.7854;q+=texture2D(df,v+vec2(cos(a),sin(a))*h*(i%2==0?1.2:2.4))*.1;}c=mix(c,q.rgb,smoothstep(.06,.4,q.a)*dk);}if(rad>0.){vec2 rd=(fp-v)*rad*.22;for(int i=1;i<8;i++)c+=texture2D(t,v+rd*float(i)/7.).rgb;c*=.125;}float a=mix(1.,texture2D(ao,v).r,aok*(1.-smoothstep(.9,1.7,max(c.r,max(c.g,c.b)))));c*=mix(vec3(a),vec3(1.),(1.-a)*c*.6);c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
       gl_FragColor=vec4(c*ex,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
