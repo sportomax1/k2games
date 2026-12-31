@@ -197,6 +197,13 @@ export class UI {
     this.hud.append(e);
     setTimeout(() => e.remove(), ms);
   }
+  // One word, thrown across the screen.
+  shout(t, color) {
+    this._shout?.remove();
+    const e = (this._shout = h('div.shout', { style: `--c:#${color.toString(16).padStart(6, '0')}` }, h('b', { 'data-t': t }, t)));
+    this.root.append(e);
+    setTimeout(() => e.remove(), 1300);
+  }
   // ---- touch controls
   _touch() {
     this.knob = h('i');

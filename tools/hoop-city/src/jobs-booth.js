@@ -351,13 +351,22 @@ export class JumboLive extends Booth {
   }
   // Fan cam: pan along the front row until the dancer fills the frame.
   pick() {
-    this.pan = { a: 0, v: 0, ok: 0 };
+    // A different game every time, never the same one twice running.
+    const K = [
+      { a: ['dance1', 'dance2', 'dance3'], n: 'DANCE CAM', w: 'DANCER', t: 'dancing' },
+      { a: ['flex'], n: 'FLEX CAM', w: 'MUSCLES', t: 'flexing' },
+      { a: ['wave'], n: 'LOOK-ALIKE CAM', w: 'LOOK-ALIKE', t: 'waving like a star' },
+      { a: ['handsup'], n: 'LOUDEST FAN', w: 'LOUD ONE', t: 'on their feet screaming' },
+    ];
+    this.camNo = ((this.camNo ?? Math.floor(Math.random() * 4)) + 1) % 4;
+    this.pan = { a: 0, v: 0, ok: 0, K: K[this.camNo] };
+    this.ui.toast(this.pan.K.n);
     this.frozen = true;
     const X = [-9, -5.4, 5.4, 9],
       w = pickOne([0, 1, 2, 3]);
     this.fans = X.map((x, i) => {
       const a = this.person(60 + Math.floor(Math.random() * 30), x, 9.5, Math.PI, i === w ? { top: this.m.arena.color } : {});
-      a.play(i === w ? pickOne(['dance1', 'dance2', 'dance3']) : 'fold', {}, true);
+      a.play(i === w ? pickOne(this.pan.K.a) : 'fold', {}, true);
       return a;
     });
     this.pan.x = X[w];
@@ -396,7 +405,7 @@ export class JumboLive extends Booth {
         this.win('Star of the night');
         const p = this.pan;
         p.live = 1.8;
-      } else this.ui.toast('Find the dancer first');
+      } else this.ui.toast(`Find the one who is ${this.pan.K.t}`);
       return;
     }
     super.down(s);
@@ -414,9 +423,9 @@ export class JumboLive extends Booth {
       cam.fov = 15;
       cam.updateProjectionMatrix();
       p.good = Math.abs(p.a - p.x) < 0.75;
-      this.app.finderNote(p.live ? 'ON AIR' : p.good ? 'DANCER' : 'PAN', p.good, !!p.live);
+      this.app.finderNote(p.live ? 'ON AIR' : p.good ? p.K.w : 'PAN', p.good, !!p.live);
       if (p.live && (p.live -= dt) < 0.05) return this.unpan();
-      this.task(p.live ? 'You are on the big screen' : 'Pan to the fan who is dancing', p.good ? 'Go live' : 'Move left or right');
+      this.task(p.live ? 'You are on the big screen' : `Pan to the fan who is ${p.K.t}`, p.good ? 'Go live' : 'Move left or right');
     } else {
       cam.position.set(0, 11.4, -15);
       cam.lookAt(0, 12.3, 0);

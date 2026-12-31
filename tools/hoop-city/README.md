@@ -48,6 +48,11 @@ the files in `src/`, then rebuild:
   sequence, balance, find with the look stick, read and decide). `jobs-roam.js`: jobs that
   take calls all over the building and use them. `quiet.js`: optional requests for every live job: small
   tasks in quiet spells, and one answer each to an emptying or an electric building.
+- `anime.js`: the cinematic director. Watches match events, decides which plays earn a scene, runs the
+  camera, slows time (never in a lobby) and swaps the arena for a painted backdrop in club colors. On
+  the floor it takes your camera; for every other job it feeds the jumbotron and the TV sets.
+  `animefx.js`: the energy itself: auras, ghosts, shockwaves, sparks, lightning, burning net, iced rim.
+- `fancam.js`: T-shirts on home threes and the fan cam games at timeouts.
 - `vibe.js`: the mood of the building. Energy from the game drives noise, chants and tips; fans walk
   out early when a result looks settled (sooner for a losing home side with a poor record). Also the
   camera flashes and phone lights in the stands.

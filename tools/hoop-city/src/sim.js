@@ -495,7 +495,7 @@ export class Sim {
       mix(0.05, 0.115, cl((r.shotConsistency - 40) / 60)) * [1.5, 1, 0.72][this.o.level] * (kind === 'jump' ? 1 : 1.5) * (1 + this.heat(p) * 0.12)
     );
   }
-  shootStart(p, user) {
+  shootStart(p, user, oop) {
     const S = this.S,
       d = this.rimD(p),
       r = this.R(p),
@@ -505,7 +505,8 @@ export class Sim {
       toward = sp > 0.6 ? (p.vx * dx + p.vz * dz) / (sp * d) : 0;
     if (p.act && !['pumpfake', 'catch', 'call4ball'].includes(p.act)) return;
     let kind = 'jump';
-    if (d < 1.9 || (d < 4.2 && toward > 0.45 && sp > 2.2)) {
+    if (oop) kind = 'dunk';
+    else if (d < 1.9 || (d < 4.2 && toward > 0.45 && sp > 2.2)) {
       const big = Math.max(r.drivingDunk * (sp > 2 ? 1 : 0.6), r.standingDunk * (d < 1.4 ? 1 : 0.5)),
         con = this.contest(p)[0];
       kind =
@@ -525,6 +526,7 @@ export class Sim {
       held: true,
       side: p.z * this.dir(p.t) > 0 ? -1 : 1,
       q: null,
+      oop: oop ? 1 : 0,
       fade: toward < -0.5 && sp > 1.5 ? 1 : 0,
       dur:
         kind === 'dunk'
@@ -547,7 +549,28 @@ export class Sim {
       p.vx *= 0.6;
       p.vz *= 0.6;
     }
-    this.ev('gather', { p: this.idx(p), kind });
+    // Somebody sprinting back can run a breakaway down and pin it on the glass.
+    if ((kind === 'layup' || kind === 'dunk') && !oop) {
+      const D = this.dir(p.t),
+        q = S.pl.find(
+          q =>
+            q.t !== p.t &&
+            !q.act &&
+            q.stun <= 0 &&
+            q.y < 0.05 &&
+            !this.human(q) &&
+            (q.x - p.x) * D < -0.25 &&
+            hyp(q.x - p.x, q.z - p.z) < 3.4 &&
+            hyp(q.vx, q.vz) > 2.6 &&
+            this.R(q).block > 60,
+        );
+      if (q && this.rnd() < 0.02 + (this.R(q).block - 60) * 0.0035) {
+        p.shot.doom = this.idx(q);
+        q.chase = { x: q.x, z: q.z };
+        this.ev('chase', { p: this.idx(q), on: this.idx(p) });
+      }
+    }
+    this.ev('gather', { p: this.idx(p), kind, oop: p.shot.oop, doom: p.shot.doom, con: this.contest(p)[0] });
     // The two nearest defenders challenge; the rest hold their ground and box out.
     const near = S.pl.filter(q => q.t !== p.t).sort((a, c) => hyp(a.x - p.x, a.z - p.z) - hyp(c.x - p.x, c.z - p.z));
     for (const q of near.slice(0, 2))
@@ -576,21 +599,27 @@ export class Sim {
       s = p.shot,
       d = this.dir(p.t),
       three = s.kind === 'jump' && this.isThree({ ...p, x: s.x0, z: s.z0 }),
-      [con, who] = this.contest(p);
+      down = s.doom != null ? S.pl[s.doom] : null;
+    let [con, who] = this.contest(p);
     p.shot = null;
+    if (down) {
+      who = down;
+      con = Math.max(con, 0.6);
+      delete down.chase;
+    }
     const st = this.st(p);
     let q = s.q ?? 0.5;
     // block / foul at the moment of release
     let foul = null;
-    if (who && con > 0.35 && this.o.fouls) {
+    if (who && !down && con > 0.35 && this.o.fouls) {
       const f =
         (0.05 + con * 0.1) * (s.kind === 'jump' ? 0.55 : 1.35) * (who.act === 'block' ? 1.7 : 1) * (this.o.level === 0 && who.t === 0 ? 0.5 : 1);
       if (this.rnd() < f) foul = who;
     }
-    if (who && !foul && who.y > 0.1 && con > 0.4) {
+    if (who && !foul && (down || (who.y > 0.1 && con > 0.4))) {
       const R = this.R(who),
         k = (who.act === 'block' ? 0.26 : 0.05) * (1 + (R.block - 75) / 45) * con * (s.kind === 'dunk' ? 0.45 : 1);
-      if (this.rnd() < k) {
+      if (down || this.rnd() < k) {
         this.st(who).blk++;
         st.fga++;
         if (three) st.tpa++;
@@ -602,7 +631,10 @@ export class Sim {
         Object.assign(b, { x: p.x + d * 0.3, y: p.y + 2.5, z: p.z, vx: Math.sin(a) * 5, vz: Math.cos(a) * 5, vy: 1.5 });
         this.shift(who.t, 0.12);
         this.streak(p, false);
-        this.ev('block', { p: this.idx(who), on: this.idx(p) });
+        const chase = !!down;
+        // Pinned on the glass, then it drops back into play.
+        if (chase) Object.assign(b, { x: d * (C.RX + 0.24), y: 3.18, z: p.z * 0.5, vx: -d * 2.6, vz: (this.rnd() - 0.5) * 3, vy: 0.6 });
+        this.ev('block', { p: this.idx(who), on: this.idx(p), kind: s.kind, chase });
         p.o.r = 0;
         return;
       }
@@ -628,6 +660,7 @@ export class Sim {
       made,
       foul: foul ? this.idx(foul) : -1,
       kind: s.kind,
+      oop: s.oop,
       con,
       q,
       d: s.d0,
@@ -655,7 +688,7 @@ export class Sim {
         sh.tz = Math.sin(a) * k;
       }
     }
-    this.ev('shot', { p: sh.p, kind: s.kind, three, d: s.d0, made });
+    this.ev('shot', { p: sh.p, kind: s.kind, three, d: s.d0, made, q, con, fade: s.fade, oop: s.oop, T: sh.T, clock: S.clock });
     if (!foul || made)
       S.shots.push([p.t, p.r, Math.round((d * C.RX - s.x0) * d * 100) / 100, Math.round(s.z0 * d * 100) / 100, made ? 1 : 0, three ? 3 : 2, S.q]);
     if (foul) {
@@ -704,7 +737,18 @@ export class Sim {
       }
       this.score(sh.t, sh.pts, p, { dunk: sh.kind === 'dunk' });
       Object.assign(b, { mode: 'net', x: d * C.RX, y: C.RY - 0.05, z: 0, vx: 0, vy: sh.kind === 'dunk' ? -6 : -3.2, vz: 0 });
-      this.ev('score', { p: sh.p, team: sh.t, pts: sh.pts, kind: sh.kind, d: sh.d, ast: S.passer, q: sh.q, con: sh.con });
+      this.ev('score', {
+        p: sh.p,
+        team: sh.t,
+        pts: sh.pts,
+        kind: sh.kind,
+        d: sh.d,
+        ast: S.passer,
+        q: sh.q,
+        con: sh.con,
+        oop: sh.oop,
+        late: S.clock <= 0,
+      });
       this.streak(p, true);
       if (F) {
         this.foul(F, p, true, 1);
@@ -881,11 +925,20 @@ export class Sim {
     if (this.owner !== p || p === to || p.shot || !to) return false;
     const d = hyp(to.x - p.x, to.z - p.z),
       v = mix(9.5, 13.5, this.R(p).passAccuracy / 100),
-      T = Math.max(0.18, d / v),
+      lob = !kind && this.lobTo(p, to, d),
+      T = lob ? 0.55 + d * 0.035 : Math.max(0.18, d / v),
       lead = T * 0.75;
+    if (lob) kind = 'lob';
     kind ??= d > 9 ? 'overhead' : this.rnd() < 0.3 ? 'bounce' : 'chest';
-    const px = cl(to.x + to.vx * lead, -C.L + 0.4, C.L - 0.4),
+    let px = cl(to.x + to.vx * lead, -C.L + 0.4, C.L - 0.4),
       pz = cl(to.z + to.vz * lead, -C.W + 0.4, C.W - 0.4);
+    if (lob) {
+      // Up by the rim, on the side they are coming from.
+      const rx = this.dir(p.t) * C.RX,
+        q = 1.25 / Math.max(1.25, hyp(to.x - rx, to.z));
+      px = rx + (to.x - rx) * q;
+      pz = to.z * q;
+    }
     p.ang = Math.atan2(px - p.x, pz - p.z);
     this.act(p, 'pass', { kind });
     b.mode = 'pass';
@@ -901,7 +954,7 @@ export class Sim {
       y0: 1.35,
       x1: px,
       z1: pz,
-      y1: 1.3,
+      y1: lob ? 2.75 : 1.3,
       kind,
       chk: new Array(10).fill(0).map(() => 0),
     };
@@ -910,6 +963,12 @@ export class Sim {
     if (!this.human(to)) this.act(to, 'call4ball');
     this.ev('pass', { p: this.idx(p), to: this.idx(to), kind });
     return true;
+  }
+  // Somebody who can finish above the rim, close to it, with room: throw it up there.
+  lobTo(p, to, d) {
+    if (this.S.phase !== 'live' || d < 3 || d > 11 || this.rimD(p) < 3.4 || to.y > 0.02 || to.stun > 0) return false;
+    const R = this.R(to);
+    return Math.max(R.drivingDunk, R.standingDunk) > 74 && this.rimD(to) < 4.4 && this.rimD(to) > 0.7 && this.open(to) > 0.95 && this.rnd() < 0.45;
   }
   bestPass(p, dirv) {
     let best = null,
@@ -1550,7 +1609,7 @@ export class Sim {
           ? u < 0.6
             ? mix(s.y0, C.BR, u / 0.6)
             : mix(C.BR, 1.05, (u - 0.6) / 0.4)
-          : mix(s.y0, s.y1, u) + Math.sin(u * Math.PI) * (s.kind === 'overhead' ? 0.9 : s.kind === 'tip' ? 0.3 : 0.12);
+          : mix(s.y0, s.y1, u) + Math.sin(u * Math.PI) * (s.kind === 'overhead' ? 0.9 : s.kind === 'lob' ? 1.1 : s.kind === 'tip' ? 0.3 : 0.12);
       if (s.kind === 'bounce' && u > 0.6 && !s.bn) {
         s.bn = 1;
         this.ev('bounce', { v: 0.8 });
@@ -1575,6 +1634,11 @@ export class Sim {
               }
             }
           }
+      if (s.kind === 'lob' && (1 - u) * s.T < 0.27 && !s.up) {
+        s.up = 1;
+        this.act(to, 'rebound');
+        to.vy = 2.6;
+      }
       if (u >= 1) {
         const d = hyp(to.x - b.x, to.z - b.z);
         if (d < 1.5) {
@@ -1583,7 +1647,12 @@ export class Sim {
             S.ph = 0;
           }
           this.give(to);
-          this.act(to, 'catch');
+          if (s.kind === 'lob' && d < 1.2 && S.phase === 'live') {
+            // Caught at the rim: there is only one thing to do with it.
+            to.act = null;
+            this.shootStart(to, false, 1);
+            to.at = 0.25;
+          } else this.act(to, 'catch');
           this.ev('catch', { p: s.to });
         } else {
           b.mode = 'loose';
@@ -1682,7 +1751,8 @@ export class Sim {
         b.shotMiss = 0;
         if (R) {
           this.st(best).reb++;
-          this.ev('rebound', { p: this.idx(best), off: best.t === b.last });
+          const near = S.pl.filter(q => q !== best && hyp(q.x - best.x, q.z - best.z) < 2.1).length;
+          this.ev('rebound', { p: this.idx(best), off: best.t === b.last, near });
         }
         if (best.t !== S.poss) this.possession(best.t);
         else if (R) S.shot = Math.max(S.shot, 14);
@@ -1783,6 +1853,21 @@ export class Sim {
           if (s.d0 > off) {
             p.x = mix(s.x0, tx, e);
             p.z = mix(s.z0, tz, e);
+          }
+          if (s.doom != null) {
+            // The chaser closes from behind and goes up with them.
+            const q = S.pl[s.doom],
+              w = q.chase;
+            if (w) {
+              q.x = mix(w.x, tx - d * 0.35, e);
+              q.z = mix(w.z, tz + (w.z > s.z0 ? 0.55 : -0.55), e);
+              q.ang = Math.atan2(rx - q.x, -q.z);
+              if (u > 0.5 && !w.up) {
+                w.up = 1;
+                this.act(q, 'block', { side: 1 });
+                q.vy = 3.6;
+              }
+            }
           }
           p.vx = p.vz = 0;
           p.o.c = u;

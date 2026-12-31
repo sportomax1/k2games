@@ -898,6 +898,18 @@ export const menusMixin = {
         ),
         tg('calm', 'Reduce motion and flashing', 'No camera shake, strobes or sliding panels'),
         row(
+          'Anime scenes',
+          seg(
+            [
+              ['full', 'Full'],
+              ['short', 'Short'],
+              ['off', 'Off'],
+            ],
+            o.cine,
+            S('cine'),
+          ),
+        ),
+        row(
           'Name tags',
           seg(
             [
@@ -916,6 +928,7 @@ export const menusMixin = {
         ),
         tg('messages', 'Play captions'),
         tg('chips', 'Teammate buttons'),
+        tg('fancam', 'Fan cam games', 'Dance, flex, look-alike and noise at timeouts'),
       ],
       sound: () => [
         tg('sound', 'Sound', 'M on a keyboard, or the speaker button at any time'),
@@ -1154,6 +1167,14 @@ export const menusMixin = {
           D(
             'Look around',
             'Right stick on a controller, J L I K, or a drag with the mouse (right button when a job uses the pointer). B locks the mouse so moving it turns your head, click acts and Esc pauses. V, R3 or the eye button looks straight ahead. Pinch or scroll to zoom. Look speed is under Controls.',
+          ),
+          D(
+            'Anime scenes',
+            'When you are on the floor, your side’s biggest plays turn into a scene as they happen: dunks, threes, blocks, chase-downs, broken ankles, alley-oops, buzzer-beaters. The pass button skips one. In any other job they play on the jumbotron and the TV sets. Screen settings has Full, Short and Off, and “Reduce motion and flashing” turns them off too.',
+          ),
+          D(
+            'Hot, cold and the crowd',
+            'Three makes in a row sets you on fire and your next makes burn the net. Three misses freezes you and the rim. A home three sends T-shirts into the stands, and at timeouts the jumbotron plays dance cam, flex cam, look-alike cam and the noise meter. As a fan, you can be the one on it.',
           ),
           D(
             'Play with friends',

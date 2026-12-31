@@ -243,6 +243,17 @@ export class Audio {
   pour() {
     this.burst(1700, 2, 0.2, 0.1, { a: 0.03 });
   }
+  // Air drawn in before a big move, and the crack when it lands.
+  rise(big) {
+    this.burst(260, 0.8, big ? 0.7 : 0.35, big ? 0.3 : 0.18, { to: 3200, a: big ? 0.5 : 0.22, rev: 1 });
+    this.tone(70, big ? 0.8 : 0.4, { type: 'sawtooth', v: 0.07, to: 260 });
+  }
+  slam() {
+    this.tone(46, 0.9, { to: 28, v: 0.55 });
+    this.burst(2600, 0.5, 0.18, 0.5);
+    this.burst(700, 0.4, 0.9, 0.35, { to: 120, rev: 1 });
+    this.tone(1900, 0.5, { v: 0.05, to: 900, rev: 1 });
+  }
   boom() {
     this.tone(90, 0.35, { to: 35, v: 0.5 });
     this.burst(300, 0.5, 0.3, 0.5);

@@ -1306,7 +1306,7 @@ class FanLive extends Shift {
     this.sT = 22 + Math.random() * 10;
     this.ph = new Phone(this);
     this.fun1 = new Moments(this, {
-      can: () => !this.mini && !this.shirt && !this.ph.open,
+      can: () => !this.mini && !this.shirt && !this.ph.open && !this.app.fancam.on && !(this.app.fancam.due > 0),
       play: (g, done) => {
         this.mini = new Mini(this, g, (ok, i) => {
           this.mini = null;

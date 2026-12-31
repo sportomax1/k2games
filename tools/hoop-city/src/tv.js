@@ -43,8 +43,10 @@ export const tvMixin = {
           st.venue(false);
           sh.intensity = 0;
           if (this.venue.site) shell(this.match, true);
+          this.cine.tvBack(this.tvCam, true);
         },
         after: () => {
+          this.cine.tvBack(null, false);
           const [p, q] = this.tvCam.userData.at;
           this.tvCam.position.copy(p);
           this.tvCam.quaternion.copy(q);
@@ -83,6 +85,8 @@ export const tvMixin = {
     const m = this.match;
     m.update(dt, this.sim, { frozen });
     m.camera(this.tvCam, dt, this.sim, { mode: 'Tv' });
+    this.cine.camera(dt);
+    this.cine.tv(this.tvCam);
     const e = this.pip;
     if (!e?.isConnected) return;
     const mode = this.act?.noTv ? 0 : this.tvMode;

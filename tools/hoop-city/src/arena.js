@@ -843,14 +843,33 @@ export class Arena {
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     if (s.big) {
+      if (s.burst != null) {
+        // Drawn like a comic panel: rays in the club's color behind the word.
+        x.fillStyle = '#fff';
+        x.fillRect(0, 0, 1024, 576);
+        for (let i = 0; i < 40; i++) {
+          const a = (i / 40) * 6.283,
+            w = 0.05 + (i % 3) * 0.018;
+          x.fillStyle = i % 4 ? css(s.burst) : css(shade(s.burst, 0.45));
+          x.beginPath();
+          x.moveTo(512 + Math.cos(a) * 130, 290 + Math.sin(a) * 90);
+          x.lineTo(512 + Math.cos(a - w) * 900, 290 + Math.sin(a - w) * 900);
+          x.lineTo(512 + Math.cos(a + w) * 900, 290 + Math.sin(a + w) * 900);
+          x.fill();
+        }
+      }
       x.fillStyle = H;
       x.fillRect(0, 200, 1024, 190);
       x.fillStyle = '#fff';
       x.font = `900 150px ${FONT}`;
       x.fillText(s.big, 512, 300, 980);
       x.font = `800 58px ${FONT}`;
+      if (s.burst != null) {
+        x.fillStyle = '#0b0e14';
+        x.fillRect(112, 416, 800, 88);
+      }
       x.fillStyle = '#ffd34d';
-      x.fillText(s.line || '', 512, 460, 980);
+      x.fillText(s.line || '', 512, 460, s.burst != null ? 760 : 980);
       x.font = `90px system-ui`;
       x.fillText(logo(teams[this.team][0]), 512, 105);
     } else if (s.home != null) {

@@ -53,11 +53,13 @@ export class Stage {
       { t: { value: null }, d: { value: new T.Vector2() } },
     );
     this.mOut = pass(
-      `uniform sampler2D t,b1,b2,ao;uniform float fade,ex,time,aok;void main(){vec3 c=texture2D(t,v).rgb;float a=mix(1.,texture2D(ao,v).r,aok*(1.-smoothstep(.9,1.7,max(c.r,max(c.g,c.b)))));c*=mix(vec3(a),vec3(1.),(1.-a)*c*.6);c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
+      `uniform sampler2D t,b1,b2,ao;uniform float fade,ex,time,aok,imp,rad;uniform vec3 fc;uniform vec2 fp;void main(){vec3 c=texture2D(t,v).rgb;if(rad>0.){vec2 rd=(fp-v)*rad*.22;for(int i=1;i<8;i++)c+=texture2D(t,v+rd*float(i)/7.).rgb;c*=.125;}float a=mix(1.,texture2D(ao,v).r,aok*(1.-smoothstep(.9,1.7,max(c.r,max(c.g,c.b)))));c*=mix(vec3(a),vec3(1.),(1.-a)*c*.6);c+=texture2D(b1,v).rgb*.45+texture2D(b2,v).rgb*.5;vec2 q=v-.5;c*=1.-dot(q,q)*.62;
       gl_FragColor=vec4(c*ex,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-      vec3 g=gl_FragColor.rgb;float l=dot(g,vec3(.3,.59,.11));g=mix(vec3(l),g,1.12);g=mix(g,g*g*(3.-2.*g),.18);g+=(fract(sin(dot(v*vec2(1271.,911.)+time,vec2(12.98,78.2)))*43758.5)-.5)*.012;gl_FragColor=vec4(g*(1.-fade),1.);}`,
+      vec3 g=gl_FragColor.rgb;float l=dot(g,vec3(.3,.59,.11));g=mix(vec3(l),g,1.12);g=mix(g,g*g*(3.-2.*g),.18);g+=(fract(sin(dot(v*vec2(1271.,911.)+time,vec2(12.98,78.2)))*43758.5)-.5)*.012;
+      if(imp>0.){vec2 e=vec2(.0016,.0028);float la=dot(texture2D(t,v+vec2(e.x,0.)).rgb-texture2D(t,v-vec2(e.x,0.)).rgb,vec3(.33)),lb=dot(texture2D(t,v+vec2(0.,e.y)).rgb-texture2D(t,v-vec2(0.,e.y)).rgb,vec3(.33));float L=dot(gl_FragColor.rgb,vec3(.33));vec3 q=L>.56?vec3(.97):L>.27?min(fc*1.5,vec3(1.)):fc*.07;q*=1.-smoothstep(.1,.3,abs(la)+abs(lb));g=mix(g,q,imp);}
+      gl_FragColor=vec4(g*(1.-fade),1.);}`,
       {
         t: { value: null },
         b1: { value: null },
@@ -67,6 +69,10 @@ export class Stage {
         fade: { value: 0 },
         ex: { value: 1 },
         time: { value: 0 },
+        imp: { value: 0 },
+        rad: { value: 0 },
+        fc: { value: new T.Color() },
+        fp: { value: new T.Vector2(0.5, 0.5) },
       },
     );
     this.mOut.toneMapped = true;

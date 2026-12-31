@@ -1,5 +1,6 @@
 // Hoop City: application shell. Owns the frame loop, the game-day timeline,
 // the HUD and every menu. Jobs live in roles.js, the match in sim.js/match.js.
+import { Cine } from './anime.js';
 import { Vibe } from './vibe.js';
 import { wrap } from './shift.js';
 import { loadAssets } from './assets.js';
@@ -36,6 +37,7 @@ import { everyone } from './people.js';
 import { castOf } from './cast.js';
 import { ROOM_RU } from './venues.js';
 import { HALL, SKY } from './ring.js';
+import { FanCam } from './fancam.js';
 
 const V = new T.Vector3();
 const coarse = matchMedia('(pointer:coarse)').matches;
@@ -78,6 +80,8 @@ const DEF = {
   meterPos: 'player',
   text: 1,
   calm: false,
+  cine: 'full',
+  fancam: true,
   tips: false,
   replay: true,
   haptics: true,
@@ -131,6 +135,8 @@ class App {
     this.buildHud();
     this.chat = new Chat(this);
     this.vibe = new Vibe(this);
+    this.cine = new Cine(this);
+    this.fancam = new FanCam(this);
     this.lookInit();
     addEventListener('resize', () => {
       this.stage.resize();
@@ -292,6 +298,8 @@ class App {
   async newMatch(P = () => {}) {
     const c = this.cfg;
     this.building = true;
+    this.cine.drop();
+    this.fancam.drop();
     this.match?.dispose();
     this.match = null;
     const m = new Match({ home: c.home, away: c.away, side: c.side, venue: this.hall(c), quality: this.q }, this.stage);
@@ -392,6 +400,7 @@ class App {
     this.audio.start();
     if (this.match?.rep && s !== 'pause' && !this.shift?.tape) return this.match.endReplay();
     if (s === 'pause') return this.mode === 'home' ? null : this.pauseMenu();
+    if (this.cine.skippable && s === 'pass') return this.cine.stop(0.25);
     if (this.intro) {
       this.intro.t = 99;
       return;
@@ -458,10 +467,11 @@ class App {
     // A lobby game waits for nobody's menu.
     const net = !home && this.day.room ? this.room : null;
     net?.before(dt);
+    const pdt = paused && !net ? 0 : this.cine.before(dt);
     const run = net ? this.day.live && !net.waits : (home || this.day.live) && !paused && !m.rep && !this.intro && !(this.hold > 0);
     this.hold = Math.max(0, (this.hold || 0) - dt);
     if (run && (net?.mirror || !['break', 'final', 'idle'].includes(S.phase))) {
-      this.acc += dt;
+      this.acc += pdt;
       let n = 0;
       while (this.acc >= 1 / 60 && n++ < 4) {
         m.mark(sim);
@@ -476,11 +486,13 @@ class App {
     net?.after(dt, ev);
     for (const e of ev) {
       m.event(e, sim);
+      this.cine.event(e);
       if (!home) {
         this.act?.event(e);
         this.pickEvent(e);
         this.chat.event(e);
         this.vibe.event(e);
+        this.fancam.event(e);
         this.call(e);
       }
     }
@@ -534,11 +546,14 @@ class App {
       if (!paused) this.venue.update(dt);
       this.tvTick(paused ? 0 : dt, !run);
     } else
-      m.update(paused && !net ? 0 : dt, sim, {
+      m.update(pdt, sim, {
         u: this.acc * 60,
         ring: this.shift?.ring && !this.roving && this.opt.ring && !this.intro,
         frozen: !run,
       });
+    this.cine.update(dt);
+    this.cine.tail(dt);
+    if (!paused) this.fancam.tick(dt);
     this.confetti?.(dt);
     this.audio.crowd(
       this.venue
@@ -609,13 +624,21 @@ class App {
     } else if (!this.intro) {
       this.act.camera(dt);
       this.act.unblock?.(dt);
+      this.cine.camera(dt);
     }
   }
   draw(dt) {
     const s = this.shift,
       cam = this.stage.camera;
     cam.updateMatrixWorld();
-    if (!this.ui.modal && s && !this.intro) this.ui.controls(this.match.rep && !s.tape ? { slots: { shoot: 'Skip replay' } } : this.act.controls());
+    if (!this.ui.modal && s && !this.intro)
+      this.ui.controls(
+        this.match.rep && !s.tape
+          ? { slots: { shoot: 'Skip replay' } }
+          : this.cine.skippable
+            ? { stick: true, slots: { pass: 'Skip scene' } }
+            : this.act.controls(),
+      );
     else if (this.intro) this.ui.controls({ slots: { shoot: 'Skip intro' } });
     else if (!s) this.ui.controls({});
     this.hud();
@@ -630,6 +653,7 @@ class App {
   // the screen. Portraits and close-ups on purpose are left alone.
   inTheWay() {
     const L = [];
+    if (this.cine.hide(L)) return L;
     if (this.hero || this.front || this.photo || this.intro || this.match.rep) return L;
     const c = this.stage.camera.position,
       me = this.act?.me?.root,

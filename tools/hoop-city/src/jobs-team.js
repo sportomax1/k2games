@@ -595,8 +595,14 @@ export class Hype extends MascotLive {
   body() {
     return staff(6, 'hype', { top: 0xe0532a, cap: 0xe0532a });
   }
+  // The home side hit a three: shirts are on the crew.
+  three() {
+    this.tee3 = 1;
+    this.ui.toast('👕 Home three! Load the cannon', 'good');
+    if (this.job && !this.job.over && this.job.k !== 'rows') this.next();
+  }
   get kinds() {
-    return this.S.phase === 'timeout' ? ['flag'] : ['rows', 'five', 'rows', 'flag', 'dance'];
+    return this.tee3 ? ['rows'] : this.S.phase === 'timeout' ? ['flag'] : ['rows', 'five', 'rows', 'flag', 'dance'];
   }
   get signs() {
     return { five: '🥁 Hand out sticks', rows: '👕 They want shirts', flag: '🚩 Flag run', dance: '🕺 Lead a dance' };
@@ -664,7 +670,13 @@ export class Hype extends MascotLive {
   launch(p, ok, at) {
     const J = this.job;
     this.shoot(this.x, this.z, this.me.root.rotation.y, 6 + p * 7.5, 3);
+    if (ok && this.tee3) {
+      this.pts += 10;
+      this.tee3 = 0;
+      return this.win('Tees for three! The building goes up');
+    }
     if (ok) return this.win(`Straight into the ${J.row}`);
+    this.tee3 = 0;
     this.miss(p > at ? 'Over their heads' : 'Dropped short');
     if (++J.n > 1) this.next();
   }

@@ -249,6 +249,7 @@ export const showMixin = {
       }
       if (
         this.opt.replay &&
+        !this.cine.on?.long &&
         this.shift &&
         ['player', 'team', 'watch', 'coach'].includes(this.shift.role) &&
         ((e.kind === 'dunk' && Math.random() < 0.7) || (e.pts === 3 && S.clock < 12))
