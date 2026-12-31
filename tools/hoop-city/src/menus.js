@@ -31,9 +31,9 @@ export const qr = text => {
   return c;
 };
 export const LEVELS = [
-  [0, 'Rookie'],
-  [1, 'Pro'],
-  [2, 'Legend'],
+  [0, 'Easy'],
+  [1, 'Medium'],
+  [2, 'Hard'],
 ];
 const SHIFTS = [
   [40, '40s'],
@@ -735,7 +735,7 @@ export const menusMixin = {
       };
     const body = {
       game: () => [
-        row('Difficulty', seg(LEVELS, o.level, S('level'))),
+        row('Difficulty', seg(LEVELS, o.level, S('level')), 'How forgiving your shots are from deep and in traffic, and how sharp the other side is'),
         row(
           'Format',
           seg(

@@ -30,7 +30,7 @@ export const dayMixin = {
       this.day = { role, reports: [], picks: [], live: false, crowd: 0, ...extra };
       // Two good records fill the building; two bad ones leave gaps.
       this.day.turnout = turnout(this);
-      this.day.fill = this.day.turnout * 0.94;
+      this.day.fill = this.day.turnout;
       if (this.key !== this.keyFor()) {
         this.stage.setQuality(this.q);
         await this.newMatch();
@@ -74,7 +74,7 @@ export const dayMixin = {
     this.phase = k;
     this.day.live = false;
     this.vibe.enter(k);
-    this.match.arena.setFill(this.day.fill * (k === 'setup' ? 0 : k === 'pre' ? 0.7 : k === 'post' ? 0.8 * this.day.here : this.day.here));
+    this.match.arena.setFill(this.day.fill * (k === 'setup' ? 0 : k === 'pre' ? 0.8 : k === 'post' ? 0.8 * this.day.here : this.day.here));
     this.match.buzz = clamp((this.day.crowd || 0) * 0.3, -0.1, 0.2);
     this.lookReset();
     this.zoom = this.opt.zoom;
@@ -434,7 +434,7 @@ export const dayMixin = {
     if (!live && k !== 'pre') this.poseIdle();
     // A building that is ready on time makes the first shift easier.
     if (k === 'setup') this.day.ready = Math.round(r.grade / 20);
-    if (k === 'pre') this.day.fill = clamp((this.day.turnout || 0.9) * (0.88 + (r.grade / 100) * 0.16));
+    if (k === 'pre') this.day.fill = clamp((this.day.turnout || 0.9) * (0.95 + (r.grade / 100) * 0.08));
     const btn = (label, onclick, cls = '', disabled = false) => h('button.btn' + cls, { type: 'button', onclick, disabled }, label);
     const again = () => {
       this.ui.clear();
@@ -449,7 +449,7 @@ export const dayMixin = {
             ? btn('Make it easier', () => {
                 this.set('level', this.opt.level - 1);
                 this.sim.o.level = this.opt.level;
-                this.ui.toast(`Difficulty is now ${['Rookie', 'Pro'][this.opt.level]}`);
+                this.ui.toast(`Difficulty is now ${['Easy', 'Medium'][this.opt.level]}`);
                 live && over ? fresh1() : again();
               })
             : null,

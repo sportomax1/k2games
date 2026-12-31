@@ -516,7 +516,7 @@ export class MascotLive extends Floor {
   }
   rig() {}
   slap() {}
-  // Dance anywhere. On Rookie that is a job well done in itself.
+  // Dance anywhere. On Easy that is a job well done in itself.
   idleUse() {
     if (this.actT > 0) return;
     this.wow = (this.wow || 0) + 1;
@@ -1202,7 +1202,7 @@ export class Studio extends Board {
     return c;
   }
   reel() {
-    // The clock on the card gave the answer away. Past Rookie you go by the quarter and by memory.
+    // The clock on the card gave the answer away. Past Easy you go by the quarter and by memory.
     const easy = !this.app.opt.level,
       L = this.clips().map(c => ({
         i: c.i,

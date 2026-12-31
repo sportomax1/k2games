@@ -1,5 +1,6 @@
 // A shooter: feet, jump, release, and the ball all the way to the floor. Used by the
 // drills, the contests, and the games in the practice gym.
+import { perfect, tight } from './shots.js';
 import * as T from 'three';
 import { Human } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
@@ -89,15 +90,26 @@ export class Drill {
     } else if (before === 2 && this.level < 1) this.s.ui.toast('Cooled off');
   }
   win() {
-    return (1 + this.level * 0.12) * lerp(0.055, 0.12, clamp((this.r.shotConsistency - 40) / 60)) * [1.5, 1, 0.72][this.s.app.opt.level];
+    return (
+      (1 + this.level * 0.12) *
+      tight(this.dist(), 0, this.s.app.opt.level) *
+      lerp(0.055, 0.12, clamp((this.r.shotConsistency - 40) / 60)) *
+      [1.5, 1, 0.72][this.s.app.opt.level]
+    );
   }
   dist() {
     return Math.hypot(this.dir * C.RX - this.x, this.z);
   }
   go(q) {
     const three = this.dist() > C.R3 - 0.15 || Math.abs(this.z) > C.C3 - 0.1,
+      R = three ? this.r.threePointer : this.dist() < 4.8 && this.ft ? this.r.freeThrow : this.r.midrange,
+      lv = this.s.app.opt.level,
       b = 0.3 + ((three ? this.r.threePointer : this.dist() < 4.8 && this.ft ? this.r.freeThrow : this.r.midrange) - 70) * 0.008,
-      ok = Math.random() < (q >= 1 ? 0.985 : clamp(b + (q - 0.5) * 0.55, 0.03, 0.9)),
+      ok =
+        Math.random() < // Feet set and nobody near you: a little safer than the same shot in a game.
+        (q >= 1
+          ? Math.min(0.985, perfect(this.dist(), R, lv) + 0.08)
+          : clamp(b + (q - 0.5) * 0.55 + 0.04 - lv * 0.04 - Math.max(0, this.dist() - 7.9) * 0.065, 0.03, 0.9)),
       a = Math.random() * 6.28,
       k = ok ? 0 : 0.23 + (1 - q) * 0.12,
       hx = this.x + Math.sin(this.ang) * 0.3,

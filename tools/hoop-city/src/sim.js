@@ -1,3 +1,4 @@
+import { perfect, tight } from './shots.js';
 // Match simulation. No rendering and no DOM: it can be run headless, skipped
 // forward, snapshotted and tested in Node. Units are meters and seconds.
 export const C = { L: 14.3256, W: 7.62, RX: 12.7254, RY: 3.05, R3: 7.239, C3: 6.7056, FT: 8.5344, KEY: 2.4384, G: 9.81, BR: 0.121 };
@@ -456,25 +457,31 @@ export class Sim {
   // ---- shooting ----------------------------------------------------------------
   contest(p) {
     let m = 0,
+      more = 0,
       who = null;
+    const tall = q => this.teams[q.t].h?.[q.r] || 2;
     for (const q of this.S.pl)
       if (q.t !== p.t) {
         const d = hyp(q.x - p.x, q.z - p.z),
           a = Math.atan2(this.dir(p.t) * C.RX - p.x, -p.z),
           front = Math.cos(wrap(Math.atan2(q.x - p.x, q.z - p.z) - a)),
           k =
-            cl(1 - (d - 0.98) / 1.9) *
+            cl(1 - (d - 0.8) / 1.35) *
             (0.55 + 0.45 * Math.max(0, front)) *
             (0.62 + this.R(q).contest / 260) *
-            (q.act === 'contest' || q.act === 'block' ? 1.34 : 1.03);
+            (q.act === 'contest' || q.act === 'block' ? 1.15 : 0.85) *
+            cl(1 + (tall(q) - tall(p)) * 0.6, 0.85, 1.15);
         if (k > m) {
+          more += m;
           m = k;
           who = q;
-        }
+        } else more += k;
       }
-    return [cl(m), who];
+    // Everybody in the way counts, not only the nearest: a shot in traffic is a bad shot.
+    return [cl(m + more * 0.15), who];
   }
-  prob(p, kind, con, q) {
+  // level: whose hands it is in. The computer always shoots by the middle one.
+  prob(p, kind, con, q, level = 1) {
     // q: release quality 0..1
     const r = this.R(p),
       e = this.rec(p).energy,
@@ -482,24 +489,37 @@ export class Sim {
       x = (v, b, k) => b + (v - 80) * k;
     let b;
     if (kind === 'dunk') b = x(Math.max(r.drivingDunk, r.standingDunk), 0.93, 0.002) - con * 0.16;
-    else if (kind === 'layup') b = x(r.layup, 0.665, 0.0055) - con * 0.27;
+    else if (kind === 'layup') b = x(r.layup, 0.77, 0.0055) - con * 0.3;
     else if (kind === 'hook') b = x(r.postHook, 0.5, 0.005) - con * 0.17;
     else if (d < 3) b = x(r.closeShot, 0.54, 0.005) - con * 0.24;
-    else if (this.isThree(p)) b = x(r.threePointer, 0.335, 0.0048) - con * 0.21 - Math.max(0, d - 7.9) * 0.055;
-    else b = x(r.midrange, 0.445, 0.005) - con * 0.2 - Math.max(0, d - 6) * 0.015;
+    else if (this.isThree(p)) b = x(r.threePointer, 0.38, 0.0048) - con * 0.31 - Math.max(0, d - 7.4) * 0.065;
+    else b = x(r.midrange, 0.405, 0.005) - con * 0.3 - Math.max(0, d - 3) * 0.01;
     b += (e - 0.8) * 0.1;
     if (this.S.q >= this.periods && this.S.clock < 40) b += (r.clutch - 80) * 0.003;
     b += kind === 'dunk' ? 0 : (q - 0.6) * 0.42 + this.heat(p) * 0.035;
-    if (q > 0.97 && kind !== 'dunk') b = Math.max(b, [0.97, 0.84, 0.72][this.o.level] - con * 0.3);
+    if (kind !== 'dunk') {
+      b += [0.05, 0, -0.05][level];
+      const s = kind === 'layup' ? r.layup : kind === 'hook' ? r.postHook : d < 3 ? r.closeShot : this.isThree(p) ? r.threePointer : r.midrange;
+      if (q > 0.97) b = Math.max(b, perfect(d, s, level, con));
+    }
     return cl(b, 0.02, 0.985);
+  }
+  // How good a look the user has right now, with perfect timing.
+  look(p) {
+    return this.prob(p, 'jump', this.contest(p)[0], 1, this.o.level);
   }
   ideal(p) {
     return 0.78;
   }
   window(p, kind = 'jump') {
-    const r = this.R(p);
+    const r = this.R(p),
+      ft = this.S.phase === 'ft';
     return (
-      mix(0.05, 0.115, cl((r.shotConsistency - 40) / 60)) * [1.5, 1, 0.72][this.o.level] * (kind === 'jump' ? 1 : 1.5) * (1 + this.heat(p) * 0.12)
+      (ft || kind !== 'jump' ? 1 : tight(p.shot?.d0 ?? this.rimD(p), this.contest(p)[0], p.shot && !p.shot.user ? 1 : this.o.level)) *
+      mix(0.05, 0.115, cl((r.shotConsistency - 40) / 60)) *
+      [1.5, 1, 0.72][this.o.level] *
+      (kind === 'jump' ? 1 : 1.5) *
+      (1 + this.heat(p) * 0.12)
     );
   }
   shootStart(p, user, oop) {
@@ -535,6 +555,7 @@ export class Sim {
       q: null,
       oop: oop ? 1 : 0,
       fade: toward < -0.5 && sp > 1.5 ? 1 : 0,
+      sp,
       dur:
         kind === 'dunk'
           ? 0.72
@@ -598,7 +619,16 @@ export class Sim {
       e = Math.abs(c - this.ideal(p));
     s.q = s.kind === 'dunk' ? 1 : e < w ? 1 : cl(1 - (e - w) / 0.36, 0, 0.95);
     s.c = c;
-    if (s.user) this.ev('timing', { q: s.q, early: c < this.ideal(p), u: this.human(p)?.n || 0, i: this.idx(p) });
+    if (s.user)
+      this.ev('timing', {
+        q: s.q,
+        early: c < this.ideal(p),
+        u: this.human(p)?.n || 0,
+        i: this.idx(p),
+        con: this.contest(p)[0],
+        d: s.d0,
+        jump: s.kind === 'jump',
+      });
   }
   launch(p) {
     const S = this.S,
@@ -646,7 +676,10 @@ export class Sim {
         return;
       }
     }
-    const pr = this.prob({ ...p, x: s.x0, z: s.z0 }, s.kind, foul ? con + 0.25 : con, q),
+    // On the run or leaning away, you are never quite balanced.
+    const lv = s.user ? this.o.level : 1,
+      off = s.kind === 'jump' ? (s.fade * 0.05 + cl((s.sp - 1.5) / 4) * 0.09) * [0.5, 1, 1.4][lv] : 0,
+      pr = cl(this.prob({ ...p, x: s.x0, z: s.z0 }, s.kind, foul ? con + 0.25 : con, q, lv) - off, 0.02, 0.985),
       made = this.rnd() < pr;
     p.o.r = 0;
     if (!foul || made) {
@@ -2109,7 +2142,7 @@ export class Sim {
     }
     // defense
     const def = D === 0 ? this.o.defense : this.o.oppDefense,
-      pr = { tight: 0.82, normal: 1.12, gap: 1.75 }[D === 0 ? this.o.pressure : this.o.oppPressure] || 1.12,
+      pr = { tight: 0.95, normal: 1.4, gap: 2 }[D === 0 ? this.o.pressure : this.o.oppPressure] || 1.4,
       rx = this.dir(T) * C.RX;
     let bh = o || (b.mode === 'pass' ? S.pl[b.ps.to] : null);
     const taken = {};
@@ -2125,7 +2158,10 @@ export class Sim {
       if (!zone || (m && m.x * this.dir(T) < 1)) {
         const md = hyp(rx - m.x, m.z) || 1;
         on = m === bh;
-        const gap = on ? (D === 0 && PRESS[this.o.press?.[m.s]]) || pr : Math.min(3.4, 0.9 + md * 0.2) * (md > 6 ? 1.15 : 0.8);
+        // Nobody picks a shooter up chest to chest thirty feet out.
+        const gap = on
+          ? ((D === 0 && PRESS[this.o.press?.[m.s]]) || pr) + cl((md - 8) / 3) * 0.6
+          : Math.min(3.4, 0.9 + md * 0.2) * (md > 6 ? 1.15 : 0.8);
         x = m.x + ((rx - m.x) / md) * gap;
         z = m.z - (m.z / md) * gap;
         if (!on && bh) {
@@ -2232,7 +2268,7 @@ export class Sim {
       three = this.isThree(p),
       kd = D < 1.9 ? 'layup' : 'jump',
       ev = this.prob(p, kd, con, 0.62) * (three ? 3 : 2) * (D > 9.5 ? 0.4 : 1),
-      thr = mix(1.2, 0.5, urg) - (con < 0.12 ? 0.08 : 0) + (three ? 0.04 : 0),
+      thr = mix(1.5, 0.5, urg) - (con < 0.12 ? 0.08 : 0) + (three ? 0.05 : 0),
       left = Math.min(S.shot, S.clock);
     if (left < 1.1 || (D < 2.1 && con < 0.85) || (ev > thr && (S.shot < 21 || con < 0.1 || D < 3) && this.rnd() < 0.75)) {
       p.drive = 0;
@@ -2305,7 +2341,7 @@ export class Sim {
       .sort((a, b) => b.v - a.v)[0];
   }
 }
-const PRESS = { tight: 0.82, normal: 1.12, gap: 1.75 },
+const PRESS = { tight: 0.95, normal: 1.4, gap: 2 },
   LOGGED = { score: 1, ft: 1, steal: 1, block: 1, rebound: 1, foul: 1, fouledout: 1, violation: 1, timeout: 1, sub: 1, period: 1, final: 1 };
 const LEN = {
   pass: 0.45,

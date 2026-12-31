@@ -631,7 +631,7 @@ export class Floor extends Walk {
       out = nx < bx || nx > cx || nz < bz || nz > cz,
       line = this.closed && Math.hypot(this.x - nx, this.z - nz) > 0.02 && Math.abs(nx) < 14.75 && nz < 8.15 && !out;
     this.leanT = (out || line) && Math.hypot(I.x, I.y) > 0.6 && !this.work ? (this.leanT || 0) + dt : 0;
-    // On Rookie it takes a real push, so nobody strays off by accident.
+    // On Easy it takes a real push, so nobody strays off by accident.
     if (this.leanT > (this.app.opt.level ? 0.45 : 2.5)) {
       this.leanT = 0;
       this.app.rove?.();

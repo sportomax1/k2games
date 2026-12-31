@@ -1,5 +1,6 @@
 // Every job in the building. A shift is one phase of one job: it owns its
 // camera, prompts and scoring, and reports a 0-100 grade when it ends.
+import { crowdedness, feet } from './shots.js';
 import { Beat, AisleRun, Vendor, Owner, MeetGreet, Memories, March } from './jobs-roam.js';
 import { Maintenance, CFO, Intern } from './jobs-build.js';
 import * as T from 'three';
@@ -143,7 +144,7 @@ export class PlayerLive extends Shift {
         n = u.n;
       if (!this.app.opt.meter || this.m.rep) return this.app.meter(null, 0, 0.78, 0.08, n);
       if (p?.shot && p.shot.kind === 'jump' && p.shot.q == null && p.o.c != null)
-        this.app.meter(V.set(p.x, p.y + 1.5, p.z), p.o.c, 0.78, this.sim.window(p), n);
+        this.app.meter(V.set(p.x, p.y + 1.5, p.z), p.o.c, 0.78, this.sim.window(p), n, this.sim.look(p));
       else if (S.phase === 'ft' && S.ft.held && S.pl[S.ft.p].t === u.t && (n === 0 || u.t))
         this.app.meter(V.set(S.pl[S.ft.p].x, 1.5, 0), S.ft.c, 0.78, this.sim.window(S.pl[S.ft.p]) * 1.15, n);
       else if (S.phase === 'tip' && S.ph > 0.6 && S.ph < 1.6) this.app.meter(V.set(0, 2.5, n ? 0.5 : 0), S.ph / 1.82, 0.78, 0.09, n);
@@ -153,6 +154,8 @@ export class PlayerLive extends Shift {
   event(e) {
     if (e.k === 'covered') this.ui.toast('You were covered: get open and call again');
     if (e.k === 'timing') {
+      // Say what kind of shot it was too, so a miss makes sense.
+      const read = e.con == null ? '' : `, ${crowdedness(e.con)}${e.jump ? ` from ${feet(e.d)}` : ' at the rim'}`;
       const n = e.u || 0,
         two = !!this.sim.p2,
         t = e.q >= 1 ? 'Perfect release' : e.early ? 'Early' : 'Late';
@@ -160,7 +163,7 @@ export class PlayerLive extends Shift {
         this.quality.push(e.q);
         if (e.q >= 1 && ++this.perfect === 5) this.app.trophy('perfect5');
       }
-      if (this.app.opt.meter) this.ui.toast(two ? `Player ${n + 1}: ${t.toLowerCase()}` : t, e.q >= 1 ? 'good' : '');
+      if (this.app.opt.meter) this.ui.toast((two ? `Player ${n + 1}: ${t.toLowerCase()}` : t) + read, e.q >= 1 ? 'good' : '');
       if (e.q >= 1) this.app.input.feel('perfect', n);
     }
     if (e.k === 'score' && e.team === 0 && e.kind === 'dunk') {
@@ -314,7 +317,8 @@ class NetPlayer extends PlayerLive {
     const jump = this.ft || !p.shot || p.shot.kind === 'jump',
       w = this.sim.window(p) * (this.ft ? 1.15 : 1);
     if (!this.app.opt.meter) this.app.meter(null);
-    else if (this.c != null && jump && (this.ft || this.sim.rimD(p) > 1.9)) this.app.meter(V.set(p.x, p.y + 1.5, p.z), this.c, 0.78, w);
+    else if (this.c != null && jump && (this.ft || this.sim.rimD(p) > 1.9))
+      this.app.meter(V.set(p.x, p.y + 1.5, p.z), this.c, 0.78, w, 0, this.ft ? 1 : this.sim.look(p));
     else if (S.phase === 'tip' && S.ph > 0.6 && S.ph < 1.6) this.app.meter(V.set(0, 2.5, 0), S.ph / 1.82, 0.78, 0.09);
     else this.app.meter(null);
   }

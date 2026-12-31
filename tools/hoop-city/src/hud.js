@@ -86,7 +86,7 @@ export const hudMixin = {
     return `${abbr(m.clubs[a])} ${S.score[a]}  ·  ${abbr(m.clubs[1 - a])} ${S.score[1 - a]}  ·  ${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`;
   },
   // Shot meter for controller n. It follows the shooter, or stays put if asked to.
-  meter(p, c, ideal = 0.78, w = 0.08, n = 0) {
+  meter(p, c, ideal = 0.78, w = 0.08, n = 0, look = 1) {
     const e = this.meters[n];
     if (!p) {
       if (e.on) e.node.style.display = 'none';
@@ -98,6 +98,8 @@ export const hudMixin = {
     const top = 1.12;
     e.node.style.display = '';
     e.fill.style.height = clamp(c / top) * 100 + '%';
+    // Green zone for a good look, amber for a hard one, red for a prayer.
+    e.zone.className = look > 0.55 ? '' : look > 0.36 ? 'mid' : 'bad';
     e.fill.className = Math.abs(c - ideal) < w ? 'ok' : '';
     e.zone.style.bottom = ((ideal - w) / top) * 100 + '%';
     e.zone.style.height = ((2 * w) / top) * 100 + '%';

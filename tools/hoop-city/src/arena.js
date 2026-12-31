@@ -470,6 +470,99 @@ function farGeo() {
     g.setAttribute(k, new T.Float32BufferAttribute(a, n));
   return g;
 }
+// The rest of a full house: the same person in a handful of faces, so no seat that was sold sits empty.
+function tinyGeo() {
+  const P = [],
+    U = [],
+    Q = [],
+    N = [],
+    I = [];
+  // A box without its back or underside: nobody ever sees those from the floor or across the bowl.
+  // tp: how much narrower (or wider) it is at the top.
+  const box = (x, y, z, w, h, d, part, up, tp = 1) => {
+    const X = [x - w / 2, x + w / 2],
+      Y = [y - h / 2, y + h / 2],
+      Z = [z - d / 2, z + d / 2];
+    for (const [n, q] of [
+      [
+        [0, 0, 1],
+        [
+          [0, 0, 1],
+          [1, 0, 1],
+          [1, 1, 1],
+          [0, 1, 1],
+        ],
+      ],
+      [
+        [0, 1, 0],
+        [
+          [0, 1, 1],
+          [1, 1, 1],
+          [1, 1, 0],
+          [0, 1, 0],
+        ],
+      ],
+      [
+        [1, 0, 0],
+        [
+          [1, 0, 1],
+          [1, 0, 0],
+          [1, 1, 0],
+          [1, 1, 1],
+        ],
+      ],
+      [
+        [-1, 0, 0],
+        [
+          [0, 0, 0],
+          [0, 0, 1],
+          [0, 1, 1],
+          [0, 1, 0],
+        ],
+      ],
+      [
+        [0, 0, -1],
+        [
+          [1, 0, 0],
+          [0, 0, 0],
+          [0, 1, 0],
+          [1, 1, 0],
+        ],
+      ],
+    ]) {
+      // Legs only need a front and a top.
+      if (part === 2 && (n[0] || n[2] < 0)) continue;
+      const b = P.length / 3;
+      for (const [i, j, k] of q) {
+        const s = j ? tp : 1,
+          a = x + (X[i] - x) * s,
+          c = z + (Z[k] - z) * s;
+        P.push(a, Y[j], c);
+        U.push(a, Y[j] + up, c);
+        // Hair on top and behind, a face in front.
+        Q.push(part === 0 && n[2] < 0 ? 3 : part);
+        N.push(...n);
+      }
+      I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+  };
+  box(0, 1.15, 0.03, 0.14, 0.24, 0.17, 0, 0.45, 1.1);
+  box(0, 1.27, 0.005, 0.18, 0.09, 0.21, 3, 0.45, 0.72);
+  box(0, 0.98, 0.02, 0.45, 0.13, 0.24, 1, 0.42, 0.45);
+  box(0, 0.72, 0.03, 0.36, 0.39, 0.24, 1, 0.42, 1.24);
+  box(0, 0.5, 0.24, 0.38, 0.16, 0.48, 2, 0);
+  const g = new T.BufferGeometry();
+  for (const [k, a, n] of [
+    ['position', P, 3],
+    ['aClap', P, 3],
+    ['aUp', U, 3],
+    ['aPart', Q, 1],
+    ['normal', N, 3],
+  ])
+    g.setAttribute(k, new T.Float32BufferAttribute(a, n));
+  g.setIndex(I);
+  return g;
+}
 function crowdMat(U) {
   const m = new T.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = s => {
@@ -712,7 +805,8 @@ export class Arena {
     });
     im.frustumCulled = false;
     this.group.add(im);
-    const caps = { high: [2100, 5200], med: [1150, 3400], low: [520, 1700] }[q],
+    // How many in each bowl get the detailed body. Everybody else still gets one, only simpler.
+    const caps = { high: [2100, 3000], med: [1150, 1500], low: [520, 0] }[q],
       order = [[], []];
     seats.forEach(s => order[s.tier].push(s));
     this.crowds = [];
@@ -720,13 +814,22 @@ export class Arena {
       pal = [0xf4f4f4, 0x23262d, 0x7a1f2b, 0x2b5a8c, 0x5b6673, 0xd9c49a, 0x34603f, 0x8a8f98],
       skins = [0x5a3420, 0x7a4a2c, 0xa8714a, 0xd3a27c, 0xe8c1a0, 0x3e2416],
       hairs = [0x14100d, 0x2a1a10, 0x5a3a1e, 0x8a6236, 0x9a9a9a, 0x14100d];
-    order.forEach((L, ti) => {
+    const mix = L => {
       for (let i = L.length - 1; i > 0; i--) {
         const j = Math.floor(r() * (i + 1));
         [L[i], L[j]] = [L[j], L[i]];
       }
-      const n = Math.min(caps[ti], L.length),
-        base = ti === 0 ? crowdGeo() : farGeo(),
+      return L;
+    };
+    // The best seats are the ones you see up close, so the detailed people sit there.
+    const near = order.map((L, ti) => mix(L.slice(0, caps[ti]))),
+      rest = order.map((L, ti) => mix(L.slice(near[ti].length)));
+    order.forEach(mix);
+    [near[0], near[1], rest[0], rest[1]].forEach((L, g4) => {
+      const ti = g4 % 2,
+        n = L.length;
+      if (!n) return;
+      const base = g4 > 1 ? tinyGeo() : ti === 0 ? crowdGeo() : farGeo(),
         mat = crowdMat(this.U),
         mesh = new T.InstancedMesh(base, mat, n),
         at = { iShirt: 3, iSkin: 3, iPants: 3, iHair: 3, iFx: 4 },
@@ -742,6 +845,7 @@ export class Arena {
           M.compose(p.set(s.x + (r() - 0.5) * 0.06, s.y - 0.02, s.z), qt.setFromAxisAngle(Y, s.ry + (r() - 0.5) * 0.3), S.set(sc, sc, sc)),
         );
         s.occupied = i / n;
+        s.of = this.crowds.length;
         const set = (k, c, v = 1) => {
           col.setHex(c);
           arr[k].set([col.r * v, col.g * v, col.b * v], i * 3);
@@ -757,6 +861,7 @@ export class Arena {
       mesh.frustumCulled = false;
       mesh.userData.max = n;
       mesh.userData.L = L;
+      mesh.userData.ti = ti;
       this.group.add(mesh);
       this.crowds.push(mesh);
     });
@@ -771,7 +876,7 @@ export class Arena {
     this.twink.material.uniforms.fill.value = f;
   }
   head(m, i, f) {
-    return Math.floor(m.userData.max * clamp(i ? (f - 0.15) / 0.85 : f * 1.12));
+    return Math.floor(m.userData.max * clamp(m.userData.ti ? (f - 0.15) / 0.85 : f * 1.12));
   }
   // Fewer people than before: each one stands up and walks out, as many at a time as there is room for.
   empty(f, seen) {
@@ -779,7 +884,7 @@ export class Arena {
     this.twink.material.uniforms.fill.value = f;
     this.crowds.forEach((m, i) => {
       const n = Math.min(m.count, this.head(m, i, f));
-      if (seen) for (let k = m.count - 1; k >= n; k--) this.leavers.add(i, k, m.userData.L[k]);
+      if (seen) for (let k = m.count - 1; k >= n; k--) this.leavers.add(m.userData.ti, k, m.userData.L[k], i);
       m.count = n;
     });
   }

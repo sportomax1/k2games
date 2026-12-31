@@ -25,7 +25,8 @@ export function turnout(app, home = app.sel.home, away = app.sel.away) {
     },
     // The home crowd cares a little more about its own side.
     p = pct(home) * 0.6 + pct(away) * 0.4;
-  return c01(0.3 + p * 1.02, 0.4, 1);
+  // An ordinary night is about nine seats in ten. Only two poor clubs leave real gaps.
+  return c01(0.62 + p * 0.58, 0.72, 1);
 }
 export const CAPACITY = 18400;
 export const crowdWord = f =>
