@@ -43,6 +43,8 @@ export class Booth {
   cut() { for (const s of this.cur?.src || []) { try { s.stop(this.sound.c.currentTime + .02); } catch { /* already ended */ } } this.cur = null; this.sound.duck(false); }
   hush() { this.turn = (this.turn || 0) + 1; this.q = []; this.cut(); }
   call(k, info, pri, delay) { this.say('pbp', [info ? this.named(k, info.last) : this.common(k)], pri, delay); }
+  hatTrick() { this.call('hat', null, 3); this.color('cHat', 3, 1); }
+  hatCrew() { this.say('pa', [this.common('crew')], 3); }
   color(k, delay = 1.8, p = .6) { if (Math.random() < p) this.say('color', [this.common(k)], 1, delay); }
   reset() { this.hush(); this.minute = false; this.period = 0; }
   /** Turn simulation events into talk. */

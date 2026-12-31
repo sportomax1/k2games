@@ -130,9 +130,9 @@ export class Arena {
     this.boardMat = std({ color: '#ffffff', roughness: .32 }); this.add(sweep([[0, .22], [0, 1.02]], { uvLen: 44 }), this.boardMat, 0, 0, 0, { recv: true });
     const kick = sweep([[0, 0], [-.015, .2], [0, .24]]); this.add(kick, std({ color: '#f0c21c', roughness: .4 }), 0, 0, 0, { recv: true });
     const cap = sweep([[-.03, 1.02], [-.03, 1.1], [.18, 1.1], [.18, 0]]); this.capMat = std({ color: '#1d3f8a', roughness: .35 }); this.add(cap, this.capMat);
-    const glass = new THREE.MeshStandardMaterial({ color: '#bfe0ee', transparent: true, opacity: .075, roughness: .03, metalness: .1, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.3 }); const gm = this.add(sweep([[.05, 1.1], [.05, 2.85]]), glass, 0, 0, 0, { reflect: false }); gm.renderOrder = 5;
-    this.add(sweep([[.03, 2.83], [.03, 2.87], [.08, 2.87]]), std({ color: '#d5e6ee', roughness: .2, emissive: '#25323a' }));
-    const path = rinkPath(.07, 40), total = path[path.length - 1][4], n = 74, posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.035, 1.76, .06), std({ color: '#b9c3ca', metalness: .8, roughness: .3 }), n), o = new THREE.Object3D(); let k = 1;
+    const glass = new THREE.MeshStandardMaterial({ color: '#bfe0ee', transparent: true, opacity: .075, roughness: .03, metalness: .1, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.3, userData: { pane: 1 } }); const gm = this.add(sweep([[.05, 1.1], [.05, 2.85]]), glass, 0, 0, 0, { reflect: false }); gm.renderOrder = 5;
+    this.add(sweep([[.03, 2.83], [.03, 2.87], [.08, 2.87]]), std({ color: '#d5e6ee', roughness: .2, emissive: '#25323a', userData: { pane: 1 } }));
+    const path = rinkPath(.07, 40), total = path[path.length - 1][4], n = 74, posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.035, 1.76, .06), std({ color: '#b9c3ca', metalness: .8, roughness: .3, userData: { pane: 1 } }), n), o = new THREE.Object3D(); let k = 1;
     for (let i = 0; i < n; i++) { const d = i / n * total; while (path[k][4] < d) k++; const a = path[k - 1], b = path[k], t = (d - a[4]) / (b[4] - a[4] || 1); o.position.set(a[0] + (b[0] - a[0]) * t, 1.97, a[1] + (b[1] - a[1]) * t); o.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2; o.updateMatrix(); posts.setMatrixAt(i, o.matrix); } posts.layers.enable(1); this.group.add(posts);
     // Benches with waiting team-mates are suggested by a recessed box on each side.
     for (const s of [-1, 1]) for (const z of [-7, 7]) { this.add(new THREE.BoxGeometry(1.5, .5, 9), std({ color: '#20262f', roughness: .7 }), s * (hx + 1.25), .25, z); this.add(new THREE.BoxGeometry(.12, .5, 9), std({ color: '#39424e' }), s * (hx + 1.8), .8, z); }
@@ -144,7 +144,7 @@ export class Arena {
 
   /** Cut a doorway in the bench-side boards, plus the door leaf that swings into the tunnel. */
   buildGate(from) {
-    for (const m of new Set(this.group.children.slice(from).map((o) => o.material))) if (!m.onBeforeCompile.cut) cut(m, this.gateU, `abs(vCut.z)<.95 && vCut.x<-${(hx - .5).toFixed(1)}`, 'gate');
+    for (const m of new Set(this.group.children.slice(from).map((o) => o.material))) if (!m.onBeforeCompile.cut) { const w = m.userData.pane ? 11.45 : .95; cut(m, m.userData.pane ? { value: 1 } : this.gateU, `abs(vCut.z)<${w} && vCut.x<-${(hx - .5).toFixed(1)}`, 'gate' + w); } // no glass in front of the benches
     const d = this.door = new THREE.Group(), w = 1.9, M = (h, y, mat, t = .05) => { const o = new THREE.Mesh(new THREE.BoxGeometry(t, h, w), mat); o.position.set(-.03, y, w / 2); o.layers.enable(1); d.add(o); }; M(.8, .63, std({ color: '#eef1f4', roughness: .35 })); M(.22, .12, std({ color: '#f0c21c', roughness: .4 })); M(.08, 1.07, this.doorCap = std({ color: '#1d3f8a', roughness: .35 }), .16); const g = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.74).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#bfe0ee', transparent: true, opacity: .12, roughness: .05, side: THREE.DoubleSide, depthWrite: false })); g.position.set(-.04, 1.98, w / 2); d.add(g); d.position.set(-hx, 0, -.95); d.visible = false; this.group.add(d);
   }
   gate(open) { this.gateT = open ? 1 : 0; }

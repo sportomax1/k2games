@@ -328,7 +328,7 @@ function solve(root, target, l1, l2, pole, mid) { // two-bone IK, writes the mid
   const d = t1.subVectors(target, root), L = clamp(d.length(), Math.abs(l1 - l2) + .02, (l1 + l2) * .999); d.normalize(); target.copy(root).addScaledVector(d, L);
   const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)); t2.copy(pole).addScaledVector(d, -pole.dot(d)); if (t2.lengthSq() < 1e-7) t2.set(0, 0, 1); t2.normalize(); return mid.copy(root).addScaledVector(d, a).addScaledVector(t2, h);
 }
-export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask', 'walk', 'sit', 'bump', 'edge', 'brake', 'sx', 'sz', 'sk', 'snag'];
+export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask', 'walk', 'sit', 'bump', 'edge', 'brake', 'tap', 'sx', 'sz', 'sk', 'snag'];
 export const newAnim = () => Object.fromEntries(ANIM_KEYS.map((k) => [k, 0]));
 
 const D0 = new THREE.Vector3();
@@ -409,7 +409,7 @@ export class Athlete {
     if (FI) {
       for (const s of [1, -1]) { const i = s > 0 ? UA : UA + 3, pu = s > 0 ? a.pl : a.pr; let x = s * .3, y = .92 + sw * s * .05 * run, z = .14 + sw * s * .16 * run; const M = (ax, ay, az, k) => { x = mix(x, ax, k); y = mix(y, ay, k); z = mix(z, az, k); };
         if (a.fight > 0) { const e = Math.sin(Math.min(1, pu * 1.15) * Math.PI); M(s * .17, 1.36 + Math.sin(time * 6 + s) * .02, .34, a.fight); M(s * .1, 1.55, .3, a.guard); M(-s * .02, 1.5, .74, e); if (pu > .75) M(s * .32, 1.3, .02, (pu - .75) * 2); }
-        if (sit > 0) M(s * .24, .72, .3, sit); if (a.sig > 0 && s === 1) M(.2, 2.05, .06, a.sig); if (a.celeb > 0) M(s * .4, 1.75 + Math.sin(time * 8 + s) * .12, .2, a.celeb); if (a.dance > 0) { const w = Math.sin(time * 5.2 + s); M(s * .46, 1.45 + w * .38, .22 + w * .1, a.dance); } this.limb(i, T[6].set(x, y, z), .29, .26, new THREE.Vector3(s * .75, -.6, -.35), s > 0 ? REST.armL : REST.armR); }
+        if (sit > 0) M(s * .24, .72, .3, sit); if (a.sig > 0 && s === 1) M(.2, 2.05, .06, a.sig); if (a.tap > 0 && s === 1) M(.06, 1.3, .62, a.tap); if (a.celeb > 0) M(s * .4, 1.75 + Math.sin(time * 8 + s) * .12, .2, a.celeb); if (a.dance > 0) { const w = Math.sin(time * 5.2 + s); M(s * .46, 1.45 + w * .38, .22 + w * .1, a.dance); } this.limb(i, T[6].set(x, y, z), .29, .26, new THREE.Vector3(s * .75, -.6, -.35), s > 0 ? REST.armL : REST.armR); }
     } else if (this.kind === 'crew') { grip(ti, 1.3, -h); grip(bi, .85, h); if (a.celeb > .5) free(bi, h * .42, 1.7 + Math.sin(time * 9) * .1, .2, h); }
     else if (a.stand > .5) { if (G) grip(bi, .66, h); else grip(ti, 1.12, -h); const f = G ? ti : bi, o = G ? -h : h; free(f, o * .02, 1.27, .235, o); }
     else if (knee > .5) { grip(ti, L * .5, -h); free(bi, h * .3, 1.35 + Math.sin(time * 7) * .22, .36, h); } else if (ride > .5) { grip(ti, L - .2, -h); free(bi, h * .5, 1.66 + Math.sin(time * 8) * .12, .0, h); }
@@ -417,7 +417,8 @@ export class Athlete {
     else if (wk > .5) { grip(bi, L * .56, h); if (a.bump > .02) free(ti, -h * mix(.34, .52, a.bump), mix(.9, 1.42, a.bump), mix(.1, .46, a.bump), -h); else free(ti, -h * .34, .9 + Math.abs(sw) * .03, .08 + sw * .2 * h, -h); }
     else if (G) { const r = a.reach * h, up = clamp(a.reachY, .3, 1.5) / SCALE; grip(bi, .66, h); const c = Math.max(0, -r); const sn = Math.sin(clamp(a.snag, 0, 1) * Math.PI * .5), up2 = Math.max(up, 1.12); free(ti, -h * mix(mix(.46, .72, c), .6, sn), mix(mix(mix(.86, .72, B), up, c), up2 + .22 * Math.max(0, a.snag - .7), sn) + a.celeb * .7, mix(mix(.34, .3, c), .4, sn), -h); } else {
       grip(ti, mix(L - .07, L * .5, a.celeb), -h); if (a.celeb > .5) free(bi, h * .34, 1.5 + a.celeb * .42, .16, h); else grip(bi, mix(L * .62, L * .5, wind), h);
-      if (a.celeb > .5) { grip(bi, L * .5, h); free(ti, -h * .42, 1.62 + Math.sin(time * 9) * .06, .22, -h); }
+      if (Math.abs(a.tap) > .05) { const sd = Math.sign(a.tap), e = Math.abs(a.tap), i = sd > 0 ? UA : UA + 3; grip(i === bi ? ti : bi, L * .6, -sd); free(i, sd * mix(.36, .74, e), mix(1, 1.42, e), .2, sd); } // glove out to the bench
+      else if (a.celeb > .5) { grip(bi, L * .5, h); free(ti, -h * .42, 1.62 + Math.sin(time * 9) * .06, .22, -h); }
     }
     // whole-body transform: carve lean, dive and falls
     this.root.position.set(a.x, a.hop + a.dance * Math.max(0, Math.sin(time * 10.4)) * .05, a.z); this.root.rotation.y = a.rot; const fall = a.down > .55 ? 1 : ss(0, .55, a.down);
@@ -431,7 +432,7 @@ export function animate(a, p, k, dt) {
   const f = (r) => 1 - Math.exp(-dt * r), sp = Math.hypot(p.vx, p.vz), s = Math.sin(p.rot), c = Math.cos(p.rot), fw = p.vx * s + p.vz * c, sd = p.vx * c - p.vz * s;
   a.x = p.x; a.z = p.z; let d = (p.rot - a.rot) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; a.rot += d * f(20);
   const pushing = Math.hypot(p.wx, p.wz) > .15 && p.down < .05 ? 1 : .25; a.speed += (sp * pushing - a.speed) * f(5); a.stride += dt * (3.6 + a.speed * .55) * (a.speed > .5 ? 1 : .1); a.fwd += (clamp(fw / 5, -1, 1) - a.fwd) * f(6); a.side += (clamp(sd / 5, -1, 1) - a.side) * f(6);
-  a.edge += ((p.edge || 0) - a.edge) * f(12); a.brake += ((p.brake || 0) - a.brake) * f(14); p.snag = Math.max(0, (p.snag || 0) - dt * .7); a.snag += (p.snag - a.snag) * f(24);
+  a.edge += ((p.edge || 0) - a.edge) * f(12); a.brake += ((p.brake || 0) - a.brake) * f(14); p.snag = Math.max(0, (p.snag || 0) - dt * .7); a.snag += (p.snag - a.snag) * f(24); a.tap += ((p.tap || 0) - a.tap) * f(16);
   a.roll += (clamp(-d * 4 * Math.min(1, sp / 7) - sd * .02 - a.edge * .34, -.52, .52) - a.roll) * f(9);
   { const dx = k.x - p.x, dz = k.z - p.z, S = Math.sin(a.rot), C = Math.cos(a.rot), lx = (dx * C - dz * S) / SCALE, lz = (dx * S + dz * C) / SCALE, on = p.role && !(k.y > .5) && !k.caught && p.charge < .1 && !(p.shotT > 0) && !(p.passT > 0) && lz > .25 && Math.hypot(lx, lz) < 1.75; a.sk += ((on ? 1 : 0) - a.sk) * f(on ? 14 : 7); if (on) { a.sx += (clamp(lx, -.95, .95) - a.sx) * f(k.owner === p ? 40 : 16); a.sz += (clamp(lz, .55, 1.4) - a.sz) * f(k.owner === p ? 40 : 16); } }
   a.charge += (p.charge - a.charge) * f(p.charge ? 14 : 30); a.shot = clamp(p.shotT / .5, 0, 1); a.pass = clamp(p.passT / .3, 0, 1); a.check += ((p.checkT > .05 ? 1 : 0) - a.check) * f(16); a.down = p.down > .55 ? Math.min(1, a.down + dt * 5) : Math.min(a.down, p.down);

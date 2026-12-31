@@ -5,7 +5,7 @@ import { SCALE, buildExtra, crestTexture } from './athlete.js';
 import { MASCOTS } from './mascots.js';
 import { nextSponsor } from './sponsors.js';
 import { Tunnel, TUNNEL } from './tunnel.js';
-import { Actor, Bench, resurfacer, starFlag, trophy, zamPath } from './props.js';
+import { Actor, Bench, Hats, resurfacer, starFlag, trophy, zamPath } from './props.js';
 const $ = (id) => document.getElementById(id), { hx, goalZ } = RINK, POS = ['Goalie', 'Center', 'Left wing', 'Right wing', 'Left defense', 'Right defense'];
 export const posOf = (team, info) => { const i = team.roster.indexOf(info); return i ? POS[(i - 1) % 5 + 1] : POS[0]; };
 export const ANTHEM = [ // [note, beats] in C; public domain melody (J. S. Smith), words (F. S. Key)
@@ -18,7 +18,7 @@ const BPM = 100, beats = (s) => s.split(',').reduce((a, n) => a + +n.split(' ')[
 
 export class Show {
   constructor(ctx) { // ctx: scene, arena, bodies, Q, fx, sound, call, aimAt(x,y,z,tx,ty,tz,fov,rate), sim(), squad(), anims(), pose(), brand
-    Object.assign(this, ctx); this.q = this.Q.hi * 1.25; this.queue = []; this.cur = null; this.flag = starFlag(); this.trophy = trophy(); this.scene.add(this.flag, this.trophy); this.bench = new Bench(this.scene); this.crews = []; this.refs = []; this.brandCache = {}; this.tun = new Tunnel(this.scene); this.pucks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.125, .125, .062, 24), new THREE.MeshStandardMaterial({ color: '#07080a', roughness: .5 }), 24); this.pucks.castShadow = true; this.pucks.frustumCulled = false; this.pucks.visible = false; this.scene.add(this.pucks); this.po = new THREE.Object3D();
+    Object.assign(this, ctx); this.q = this.Q.hi * 1.25; this.queue = []; this.cur = null; this.flag = starFlag(); this.trophy = trophy(); this.scene.add(this.flag, this.trophy); this.bench = new Bench(this.scene); this.hats = new Hats(this.scene, this.Q.hi > 3 ? 70 : 110); this.crews = []; this.refs = []; this.brandCache = {}; this.tun = new Tunnel(this.scene); this.pucks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.125, .125, .062, 24), new THREE.MeshStandardMaterial({ color: '#07080a', roughness: .5 }), 24); this.pucks.castShadow = true; this.pucks.frustumCulled = false; this.pucks.visible = false; this.scene.add(this.pucks); this.po = new THREE.Object3D();
   }
   bodyFor(kind) { const k = typeof kind === 'string' ? kind : 'm'; if (k !== 'm') { return this.brandCache[k] ||= (() => { const g = buildExtra(kind, this.q); return { hi: g, lo: buildExtra(kind, 2.6) }; })(); } const old = this.mBody; this.mBody = { hi: buildExtra(kind, this.q), lo: buildExtra(kind, 2.8) }; old?.hi.dispose(); old?.lo.dispose(); return this.mBody; }
   setup(teams, crests) {
@@ -27,8 +27,8 @@ export class Show {
     this.mspec = MASCOTS[home.abbr]; this.mascot = mk(this.mspec, { num: '50', last: this.mspec.name }, { fur: this.mspec.fur }); this.mascot.ath.root.scale.setScalar(SCALE * 1.06);
     this.bench.set(this.bodies()[0], teams, crests); this.tun.build(home, this.bodies()[0], crests[0]); this.zam = resurfacer(home); this.scene.add(this.zam); this.driver = mk('crew', { num: '', last: 'ICE CREW', skin: 2, hair: 1 });
   }
-  clear() { this.stop(); this.tun.clear(); for (const a of [...this.refs, ...this.crews, this.mascot, this.driver]) a?.dispose(); this.refs = []; this.crews = []; this.mascot = this.driver = null; this.bench.clear(); if (this.zam) { this.zam.removeFromParent(); this.zam.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); this.zam = null; } }
-  hideExtras() { this.manual = false; this.pucks.visible = this.tun.room.visible = false; this.arena.gate(false); for (const p of this.sim()?.players || []) { p.walk = p.sit = p.bump = 0; p.wk = p.rt = null; p.hop = 0; } this.crews.forEach((c) => c.show(false)); this.mascot?.show(false); this.driver?.show(false); if (this.zam) this.zam.visible = false; this.flag.visible = this.trophy.visible = false; $('ad').hidden = true; $('lyric').textContent = ''; $('third').hidden = true; }
+  clear() { this.stop(); this.hats.clear(); this.tun.clear(); for (const a of [...this.refs, ...this.crews, this.mascot, this.driver]) a?.dispose(); this.refs = []; this.crews = []; this.mascot = this.driver = null; this.bench.clear(); if (this.zam) { this.zam.removeFromParent(); this.zam.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); this.zam = null; } }
+  hideExtras() { this.manual = false; this.fist = -1; this.pucks.visible = this.tun.room.visible = false; this.arena.gate(false); for (const p of this.sim()?.players || []) { p.walk = p.sit = p.bump = p.tap = 0; p.wk = p.rt = null; p.hop = 0; } this.crews.forEach((c) => c.show(false)); this.mascot?.show(false); this.driver?.show(false); if (this.zam) this.zam.visible = false; this.flag.visible = this.trophy.visible = false; $('ad').hidden = true; $('lyric').textContent = ''; $('third').hidden = true; }
 
   /* ---- sequence runner ---- */
   run(steps, done) { this.queue = steps.slice(); this.done = done; $('skip').hidden = false; this.next(); }
@@ -36,7 +36,7 @@ export class Show {
   skip() { if (!this.cur) return; const g = this.cur.group; this.sound.hush(); while (this.queue.length && this.queue[0].group === g) this.queue.shift(); this.next(); }
   stop() { this.cur = null; this.queue = []; this.done = null; $('skip').hidden = true; this.sound.hush(); this.hideExtras(); this.arena.mood(1); }
   update(dt, now) {
-    this.now = now; const sm = this.sim(), cl = [0, 1].map((t) => (sm && sm.hero && sm.hero.team === t ? 1 : 0)); this.bu = (this.bu || [0, 0]).map((v, t) => v + (cl[t] - v) * Math.min(1, dt * 4)); this.bench.update(now, this.bu); for (const a of [...this.refs, ...this.crews, this.mascot, this.driver]) a?.step(dt, now, null); if (this.flag.visible) this.flag.userData.t.value += dt; if (this.zam?.visible && !this.manual) this.drive(dt);
+    this.now = now; const sm = this.sim(), cl = [0, 1].map((t) => (sm && sm.hero && sm.hero.team === t ? 1 : 0)); this.bu = (this.bu || [0, 0]).map((v, t) => v + (cl[t] - v) * Math.min(1, dt * 4)); this.bench.update(now, this.bu); this.bench.fists(this.fist ?? -1, sm ? sm.players.filter((p) => p.tap).map((p) => p.z) : [], now); if (this.hats.list.length) { this.hats.carry(); this.hats.step(dt); } for (const a of [...this.refs, ...this.crews, this.mascot, this.driver]) a?.step(dt, now, null); if (this.flag.visible) this.flag.userData.t.value += dt; if (this.zam?.visible && !this.manual) this.drive(dt);
     for (const c of this.crews) if (c.on && Math.hypot(c.p.vx, c.p.vz) > 1.5) { const s = Math.sin(c.p.rot), k = Math.cos(c.p.rot), x = c.p.x + s * 1.15, z = c.p.z + k * 1.15; this.arena.erase(x, z, c.p.rot, 1.2, .4); if (Math.random() < .5) this.fx.spray(x, z, c.p.vx * .5, c.p.vz * .5, 2, .6); }
     if (this.steer && this.refs[0]?.on && sm?.phase !== 'faceoff') { const r = this.refs[0], [x, z] = this.steer, on = Math.hypot(x, z) > .1; r.go(THREE.MathUtils.clamp(r.p.x + x * 4, -12.2, 12.2), THREE.MathUtils.clamp(r.p.z + z * 4, -29, 29), 10, on ? null : Math.atan2(sm.puck.x - r.p.x, sm.puck.z - r.p.z)); }
     if (this.cur) { this.t += dt; this.cur.update?.(this.t, dt); if (this.t > this.cur.dur) this.next(); }
@@ -110,6 +110,33 @@ export class Show {
   /* ---- stoppages ---- */
   timeout(done) {
     const H = this.teams[0]; this.run([{ group: 'to', dur: 8.5, start: () => { this.ad('This ice break is brought to you by'); this.crews.forEach((c, i) => { const s = i < 2 ? -1 : 1, x = i % 2 ? 3 : -11.5; c.p.celeb = 0; c.put(-hx + .8 + (i % 2), i * 1.2 - 2, Math.PI / 2).follow([[x < 0 ? -9 : 2, s * 13], [i % 2 ? 9 : -2, s * 14], [i % 2 ? 9 : -1, s * 20], [i % 2 ? 2.4 : -9, s * 23], [i % 2 ? -1 : -9, s * 17], [-11, s * 9]], 7.5); }); this.mascot.put(3.4, -1.5, 0); this.mascot.p.dance = 1; this.sound.play('organ'); this.boost(.6); }, update: (t, dt) => this.sim().players.forEach((p, i) => { if (!p.out) this.glide(p, -hx + 1 + (i % 2) * .9, (p.team ? -7 : 7) + (i % 6 - 2.5) * .9, -Math.PI / 2, dt, 7); }), cam: (t) => { if (t < 4.6) this.aimAt(2 + t * .6, 3.4, 6 - t * .5, 3, 1, -20, 46, 6); else { if (t < 4.65) this.cut(); this.aimAt(2 + (t - 4.6) * .4, 1.7, 3, 3.4, 1.55, -1.5, 40, 9); if (!$('ad').hidden && t > 5) { $('ad').hidden = true; this.third(H, '50', this.mspec.name, `${H.nick} mascot`); } } } }], done);
+  }
+  /** After a goal: hats for a hat trick, then the scoring five skate past their bench for fist bumps. */
+  goalParty({ team, by, hat, line }, done) {
+    const sim = this.sim(), T = this.teams[team], hero = sim.hero, P = sim.players.filter((p) => p.team === team && p.role && !p.out).sort((a, b) => (b === hero) - (a === hero)), dir = team ? -1 : 1, zc = team ? -7 : 7, side = -dir, x = -12.02, steps = [], hold = (dt) => sim.players.forEach((p) => this.move(p, 0, 0, dt, 4));
+    if (hat) steps.push({ group: 'hats', dur: 5.4, start: () => { this.cut(); this.hats.rain(team ? 26 : 200, hero.x, hero.z, [T.c1, T.c1, T.c2, '#16181d', '#e9ebee', '#7a4b2a', '#38506e']); this.call('Hat trick', `${by.info.first} ${by.info.last}`, 2.8); this.arena.screens({ big: 'HAT TRICK', sub: `#${by.info.num} ${by.info.last.toUpperCase()}`, color: T.c1 }); this.sound.booth.hatTrick(team); this.sound.react(team ? 'ooh' : 'cheer', 1.6); this.boost(1); }, update: (t, dt) => { hold(dt); this.boost(team ? .5 : 1); },
+      cam: (t) => { const s = Math.sign(hero.z) || 1; if (t < 2.7) this.aimAt(hero.x * .3 - 4 + t * .5, 2.1, hero.z - s * (8.5 - t * .4), hero.x * .8, 2.2, hero.z, 54, 6); else { if (t < 2.75) this.cut(); this.aimAt(9 - t * .5, 8.4, hero.z - s * 13, hero.x * .5, .2, hero.z, 48, 5); } } });
+    if (line && P.length) steps.push({ group: 'fists', dur: 6.2, start: () => {
+      this.cut(); this.fist = team; P.forEach((p, i) => { Object.assign(p, { x, z: zc - dir * (5.4 + i * 1.65), rot: dir > 0 ? 0 : Math.PI, vx: 0, vz: dir * 3, celeb: 0, celly: 0, down: 0, charge: 0, shotT: 0, passT: 0, checkT: 0, fb: -1 }); }); this.sound.play('organ'); },
+    update: (t, dt) => {
+      P.forEach((p) => { const u = (p.z - zc) * dir, on = u > -4.5 && u < 4.1; if (u > 4.6) this.move(p, 3.2, dir * 3.4, dt, 2.4); else { this.move(p, (x - p.x) * 3, dir * 3.1, dt, 5); }
+        const k = Math.round((p.z - zc) / .92), d = Math.abs((p.z - zc) / .92 - k); p.tap = on ? side * (.62 + .38 * Math.cos(Math.min(1, d * 2.4) * Math.PI / 2)) : 0; if (on && Math.abs(k) < 5 && k !== p.fb && d < .15) { p.fb = k; this.sound.play('stick', .55); } });
+      for (const p of sim.players) if (!P.includes(p)) this.move(p, 0, 0, dt, 4); this.boost(team ? .3 : .8);
+    }, cam: (t) => { const z = P[Math.min(1, P.length - 1)].z, c = THREE.MathUtils.clamp(z, zc - 4, zc + 4); if (this.portrait()) this.aimAt(-8.6, 2.1, c + dir * 5.6, -13, 1.3, c + dir * .4, 46, 4); else this.aimAt(-9.4, 1.95, c + dir * 4.7, -13.1, 1.35, c + dir * .3, 46, 4); }, end: () => { this.fist = -1; for (const p of P) p.tap = 0; } });
+    if (steps.length) this.run(steps, done); else done();
+  }
+  /** The ice crew gathers the hats and leaves by the gate. */
+  hatCrew(done) {
+    const H = this.hats, C = this.crews, sim = this.sim(); let n = 0; const mid = H.list.reduce((v, h) => v + h.tz, 0) / H.list.length, s = Math.sign(mid) || 1;
+    this.run([{ group: 'crew', dur: 13, start: () => {
+      this.cut(); H.m.visible = true; for (const h of H.list) { if (h.wait > 0 || h.y > .01) { h.wait = 0; h.x = h.tx; h.z = h.tz; h.y = h.vx = h.vz = h.vy = 0; h.rx = h.end; } } this.arena.gate(true); this.arena.gateA = 1; C.forEach((c, i) => { c.hats = 0; c.p.celeb = 0; c.home = false; c.put(-hx + 1.1 + (i % 2) * 1.3, (i - 1.5) * .8, Math.PI / 2); }); sim.players.forEach((p) => { p.celeb = 0; p.tap = 0; }); this.mascot.put(5.5, mid - s * 3.5, 0); this.mascot.p.dance = 1; this.sound.booth.hatCrew(); this.arena.screens({ big: 'HAT TRICK', sub: `${H.list.length} hats`, color: this.teams[0].c1 }); this.sound.play('organ'); this.third(this.teams[0], H.list.length, 'Hats on the ice', 'The ice crew is on the job'); },
+    update: (t, dt) => {
+      sim.players.forEach((p, i) => this.glide(p, -hx + 1 + (i % 2) * .9, (p.team ? -7 : 7) + (i % 6 - 2.5) * .9, -Math.PI / 2, dt, 7)); const left = H.left;
+      C.forEach((c, i) => { if (!c.on) return; if (H.scoop(c, .85) && n++ % 3 === 0) this.sound.play('stick', .3); if (c.home) { if (c.p.x < -hx + 1.2 && Math.abs(c.p.z) < 1.2) c.show(false); return; }
+        let b = null, bd = 1e9; for (const h of left) { if (h.by) continue; const near = C.reduce((v, q) => (q !== c && q.want === h ? 40 : v), 0), d = Math.hypot(h.x - c.p.x, h.z - c.p.z) + near + Math.abs((h.x + 13) / 6.5 - i) * 2.2; if (d < bd) { bd = d; b = h; } } c.want = b;
+        if (b && t < 10.4) c.go(b.x, b.z, 9.5); else { c.home = true; c.want = null; c.follow([[-hx + 3, (i - 1.5) * .5], [-hx + .6, 0]], 9.5); } });
+      if (C.every((c) => !c.on)) this.t = Math.max(this.t, 12.6);
+    }, cam: (t) => { const out = t > 3 && C.every((c) => c.home || !c.on); if (!out) this.aimAt(8.5 - t * .5, 4.4 - t * .2, mid - s * 12, -.5, .2, mid, 50, 5); else { if (!this.wasOut) this.cut(); const c = C.find((q) => q.on) || C[0]; this.aimAt(-4.5, 1.9, s * -3.5, Math.max(-12, c.p.x), .7, c.p.z, 46, 4); } this.wasOut = out; }, end: () => { this.wasOut = false; H.clear(); C.forEach((c) => { c.want = null; }); } }], done);
   }
   intermission() { // runs behind the period card until the player continues
     const p = this.path = zamPath(); this.pi = 0; this.zam.visible = true; this.zam.position.set(p[0][0], 0, p[0][1] - 1); this.zam.rotation.y = Math.PI; this.zv = 0; this.driver.put(p[0][0], p[0][1], 0); this.driver.ath.root.renderOrder = 0; this.crews.forEach((c, i) => { c.put(-11 + i, 3, 0).follow(Array.from({ length: 24 }, (_, k) => [(k % 2 ? 1 : -1) * (1.6 + i * .4), (i < 2 ? -1 : 1) * (22 - Math.floor(k / 2) * 1.8)]), 4.2); }); this.mascot.put(0, 0, 0); this.mascot.p.dance = 1; const s = this.ad('Intermission, presented by'); this.sim().players.forEach((q) => { q.away = 1; }); this.sound.play('organ'); return s;
