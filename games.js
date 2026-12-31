@@ -316,7 +316,6 @@ window.K2_GAMES = [
   { f: 'volleyball.html', t: 'Beach Volleyball', i: '🏐', c: '2026-03-03T11:13:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'fleet-strike.html', t: 'Battleship Elite', i: '🚢', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'banana-bounce.html', t: 'Banana Bounce', i: '🍌', c: '2026-04-07T14:11:41-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
-  { f: 'home-run-derby.html', t: 'Backyard Blast Baseball', i: '⚾', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'backgammon.html', t: 'Backgammon', i: '🎲', c: '2026-03-18T16:42:42-06:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'bmx-racing.html', t: 'BMX Racing', i: '🚲', c: '2026-03-03T11:13:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'avalanche-rider.html', t: 'Avalanche Rider', i: '🏂', c: '2026-06-10T23:07:02-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
