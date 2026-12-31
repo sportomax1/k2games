@@ -1,0 +1,26 @@
+// Loop subdivision for skinned meshes: every triangle becomes four and the surface relaxes toward its smooth limit.
+// Works on positions welded across UV seams, so seams stay closed while UVs and bone weights are interpolated.
+import * as T from 'three';
+const done = new WeakMap();
+export function subdivide(g) {
+  if (done.has(g)) return done.get(g);
+  const P = g.attributes.position.array, U = g.attributes.uv.array, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array, X = g.attributes.aFx?.array, I = g.index.array, nT = I.length / 3, n0 = P.length / 3;
+  // only vertices this index buffer uses, welded by position
+  const weld = new Int32Array(n0).fill(-1), seen = new Map(), WP = []; for (const i of I) if (weld[i] < 0) { const k = Math.round(P[i * 3] * 2e4) + '_' + Math.round(P[i * 3 + 1] * 2e4) + '_' + Math.round(P[i * 3 + 2] * 2e4); let w = seen.get(k); if (w === undefined) { seen.set(k, (w = WP.length / 3)); WP.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } weld[i] = w; }
+  const nW = WP.length / 3, E = new Map(), key = (a, b) => (a < b ? a * nW + b : b * nW + a), edges = [];
+  for (let t = 0; t < nT; t++) for (let c = 0; c < 3; c++) { const a = weld[I[t * 3 + c]], b = weld[I[t * 3 + (c + 1) % 3]], o = weld[I[t * 3 + (c + 2) % 3]]; if (a === b) continue; const k = key(a, b); let e = E.get(k); if (!e) { E.set(k, (e = { a, b, o: [], id: edges.length })); edges.push(e); } e.o.push(o); }
+  // new welded positions: old corners first, then one per edge
+  const Q = new Float32Array((nW + edges.length) * 3), sum = new Float32Array(nW * 3), cnt = new Uint16Array(nW), bs = new Float32Array(nW * 3), bc = new Uint8Array(nW);
+  for (const e of edges) { const { a, b, o } = e, inner = o.length === 2; for (let c = 0; c < 3; c++) { const pa = WP[a * 3 + c], pb = WP[b * 3 + c]; sum[a * 3 + c] += pb; sum[b * 3 + c] += pa; if (!inner) { bs[a * 3 + c] += pb; bs[b * 3 + c] += pa; } Q[(nW + e.id) * 3 + c] = inner ? 0.375 * (pa + pb) + 0.125 * (WP[o[0] * 3 + c] + WP[o[1] * 3 + c]) : 0.5 * (pa + pb); } cnt[a]++; cnt[b]++; if (!inner) { bc[a]++; bc[b]++; } }
+  for (let v = 0; v < nW; v++) { const n = cnt[v], be = n > 3 ? 3 / (8 * n) : 3 / 16; for (let c = 0; c < 3; c++) { const p = WP[v * 3 + c]; Q[v * 3 + c] = bc[v] === 2 ? 0.75 * p + 0.125 * bs[v * 3 + c] : bc[v] ? p : p * (1 - n * be) + sum[v * 3 + c] * be; } }
+  // attributes per seam-split vertex
+  const map = new Int32Array(n0).fill(-1), src = [], W = [], mid = new Map(), idx = []; const corner = i => { if (map[i] < 0) { map[i] = src.length; src.push([i, i]); W.push(weld[i]); } return map[i]; }, edge = (i, j) => { const k = i < j ? i * n0 + j : j * n0 + i; let m = mid.get(k); if (m === undefined) { const e = E.get(key(weld[i], weld[j])); mid.set(k, (m = src.length)); src.push([i, j]); W.push(e ? nW + e.id : weld[i]); } return m; };
+  for (let t = 0; t < nT; t++) { const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], A = corner(a), B = corner(b), C = corner(c), ab = edge(a, b), bx = edge(b, c), ca = edge(c, a); idx.push(A, ab, ca, ab, B, bx, ca, bx, C, ab, bx, ca); }
+  const n = src.length, p = new Float32Array(n * 3), N = new Float32Array(n * 3), u = new Float32Array(n * 2), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), x = X && new Float32Array(n * 4), acc = new Float32Array(32), nn = new Float32Array(Q.length);
+  for (let i = 0; i < idx.length; i += 3) { const a = W[idx[i]] * 3, b = W[idx[i + 1]] * 3, c = W[idx[i + 2]] * 3, ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2], vx = Q[c] - Q[a], vy = Q[c + 1] - Q[a + 1], vz = Q[c + 2] - Q[a + 2], X1 = uy * vz - uz * vy, Y1 = uz * vx - ux * vz, Z1 = ux * vy - uy * vx; for (const k of [a, b, c]) { nn[k] += X1; nn[k + 1] += Y1; nn[k + 2] += Z1; } }
+  for (let v = 0; v < n; v++) {
+    const [i, j] = src[v], w = W[v] * 3, l = Math.hypot(nn[w], nn[w + 1], nn[w + 2]) || 1; for (let c = 0; c < 3; c++) { p[v * 3 + c] = Q[w + c]; N[v * 3 + c] = nn[w + c] / l; } for (let c = 0; c < 2; c++) u[v * 2 + c] = (U[i * 2 + c] + U[j * 2 + c]) / 2; if (x) for (let c = 0; c < 4; c++) x[v * 4 + c] = (X[i * 4 + c] + X[j * 4 + c]) / 2;
+    if (i === j) for (let c = 0; c < 4; c++) { si[v * 4 + c] = SI[i * 4 + c]; sw[v * 4 + c] = SW[i * 4 + c]; } else { acc.fill(0); for (let c = 0; c < 4; c++) { acc[SI[i * 4 + c]] += SW[i * 4 + c]; acc[SI[j * 4 + c]] += SW[j * 4 + c]; } const top = []; let tot = 0; for (let c = 0; c < 4; c++) { let m = 0; for (let b = 1; b < 32; b++) if (acc[b] > acc[m]) m = b; top.push([m, Math.max(0, acc[m])]); tot += top[c][1]; acc[m] = -1; } let left = 255; for (let c = 3; c >= 0; c--) { const k = c ? Math.round(top[c][1] / tot * 255) : left; si[v * 4 + c] = top[c][0]; sw[v * 4 + c] = k; left -= k; } }
+  }
+  const o = new T.BufferGeometry(); o.setAttribute('position', new T.BufferAttribute(p, 3)); o.setAttribute('normal', new T.BufferAttribute(N, 3)); o.setAttribute('uv', new T.BufferAttribute(u, 2)); o.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); o.setAttribute('skinWeight', new T.BufferAttribute(sw, 4, true)); if (x) o.setAttribute('aFx', new T.BufferAttribute(x, 4)); o.setIndex(new T.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); o.boundingSphere = g.boundingSphere; done.set(g, o); return o;
+}

@@ -1,63 +1,63 @@
 // League, rosters, formations and playbooks. No DOM or rendering in here.
-// One team per state. The last field lists real players tied to the state (born, raised, college or pro) as slot:name:number:tone.
+// One team per state. The last field lists its stars as slot:name:number:tone. Every player is invented: keep real people out of here.
 const rawTeams = [
-  ['Alabama', 'Ironclads', 'AL', '#8e2b3a', '#d8d3c8', 92, 'QB:Ken Stabler:12:4,R:Bo Jackson:34:0,X:Julio Jones:11:0,RE:DeMarcus Ware:94:0'],
-  ['Alaska', 'Sled Dogs', 'AK', '#24508a', '#f0c24a', 76, 'RG:Mark Schlereth:69:4,LG:Daryn Colledge:71:4,DT:Travis Hall:98:4'],
-  ['Arizona', 'Sidewinders', 'AZ', '#98483e', '#d7b280', 82, 'X:Larry Fitzgerald:11:1,SS:Pat Tillman:40:4,LG:Randall McDaniel:64:0,RE:Terrell Suggs:55:0'],
-  ['Arkansas', 'Ozark Boars', 'AR', '#9a2f35', '#d9dcd8', 81, 'X:Don Hutson:14:4,R:Darren McFadden:20:0,FS:Steve Atwater:27:0,LE:Willie Davis:87:0'],
-  ['California', 'Goldrush', 'CA', '#2f5fa0', '#e6bd4f', 94, 'QB:Tom Brady:12:4,R:Marshawn Lynch:24:0,T:Tony Gonzalez:88:5,SS:Troy Polamalu:43:2,LC:Richard Sherman:25:0'],
-  ['Colorado', 'Fourteeners', 'CO', '#be6332', '#263e57', 88, 'QB:John Elway:7:4,R:Christian McCaffrey:23:4,X:Rod Smith:80:0'],
-  ['Connecticut', 'Charter Oaks', 'CT', '#2f5a4a', '#c9d4d8', 80, 'QB:Steve Young:8:4,R:Floyd Little:44:0,RE:Dwight Freeney:93:0'],
-  ['Delaware', 'First Downs', 'DE', '#3a7ca0', '#e3c46a', 78, 'QB:Joe Flacco:5:4,DT:Randy White:54:4,FS:Darnell Savage:26:0'],
-  ['Florida', 'Reef Sharks', 'FL', '#1f8a8a', '#e0813f', 93, 'QB:Tim Tebow:15:4,R:Emmitt Smith:22:0,X:Michael Irvin:88:0,ML:Ray Lewis:52:0,LC:Deion Sanders:21:0,WL:Derrick Brooks:55:0'],
-  ['Georgia', 'Peach Blitz', 'GA', '#b8402f', '#f0b27a', 91, 'QB:Cam Newton:1:0,R:Herschel Walker:34:0,X:Calvin Johnson:81:0,LC:Champ Bailey:24:0'],
-  ['Hawaii', 'Lava Kings', 'HI', '#a83428', '#2b2f36', 81, "QB:Marcus Mariota:8:5,C:Olin Kreutz:57:2,LT:Mark Tuinei:71:5,ML:Manti Te'o:50:5"],
-  ['Idaho', 'Spud Cannons', 'ID', '#b06a2c', '#2b4f8a', 78, 'QB:Kellen Moore:11:4,RG:Jerry Kramer:64:4,FS:Larry Wilson:8:4,ML:Leighton Vander Esch:55:4'],
-  ['Illinois', 'Bruisers', 'IL', '#25395c', '#cf7434', 86, 'QB:Jimmy Garoppolo:10:4,R:Red Grange:77:4,T:Kellen Winslow:80:0,ML:Dick Butkus:51:4'],
-  ['Indiana', 'Pit Crew', 'IN', '#2f62a6', '#dfe6ea', 83, 'QB:Bob Griese:12:4,Z:Reggie Wayne:87:0,LC:Rod Woodson:26:0'],
-  ['Iowa', 'Harvesters', 'IA', '#45472f', '#e6c23f', 82, 'QB:Kurt Warner:13:4,R:Roger Craig:33:0,T:Dallas Clark:44:4,RT:Tristan Wirfs:78:1'],
-  ['Kansas', 'Twisters', 'KS', '#3f5f9e', '#d9574a', 84, 'QB:Lynn Dickey:12:4,R:Barry Sanders:20:0,X:Jordy Nelson:87:4'],
-  ['Kentucky', 'Thoroughbreds', 'KY', '#2b5fae', '#dfe3e6', 83, 'QB:Lamar Jackson:8:0,R:Shaun Alexander:37:0,C:Dermontti Dawson:63:0'],
-  ['Louisiana', 'Brass Band', 'LA', '#6a4a9a', '#e4b93f', 92, 'QB:Peyton Manning:18:4,R:Marshall Faulk:28:0,X:Odell Beckham Jr.:13:1,FS:Ed Reed:20:0'],
-  ['Maine', 'Lobstermen', 'ME', '#a83a36', '#3b5a7a', 76, 'R:Montell Owens:24:0,T:Patrick Ricard:42:4,DT:Mike DeVito:70:4,ML:Stephen Cooper:54:0'],
-  ['Maryland', 'Crab Claws', 'MD', '#5d3f86', '#d9a441', 85, 'QB:Boomer Esiason:7:4,X:Stefon Diggs:14:0,T:Vernon Davis:85:0,SL:Shawne Merriman:56:0'],
-  ['Massachusetts', 'Colonials', 'MA', '#2c4468', '#c2464a', 84, 'QB:Doug Flutie:7:4,LE:Howie Long:75:4,ML:Luke Kuechly:59:4'],
-  ['Michigan', 'Assembly Line', 'MI', '#3a78b4', '#b9c2c9', 86, 'QB:Kirk Cousins:8:4,R:Jerome Bettis:36:0,T:Antonio Gates:85:0'],
-  ['Minnesota', 'Northmen', 'MN', '#665189', '#dbc272', 85, 'R:Bronko Nagurski:3:4,Z:Adam Thielen:19:4,C:Matt Birk:78:4,DT:Alan Page:88:0'],
-  ['Mississippi', 'Riverboats', 'MS', '#7a3142', '#d6c59a', 93, 'QB:Brett Favre:4:4,R:Walter Payton:34:0,X:Jerry Rice:80:0,DT:Fletcher Cox:91:0'],
-  ['Missouri', 'Arch Kings', 'MO', '#b13b3a', '#e2b653', 91, 'QB:Patrick Mahomes:15:5,R:Ezekiel Elliott:21:1,T:Travis Kelce:87:4,LC:Roger Wehrli:22:4'],
-  ['Montana', 'Big Sky Bison', 'MT', '#7a4a2e', '#d0c3a2', 76, 'QB:Brock Osweiler:17:4,Z:Marc Mariani:83:4,DT:Dwan Edwards:92:0'],
-  ['Nebraska', 'Plainsmen', 'NE', '#b5322f', '#efe6d0', 84, 'QB:Eric Crouch:7:4,R:Gale Sayers:40:0,C:Dave Rimington:50:4,DT:Ndamukong Suh:93:1'],
-  ['Nevada', 'High Rollers', 'NV', '#2f343b', '#d4af4a', 81, 'QB:Randall Cunningham:12:0,R:Steven Jackson:39:0,WL:Brandon Marshall:54:0'],
-  ['New Hampshire', 'Granite Line', 'NH', '#4c5b66', '#cfe0e6', 76, 'QB:Greg Landry:11:4,T:Dan Kreider:35:4,LC:Jerry Azumah:23:0,RC:Corey Graham:24:0'],
-  ['New Jersey', 'Turnpikes', 'NJ', '#2f6b4f', '#e8dc9a', 85, 'QB:Joe Theismann:7:4,R:Franco Harris:32:1,X:Drew Pearson:88:0'],
-  ['New Mexico', 'Roadrunners', 'NM', '#2f8f93', '#d7653b', 78, 'R:Don Perkins:43:0,X:Tommy McDonald:25:4,ML:Brian Urlacher:54:4'],
-  ['New York', 'Skyscrapers', 'NY', '#2b54a0', '#e0633f', 88, 'QB:Vinny Testaverde:16:4,R:Jim Brown:32:0,T:Rob Gronkowski:87:4'],
-  ['North Carolina', 'Flight', 'NC', '#3f93c4', '#1d2b3a', 85, 'QB:Sonny Jurgensen:9:4,X:Torry Holt:81:0,RE:Julius Peppers:90:1'],
-  ['North Dakota', 'Roughriders', 'ND', '#2f7a52', '#e0b93c', 78, 'QB:Carson Wentz:11:4,R:Dave Osborn:41:4,T:Pete Retzlaff:44:4,LE:Phil Hansen:90:4'],
-  ['Ohio', 'Founders', 'OH', '#9a3530', '#b9bec2', 92, 'QB:Roger Staubach:12:4,R:Archie Griffin:45:0,X:Cris Carter:80:0,ML:Jack Lambert:58:4,LC:Charles Woodson:24:0'],
-  ['Oklahoma', 'Drillers', 'OK', '#a8432f', '#e7d9b8', 88, 'QB:Troy Aikman:8:4,X:Steve Largent:80:4,RE:Lee Roy Selmon:63:0'],
-  ['Oregon', 'Timberjacks', 'OR', '#2c6a43', '#e5d04a', 83, 'QB:Dan Fouts:14:4,X:Ahmad Rashad:28:0,DT:Haloti Ngata:92:5'],
-  ['Pennsylvania', 'Keystones', 'PA', '#3a3f45', '#e3b640', 94, 'QB:Joe Montana:16:4,R:Tony Dorsett:33:0,T:Mike Ditka:89:4,WL:Jack Ham:59:4,DT:Aaron Donald:99:0,LC:Darrelle Revis:24:0'],
-  ['Rhode Island', 'Anchors', 'RI', '#2a6f95', '#e8e2cf', 76, 'LC:Will Blackmon:27:0,LE:Kwity Paye:51:0,DT:Steve Furness:64:4'],
-  ['South Carolina', 'Palmettos', 'SC', '#6a2340', '#d9b86a', 85, 'X:DeAndre Hopkins:10:0,RE:Jadeveon Clowney:90:0,ML:Harry Carson:53:0,LC:Stephon Gilmore:24:0'],
-  ['South Dakota', 'Monuments', 'SD', '#6d5a48', '#c7d2d8', 77, 'QB:Norm Van Brocklin:11:4,T:Dallas Goedert:88:4,WL:Chad Greenway:52:4'],
-  ['Tennessee', 'Ridgebacks', 'TN', '#c86f28', '#3f5e7a', 86, 'R:Derrick Henry:22:0,T:Jason Witten:82:4,LE:Reggie White:92:0'],
-  ['Texas', 'Lone Stars', 'TX', '#1f3c68', '#c9d0d6', 94, 'QB:Drew Brees:9:4,R:Earl Campbell:34:0,X:Tim Brown:81:0,ML:Mike Singletary:50:0,SL:Von Miller:58:0'],
-  ['Utah', 'Red Rocks', 'UT', '#b5452f', '#e7c3a0', 82, 'QB:Jim McMahon:9:4,X:Steve Smith Sr.:89:0,DT:Merlin Olsen:74:4,FS:Eric Weddle:32:4'],
-  ['Vermont', 'Maple Hammers', 'VT', '#3d6b3f', '#d9863d', 76, 'LG:Steve Wisniewski:76:4'],
-  ['Virginia', 'Cavalry', 'VA', '#33426e', '#e08a3a', 90, 'QB:Michael Vick:7:0,R:Tiki Barber:21:0,RE:Bruce Smith:78:0,SL:Lawrence Taylor:56:0,SS:Kam Chancellor:31:0'],
-  ['Washington', 'Rainmakers', 'WA', '#2b5570', '#86c06a', 87, 'QB:Warren Moon:1:0,R:Corey Dillon:28:0,X:Cooper Kupp:10:4,ML:Bobby Wagner:54:0'],
-  ['West Virginia', 'Coal Miners', 'WV', '#24303f', '#e6b532', 82, 'QB:Jeff Hostetler:15:4,X:Randy Moss:84:0,ML:Sam Huff:70:4'],
-  ['Wisconsin', 'Tundra', 'WI', '#2f6044', '#edc23c', 88, 'QB:Tony Romo:9:4,C:Mike Webster:52:4,LT:Joe Thomas:73:4,RE:J.J. Watt:99:4'],
-  ['Wyoming', 'Broncbusters', 'WY', '#6b4b2a', '#e5bd47', 79, 'QB:Josh Allen:17:4,T:Jay Novacek:84:4,WL:Logan Wilson:55:4'],
+  ['Alabama', 'Ironclads', 'AL', '#8e2b3a', '#d8d3c8', 92, 'QB:Thaddeus Stormcastle:15:4,R:Koa Hammerfall:38:0,X:Stellan Battlecreek:16:0,RE:Jethro Windermoor:90:0'],
+  ['Alaska', 'Sled Dogs', 'AK', '#24508a', '#f0c24a', 76, 'RG:Viggo Mountjoy-Reyes:62:4,LG:Cassius Wolfsbane:75:4,DT:Orson Quickwater:93:4'],
+  ['Arizona', 'Sidewinders', 'AZ', '#98483e', '#d7b280', 82, 'X:Fitz Jackdaw:17:1,SS:Sterling Mudgrave:43:4,LG:Rocco Bellwether-Knox:68:0,RE:Tavish Coldharbor:50:0'],
+  ['Arkansas', 'Ozark Boars', 'AR', '#9a2f35', '#d9dcd8', 81, 'X:Atticus Yarrowby:10:4,R:Octavius Redfern-Cole:23:0,FS:Ezra Greatwood-Ames:21:0,LE:Ignatius Thunderly:82:0'],
+  ['California', 'Goldrush', 'CA', '#2f5fa0', '#e6bd4f', 94, 'QB:Zeke Nightingdale:18:4,R:Lucius Flintridge:27:0,T:Xander Falconridge:82:5,SS:Ambrose Timberlane:48:2,LC:Percival Cannonade:21:0'],
+  ['Colorado', 'Fourteeners', 'CO', '#be6332', '#263e57', 88, 'QB:Hollis Underbridge:1:4,R:Ulysses Northgate:27:4,X:Boone Cloudbreak:85:0'],
+  ['Connecticut', 'Charter Oaks', 'CT', '#2f5a4a', '#c9d4d8', 80, 'QB:Maverick Brasswell:4:4,R:Evander Kestrelton:47:0,RE:Remy Coppermill:97:0'],
+  ['Delaware', 'First Downs', 'DE', '#3a7ca0', '#e3c46a', 78, 'QB:Dashiell Bearclaw:1:4,DT:Leopold Pinegar:50:4,FS:Cormac Bricklane:29:0'],
+  ['Florida', 'Reef Sharks', 'FL', '#1f8a8a', '#e0813f', 93, 'QB:Nash Rockhollow:19:4,R:Knox Kingfisher:27:0,X:Deacon Stagwell:84:0,ML:Rufus Coalbrook:55:0,LC:Kingston Fairweather:25:0,WL:Wilder Zeppelin:50:0'],
+  ['Georgia', 'Peach Blitz', 'GA', '#b8402f', '#f0b27a', 91, 'QB:Ziggy Saltmarsh:7:0,R:Jericho Harborlight:37:0,X:Gideon Vandergrift:85:0,LC:Truett Overstreet-Vane:29:0'],
+  ['Hawaii', 'Lava Kings', 'HI', '#a83428', '#2b2f36', 81, "QB:Lazarus Grimsworth:4:5,C:Quill Gunderstone:50:2,LT:Dutch Wagonwright:75:5,ML:Phineas Ravensworth:55:5"],
+  ['Idaho', 'Spud Cannons', 'ID', '#b06a2c', '#2b4f8a', 78, 'QB:Colt Vossberg:17:4,RG:Bram Ottermoor:67:4,FS:Balthazar Dovecastle:2:4,ML:Magnus Ironquill:50:4'],
+  ['Illinois', 'Bruisers', 'IL', '#25395c', '#cf7434', 86, 'QB:Thaddeus Lionsmane:16:4,R:Koa Duskwalker:70:4,T:Stellan Crowhurst:84:0,ML:Jethro Rattlesby:56:4'],
+  ['Indiana', 'Pit Crew', 'IN', '#2f62a6', '#dfe6ea', 83, 'QB:Viggo Steelwater:18:4,Z:Cassius Silverhorn:80:0,LC:Orson Lockridge-Bell:20:0'],
+  ['Iowa', 'Harvesters', 'IA', '#45472f', '#e6c23f', 82, 'QB:Fitz Tidewater:18:4,R:Sterling Gatecliff:39:0,T:Rocco Goldmantle:47:4,RT:Tavish Ashgrove:72:1'],
+  ['Kansas', 'Twisters', 'KS', '#3f5f9e', '#d9574a', 84, 'QB:Atticus Truefletch:17:4,R:Octavius Killdeer:26:0,X:Ezra Oakenfield:80:4'],
+  ['Kentucky', 'Thoroughbreds', 'KY', '#2b5fae', '#dfe3e6', 83, 'QB:Ignatius Pemberwick:2:0,R:Zeke Highwater:32:0,C:Lucius Holloway-Pike:69:0'],
+  ['Louisiana', 'Brass Band', 'LA', '#6a4a9a', '#e4b93f', 92, 'QB:Xander Barleycorn:11:4,R:Ambrose Blackthistle:22:0,X:Percival Whitlocke-Rhys:18:1,FS:Hollis Proudfoot-Lane:26:0'],
+  ['Maine', 'Lobstermen', 'ME', '#a83a36', '#3b5a7a', 76, 'R:Ulysses Frostwick:27:0,T:Boone Hawkspur:46:4,DT:Maverick Marblehurst:75:4,ML:Evander Emberlane:50:0'],
+  ['Maryland', 'Crab Claws', 'MD', '#5d3f86', '#d9a441', 85, 'QB:Remy Drumgold:1:4,X:Dashiell Sandpiper:18:0,T:Leopold Longstride:80:0,SL:Cormac Tallowmere:52:0'],
+  ['Massachusetts', 'Colonials', 'MA', '#2c4468', '#c2464a', 84, 'QB:Nash Moonraker:1:4,LE:Knox Boulderson:79:4,ML:Deacon Vandergrift:54:4'],
+  ['Michigan', 'Assembly Line', 'MI', '#3a78b4', '#b9c2c9', 86, 'QB:Rufus Overstreet-Vane:4:4,R:Kingston Grimsworth:39:0,T:Wilder Gunderstone:89:0'],
+  ['Minnesota', 'Northmen', 'MN', '#665189', '#dbc272', 85, 'R:Ziggy Wagonwright:8:4,Z:Jericho Ravensworth:15:4,C:Gideon Vossberg:71:4,DT:Truett Ottermoor:82:0'],
+  ['Mississippi', 'Riverboats', 'MS', '#7a3142', '#d6c59a', 93, 'QB:Lazarus Dovecastle:9:4,R:Quill Ironquill:30:0,X:Dutch Lionsmane:83:0,DT:Phineas Duskwalker:95:0'],
+  ['Missouri', 'Arch Kings', 'MO', '#b13b3a', '#e2b653', 91, 'QB:Colt Crowhurst:10:5,R:Bram Rattlesby:27:1,T:Balthazar Steelwater:80:4,LC:Magnus Silverhorn:26:4'],
+  ['Montana', 'Big Sky Bison', 'MT', '#7a4a2e', '#d0c3a2', 76, 'QB:Thaddeus Lockridge-Bell:12:4,Z:Koa Tidewater:89:4,DT:Stellan Gatecliff:95:0'],
+  ['Nebraska', 'Plainsmen', 'NE', '#b5322f', '#efe6d0', 84, 'QB:Jethro Goldmantle:1:4,R:Viggo Ashgrove:45:0,C:Cassius Truefletch:56:4,DT:Orson Killdeer:96:1'],
+  ['Nevada', 'High Rollers', 'NV', '#2f343b', '#d4af4a', 81, 'QB:Fitz Oakenfield:16:0,R:Sterling Pemberwick:34:0,WL:Rocco Highwater:50:0'],
+  ['New Hampshire', 'Granite Line', 'NH', '#4c5b66', '#cfe0e6', 76, 'QB:Tavish Holloway-Pike:14:4,T:Atticus Barleycorn:39:4,LC:Octavius Blackthistle:28:0,RC:Ezra Whitlocke-Rhys:20:0'],
+  ['New Jersey', 'Turnpikes', 'NJ', '#2f6b4f', '#e8dc9a', 85, 'QB:Ignatius Proudfoot-Lane:1:4,R:Zeke Frostwick:36:1,X:Lucius Hawkspur:83:0'],
+  ['New Mexico', 'Roadrunners', 'NM', '#2f8f93', '#d7653b', 78, 'R:Xander Marblehurst:49:0,X:Ambrose Emberlane:28:4,ML:Percival Drumgold:58:4'],
+  ['New York', 'Skyscrapers', 'NY', '#2b54a0', '#e0633f', 88, 'QB:Hollis Sandpiper:11:4,R:Ulysses Longstride:38:0,T:Boone Tallowmere:80:4'],
+  ['North Carolina', 'Flight', 'NC', '#3f93c4', '#1d2b3a', 85, 'QB:Maverick Moonraker:3:4,X:Evander Boulderson:86:0,RE:Remy Stormcastle:96:1'],
+  ['North Dakota', 'Roughriders', 'ND', '#2f7a52', '#e0b93c', 78, 'QB:Dashiell Hammerfall:14:4,R:Leopold Battlecreek:45:4,T:Cormac Windermoor:49:4,LE:Nash Mountjoy-Reyes:96:4'],
+  ['Ohio', 'Founders', 'OH', '#9a3530', '#b9bec2', 92, 'QB:Knox Wolfsbane:15:4,R:Deacon Quickwater:49:0,X:Rufus Jackdaw:85:0,ML:Kingston Mudgrave:54:4,LC:Wilder Bellwether-Knox:27:0'],
+  ['Oklahoma', 'Drillers', 'OK', '#a8432f', '#e7d9b8', 88, 'QB:Ziggy Coldharbor:2:4,X:Jericho Yarrowby:85:4,RE:Gideon Redfern-Cole:69:0'],
+  ['Oregon', 'Timberjacks', 'OR', '#2c6a43', '#e5d04a', 83, 'QB:Truett Greatwood-Ames:17:4,X:Lazarus Thunderly:22:0,DT:Quill Nightingdale:97:5'],
+  ['Pennsylvania', 'Keystones', 'PA', '#3a3f45', '#e3b640', 94, 'QB:Dutch Flintridge:12:4,R:Phineas Falconridge:36:0,T:Colt Timberlane:83:4,WL:Bram Cannonade:54:4,DT:Balthazar Underbridge:95:0,LC:Magnus Northgate:27:0'],
+  ['Rhode Island', 'Anchors', 'RI', '#2a6f95', '#e8e2cf', 76, 'LC:Thaddeus Cloudbreak:21:0,LE:Koa Brasswell:56:0,DT:Stellan Kestrelton:60:4'],
+  ['South Carolina', 'Palmettos', 'SC', '#6a2340', '#d9b86a', 85, 'X:Jethro Coppermill:13:0,RE:Viggo Bearclaw:94:0,ML:Cassius Pinegar:58:0,LC:Orson Bricklane:20:0'],
+  ['South Dakota', 'Monuments', 'SD', '#6d5a48', '#c7d2d8', 77, 'QB:Fitz Rockhollow:14:4,T:Sterling Kingfisher:82:4,WL:Rocco Stagwell:57:4'],
+  ['Tennessee', 'Ridgebacks', 'TN', '#c86f28', '#3f5e7a', 86, 'R:Tavish Coalbrook:28:0,T:Atticus Fairweather:85:4,LE:Octavius Zeppelin:96:0'],
+  ['Texas', 'Lone Stars', 'TX', '#1f3c68', '#c9d0d6', 94, 'QB:Ezra Saltmarsh:4:4,R:Ignatius Harborlight:30:0,X:Zeke Longstride:84:0,ML:Lucius Tallowmere:54:0,SL:Xander Moonraker:53:0'],
+  ['Utah', 'Red Rocks', 'UT', '#b5452f', '#e7c3a0', 82, 'QB:Ambrose Boulderson:5:4,X:Percival Stormcastle:82:0,DT:Hollis Hammerfall:78:4,FS:Ulysses Battlecreek:37:4'],
+  ['Vermont', 'Maple Hammers', 'VT', '#3d6b3f', '#d9863d', 76, 'LG:Boone Windermoor:72:4'],
+  ['Virginia', 'Cavalry', 'VA', '#33426e', '#e08a3a', 90, 'QB:Maverick Mountjoy-Reyes:1:0,R:Evander Wolfsbane:25:0,RE:Remy Quickwater:73:0,SL:Dashiell Jackdaw:52:0,SS:Leopold Mudgrave:34:0'],
+  ['Washington', 'Rainmakers', 'WA', '#2b5570', '#86c06a', 87, 'QB:Cormac Bellwether-Knox:5:0,R:Nash Coldharbor:23:0,X:Knox Yarrowby:16:4,ML:Deacon Redfern-Cole:57:0'],
+  ['West Virginia', 'Coal Miners', 'WV', '#24303f', '#e6b532', 82, 'QB:Rufus Greatwood-Ames:19:4,X:Kingston Thunderly:89:0,ML:Wilder Nightingdale:76:4'],
+  ['Wisconsin', 'Tundra', 'WI', '#2f6044', '#edc23c', 88, 'QB:Ziggy Flintridge:2:4,C:Jericho Falconridge:56:4,LT:Gideon Timberlane:78:4,RE:Truett Cannonade:95:4'],
+  ['Wyoming', 'Broncbusters', 'WY', '#6b4b2a', '#e5bd47', 79, 'QB:Lazarus Underbridge:10:4,T:Quill Northgate:88:4,WL:Dutch Cloudbreak:50:4'],
 ];
 // The first league had 32 city teams. Old saves store positions in that list: abbreviations for history, states for settings.
 export const LEGACY = ['AZ', 'ATL', 'BAL', 'BUF', 'CAR', 'CHI', 'DEN', 'CIN', 'CLE', 'DAL', 'DET', 'GB', 'HOU', 'IND', 'JAX', 'KC', 'LV', 'LAG', 'LAS', 'MIA', 'MIN', 'NE', 'NO', 'NYM', 'NYA', 'PHI', 'PIT', 'SEA', 'SF', 'TB', 'TEN', 'WAS'];
 const LEGACY_STATE = ['AZ', 'GA', 'MD', 'NY', 'NC', 'IL', 'CO', 'OH', 'OH', 'TX', 'MI', 'WI', 'TX', 'IN', 'FL', 'MO', 'NV', 'CA', 'CA', 'FL', 'MN', 'MA', 'LA', 'NY', 'NJ', 'PA', 'PA', 'WA', 'CA', 'FL', 'TN', 'VA'];
 export const fromLegacy = i => Math.max(0, rawTeams.findIndex(t => t[2] === LEGACY_STATE[i]));
-const first=['Miles','Jordan','Darius','Cole','Adrian','Marcus','Isaiah','Jalen','Cameron','Eli','Troy','Nolan','Rafael','Dante','Theo','Caleb','Malik','Owen','Devin','Kieran','Kade','Andre','Tanner','Ashton','Micah','Wes','Tobias','Cyrus','Roman','Zane','Emmett','Silas'];
-const last=['Hayes','Brooks','Carter','Reed','Bennett','Mercer','Ward','Foster','Banks','Cross','Wilder','Ellis','Bishop','Hart','Sutton','Knox','Wells','Hale','Rivers','Price','Parker','Hunt','Rowe','Stone','Fields','Reynolds','Griffin','Coleman','Dawson','Vance','Maddox','Grant'];
+const first = ['Miles', 'Jorah', 'Darrow', 'Colby', 'Adriel', 'Marcellus', 'Isandro', 'Jalcott', 'Camber', 'Eliot', 'Trove', 'Nolan', 'Rafe', 'Dantrell', 'Theo', 'Calder', 'Malachi', 'Oswin', 'Devlin', 'Kieran', 'Kaden', 'Anders', 'Tanner', 'Ashby', 'Micah', 'Weston', 'Tobiah', 'Cyrus', 'Roman', 'Zane', 'Emmett', 'Silas'];
+const last = ['Haywick', 'Brookhollow', 'Carterell', 'Reedsmith', 'Bannockburn', 'Mercerby', 'Wardlow-Finch', 'Fosterling', 'Banksia', 'Crossfell', 'Wildermere', 'Ellsmoor', 'Bishopric', 'Hartsong', 'Suttonby', 'Knoxley', 'Wellspring', 'Halewick', 'Riversend', 'Pricewell', 'Parkhollow', 'Huntsgrove', 'Rowanby', 'Stonewick', 'Fieldgate', 'Reynoldby', 'Griffindale', 'Colemere', 'Dawnsby', 'Vancourt', 'Maddoway', 'Grantley'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const HALF_W = 26.667;
 
@@ -85,7 +85,10 @@ function roster(t, i) {
     };
   });
 }
-export const teams = rawTeams.map((t, i) => ({ id: i, city: t[0], name: t[1], abbr: t[2], color: t[3], accent: t[4], ovr: t[5], roster: roster(t, i) }));
+// How big a name each programme is: stars, standing and invented league titles, from the team rating
+const prestige = (o, i) => { const k = o >= 92 ? 5 : o >= 88 ? 4 : o >= 83 ? 3 : o >= 79 ? 2 : 1; return { stars: k, rank: ['', 'Underdog', 'Up and coming', 'Contender', 'Powerhouse', 'Dynasty'][k], titles: [0, 0, i % 2, 1 + i % 3, 3 + i % 3, 6 + i % 6][k] }; };
+export const honours = t => t.prestige.rank + (t.prestige.titles ? ` · ${t.prestige.titles} title${t.prestige.titles > 1 ? 's' : ''}` : '');
+export const teams = rawTeams.map((t, i) => ({ id: i, city: t[0], name: t[1], abbr: t[2], color: t[3], accent: t[4], ovr: t[5], prestige: prestige(t[5], i), roster: roster(t, i) }));
 
 // Formation offsets from the ball: [x, z], z negative = backfield.
 const LINE = { C: [0, -.75], LG: [-1.35, -.9], RG: [1.35, -.9], LT: [-2.75, -1.1], RT: [2.75, -1.1] };

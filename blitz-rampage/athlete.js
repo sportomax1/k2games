@@ -1,6 +1,7 @@
 // Football player: one skinned mesh per athlete, modelled in code (pads, helmet, facemask, numbers)
 // and driven by a blended procedural animator. One draw call each.
 import * as T from '../vendor/three-r170.module.min.js';
+import { RAW } from './mocap.js';
 const { PI, sin, cos, abs, max, min } = Math, clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 
 // ---------- skeleton (yards, facing +z, left is +x) ----------
@@ -119,6 +120,17 @@ function build() {
   base = { P: new T.Float32BufferAttribute(P, 3), N: new T.Float32BufferAttribute(N, 3), SI: new T.Uint16BufferAttribute(SI, 4), SW: new T.Float32BufferAttribute(SW, 4), IDX, visor: [visorStart, visorEnd], helm: helmStart, staff: staffStart, gear, hat: hatStart, set: [setStart, setEnd], RG, AO, UV, nums, n: P.length / 3 };
   const surf = new Float32Array(base.n * 2); RG.forEach((r, i) => { surf[i * 2] = REG[RK[r]][0]; surf[i * 2 + 1] = REG[RK[r]][1]; }); base.surf = new T.BufferAttribute(surf, 2);
 }
+// ---------- butterfly subdivision: every edge gains a point on the smooth surface, so close-ups lose their facets
+let fine = null;
+function subdivide() {
+  if (fine) return fine; const src = base.IDX, n = base.n, E = new Map(), key = (a, b) => a < b ? a * 131072 + b : b * 131072 + a, opp = new Map();
+  for (let i = 0; i < src.length; i += 3) for (let j = 0; j < 3; j++) { const k = key(src[i + j], src[i + (j + 1) % 3]), o = opp.get(k); o ? o.push(src[i + (j + 2) % 3]) : opp.set(k, [src[i + (j + 2) % 3]]); }
+  const st = [], mid = (a, b) => { const k = key(a, b); let id = E.get(k); if (id !== undefined) return id; id = n + st.length; E.set(k, id); const o = opp.get(k), w = [a, .5, b, .5]; if (o.length === 2 && o[0] !== o[1]) { const wing = []; for (const c of o) for (const e of [a, b]) { const q = opp.get(key(c, e)).find(v => v !== (e === a ? b : a)); if (q !== undefined) wing.push(q); } if (wing.length === 4) { w.push(o[0], .125, o[1], .125); for (const q of wing) w.push(q, -.0625); } } st.push(w); return id; };
+  const IDX = new Array(src.length * 4); for (let i = 0, o = 0; i < src.length; i += 3) { const a = src[i], b = src[i + 1], c = src[i + 2], x = mid(a, b), y = mid(b, c), z = mid(c, a); for (const v of [a, x, z, x, b, y, z, y, c, x, y, z]) IDX[o++] = v; }
+  const N = n + st.length, ext = (arr, w, smooth, unit) => { const out = new Float32Array(N * w); out.set(arr); st.forEach((s, i) => { const o = (n + i) * w; let l = 0; for (let k = 0; k < w; k++) { let v = 0; for (let j = 0; j < (smooth ? s.length : 4); j += 2) v += arr[s[j] * w + k] * s[j + 1]; out[o + k] = v; l += v * v; } if (unit) { l = Math.sqrt(l) || 1; for (let k = 0; k < w; k++) out[o + k] /= l; } }); return out; };
+  const SI = new Uint16Array(N * 4), SW = new Float32Array(N * 4), bi = base.SI.array, bw = base.SW.array; SI.set(bi); SW.set(bw); st.forEach((s, i) => { const m = new Map(); for (const v of [s[0], s[2]]) for (let j = 0; j < 4; j++) if (bw[v * 4 + j]) m.set(bi[v * 4 + j], (m.get(bi[v * 4 + j]) || 0) + bw[v * 4 + j] / 2); const l = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), t = l.reduce((a, b) => a + b[1], 0); l.forEach(([b, w], j) => { SI[(n + i) * 4 + j] = b; SW[(n + i) * 4 + j] = w / t; }); });
+  return fine = { IDX, ext, N: new T.BufferAttribute(ext(base.N.array, 3, false, true), 3), SI: new T.BufferAttribute(SI, 4), SW: new T.BufferAttribute(SW, 4), surf: new T.BufferAttribute(ext(base.surf.array, 2), 2), pos: {} };
+}
 // ---------- position builds: the same mesh reshaped around each bone
 const BUILD = { // belly, waist, chest, shoulder pads, arms, legs
   OL: { be: .38, wa: 1.13, ch: 1.02, pa: 1.08, ar: 1.2, le: 1.13 }, DL: { be: .3, wa: 1.1, ch: 1.04, pa: 1.12, ar: 1.25, le: 1.12 }, TE: { be: .06, wa: 1.0, ch: 1.02, pa: 1.04, ar: 1.1, le: 1.04 }, LB: { be: .04, wa: 1.0, ch: 1.05, pa: 1.09, ar: 1.16, le: 1.06 }, RB: { be: .03, wa: 1.0, ch: 1.03, pa: 1.05, ar: 1.12, le: 1.17 }, QB: { be: 0, wa: .97, ch: .97, pa: .92, ar: .95, le: .97 }, S: { be: 0, wa: .95, ch: 1, pa: .99, ar: 1.02, le: .97 }, WR: { be: -.04, wa: .92, ch: .96, pa: .9, ar: .92, le: .92 }, CB: { be: -.05, wa: .91, ch: .95, pa: .89, ar: .94, le: .92 },
@@ -142,30 +154,38 @@ const GAIT = [ // walk, jog, sprint
   { cyc: 1.75, th: cyc([[0, -.42], [.3, -.05], [.58, .3], [.72, -.02], [.88, -.5]]), kn: cyc([[0, .08], [.15, .28], [.4, .12], [.58, .5], [.72, 1.05], [.88, .4]]), ft: cyc([[0, -.25], [.12, 0], [.4, .05], [.58, .75], [.74, .45], [.9, -.2]]) },
   { cyc: 2.5, th: cyc([[0, -.52], [.17, -.18], [.35, .32], [.52, .0], [.72, -.72], [.88, -.72]]), kn: cyc([[0, .28], [.13, .55], [.35, .28], [.52, 1.35], [.66, 1.45], [.84, .6]]), ft: cyc([[0, -.12], [.1, 0], [.22, .1], [.35, .85], [.55, 1.05], [.75, .3], [.92, -.15]]) },
   { cyc: 4, th: cyc([[0, -.62], [.11, -.18], [.23, .42], [.4, .12], [.62, -1.0], [.76, -1.28], [.9, -.95]]), kn: cyc([[0, .38], [.1, .55], [.23, .22], [.4, 1.65], [.56, 2.05], [.74, 1.2], [.9, .4]]), ft: cyc([[0, -.02], [.09, .12], [.23, .95], [.42, 1.5], [.6, 1.1], [.78, .15], [.93, -.1]]) }];
+// ---------- motion capture: 48 joint angles plus hip position per frame
+export const CLIP = Object.fromEntries(Object.entries(RAW).map(([k, v]) => { const s = atob(v.b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const q = new Int16Array(u.buffer), d = new Float32Array(q.length); for (let i = 0; i < q.length; i++) d[i] = q[i] / 3000; return [k, { n: v.n, d, len: (v.n - 1) / 30 }]; }));
+const LOOP = new Set(['walk', 'run', 'strut']), MA = new Float32Array(51), MB = new Float32Array(51), qa = new T.Quaternion(), qb = new T.Quaternion(), eu = new T.Euler();
+function sample(c, f, out) { const i = min(c.n - 2, max(0, Math.floor(f))), t = clamp(f - i, 0, 1), a = i * 51; for (let k = 0; k < 51; k++) out[k] = lerp(c.d[a + k], c.d[a + 51 + k], t); return out; }
+const near = (v, r) => v - Math.round((v - r) / (PI * 2)) * PI * 2; // same angle, closest to where the joint is now
 const at = (T, u) => { const x = (u - Math.floor(u)) * 64, i = x | 0; return lerp(T[i], T[i + 1], x - i); };
-const LOW = new Set(['fall', 'wrap', 'dive', 'getup', 'divecatch', 'blastT', 'elbow', 'dropkick']); // body, not feet, carries the weight
+const LOW = new Set(['fall', 'wrap', 'dive', 'getup', 'divecatch', 'blastT', 'elbow', 'dropkick', 'pushup']); // body, not feet, carries the weight
 export const SKIN = ['#6b4331', '#8d5b3f', '#c68f69', '#4b2f25', '#e0b08c', '#a8714d'];
 
 let digits = null;
 function atlas() { const c = document.createElement('canvas'); c.width = 1408; c.height = 192; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1408, 192); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 190px "Arial Black",Impact,"Helvetica Neue",Arial,sans-serif'; for (let i = 0; i < 10; i++) { g.save(); g.translate(i * 128 + 64, 104); const w = g.measureText(i).width; g.scale(112 / w, 1); g.fillText(i, 0, 0); g.restore(); } g.fillRect(1280, 0, 128, 192); const t = new T.CanvasTexture(c); t.anisotropy = 4; return t; }
 export function athleteMaterial() {
   digits ||= atlas();
-  const m = new T.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: true }); m.userData.u = { uDigits: { value: digits }, uRim: { value: new T.Color('#9fc4ff') }, uRimK: { value: .35 }, uWet: { value: 0 } };
+  const m = new T.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: true }); m.userData.u = { uDigits: { value: digits }, uRim: { value: new T.Color('#9fc4ff') }, uRimK: { value: .35 }, uWet: { value: 0 }, uDirt: { value: new T.Vector4() }, uKey: { value: 0 } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSurf;attribute vec2 aDig;varying vec2 vSurf;varying vec2 vDig;varying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf=aSurf;vDig=aDig;vObj=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSurf;varying vec2 vDig;varying vec3 vObj;uniform sampler2D uDigits;uniform vec3 uRim;uniform float uRimK,uWet;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSurf;varying vec2 vDig;varying vec3 vObj;uniform sampler2D uDigits;uniform vec3 uRim;uniform vec4 uDirt;uniform float uRimK,uWet,uKey;float gDirt=0.;float ah(vec3 p){p=fract(p*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}float an(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(ah(i),ah(i+vec3(1,0,0)),f.x),mix(ah(i+vec3(0,1,0)),ah(i+vec3(1,1,0)),f.x),f.y),mix(mix(ah(i+vec3(0,0,1)),ah(i+vec3(1,0,1)),f.x),mix(ah(i+vec3(0,1,1)),ah(i+vec3(1,1,1)),f.x),f.y),f.z);}')
       .replace('#include <color_fragment>', `#include <color_fragment>
         if(vDig.x>=0.){ float dg=texture2D(uDigits,vDig).r,dw=max(fwidth(dg),.04); diffuseColor.a=smoothstep(.5-dw,.5+dw,dg); if(diffuseColor.a<.02) discard; }
         if(vDig.x<-1.5){ float sx=fract(vObj.x*11.5+.25),sw=fwidth(vObj.x*11.5); diffuseColor.rgb=mix(vec3(.86),vec3(.018),smoothstep(.5-sw,.5+sw,abs(sx-.5)*2.)); } // officials' stripes
         float cloth=step(.58,vSurf.x); float fold=sin(vObj.y*46.+sin(vObj.x*17.+vObj.z*11.)*2.2)*sin(vObj.x*21.-vObj.y*9.); float mesh=vSurf.x>.7&&vSurf.x<.75?1.:0.;
-        float nearK=smoothstep(14.,3.,length(vViewPosition)); vec2 weave=vec2(vObj.x+vObj.z,vObj.y)*420.; diffuseColor.rgb*=1.+cloth*(fold*.04-mesh*nearK*.09*step(.55,sin(weave.x)*sin(weave.y)));`)
+        float nearK=smoothstep(14.,3.,length(vViewPosition)); vec2 weave=vec2(vObj.x+vObj.z,vObj.y)*420.; diffuseColor.rgb*=1.+cloth*(fold*.04-mesh*nearK*.09*step(.55,sin(weave.x)*sin(weave.y)));
+        if(uDirt.x+uDirt.y+uDirt.z>.001){ // grass and mud ground in at the knees, hips, elbows and shoulders
+          vec3 dp=vObj*vec3(7.,5.,7.)+uDirt.w; float dn=an(dp)*.6+an(dp*3.1)*.4, where=max(max(exp(-pow((vObj.y-.5)/.13,2.))*step(0.,vObj.z+.05),exp(-pow((vObj.y-.98)/.12,2.))*.8),max(exp(-pow((vObj.y-1.5)/.12,2.))*.75,exp(-pow((vObj.y-1.16)/.1,2.))*.8));
+          gDirt=smoothstep(1.05-uDirt.x*.62-where*.3,1.2-uDirt.x*.5-where*.3,dn+.35)*min(1.,uDirt.x*2.); vec3 dc=mix(vec3(.075,.13,.028),vec3(.115,.07,.034),clamp(uDirt.y/max(uDirt.x,.01)*.7+an(dp*.7+4.)*.6-.2,0.,1.)); if(vDig.x<0.||vDig.x>=0.)diffuseColor.rgb=mix(diffuseColor.rgb,dc,gDirt*(cloth>.5?.72:.4)); diffuseColor.rgb*=mix(vec3(1.),vec3(1.,.62,.3),uDirt.z*cloth*.75); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float cl=step(.58,vSurf.x); if(cl>0.&&vDig.x<0.){ // creases pull across the cloth
           float h=(sin(vObj.y*46.+sin(vObj.x*17.+vObj.z*11.)*2.2)*sin(vObj.x*21.-vObj.y*9.)*.0016+sin(vObj.y*19.+vObj.x*27.+sin(vObj.z*23.)*1.7)*.0028)*smoothstep(40.,8.,length(vViewPosition));
           vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx); float dt=dot(sx,r1); vec3 gr=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(dt)*normal-gr); } }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vSurf.x-uWet*.28,.05,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
-      .replace('#include <opaque_fragment>', 'float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.35));outgoingLight+=uRim*rim*uRimK;\n#include <opaque_fragment>');
+      .replace('#include <roughnessmap_fragment>', 'float scuff=vSurf.x<.3?smoothstep(.62,.8,an(vObj*vec3(60.,14.,60.)))*.3:0.; float roughnessFactor=clamp(mix(vSurf.x+scuff*smoothstep(12.,2.,length(vViewPosition)),.92,gDirt*.8)-max(uWet,uDirt.z)*.28,.05,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
+      .replace('#include <opaque_fragment>', 'float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.35));outgoingLight+=uRim*rim*uRimK; if(uKey>0.){vec3 kv=normalize(vViewPosition),kl=normalize(kv+vec3(-.45,.75,.1));outgoingLight+=diffuseColor.rgb*saturate(dot(normal,kl))*uKey+pow(saturate(dot(normal,normalize(kl+kv))),40.)*(1.-roughnessFactor)*uKey;}\n#include <opaque_fragment>');
   };
   return m;
 }
@@ -177,6 +197,7 @@ export function kit(team, away) { // colours for one uniform
   return { jersey: j, pants: away ? sat.clone().multiplyScalar(.9) : new T.Color(lum(sat) > .2 ? '#e8e9e4' : '#dfe1dc'), helmet: sat, trim, glove: away ? sat : trim, shoe: new T.Color('#1b1e22'), sock: away ? white : sat, mask: new T.Color(lum(a) > .45 ? '#d5d9dc' : '#3b4148'), dark: new T.Color('#111418'), white, visor: new T.Color('#14202c'), num, stripe: trim, band: white };
 }
 
+export const jobKit = (team, o = {}) => { const C = c => new T.Color(c), k = staffKit('coach', team); return Object.assign(k, { pants: C('#22262b') }, Object.fromEntries(Object.entries(o).map(([n, v]) => [n, C(v)]))); };
 export const staffKit = (kind, team) => { const C = c => new T.Color(c), bl = C('#15181b'), wh = C('#e9ebe8'), tc = team ? C(team.color).offsetHSL(0, .1, -.03) : wh, coach = kind === 'coach'; return { jersey: coach ? tc : kind === 'chain' ? C('#d9dcd8') : wh, pants: coach ? C(lum(tc) > .12 ? '#22262b' : '#b7a888') : bl, trim: coach ? C(team.accent) : bl, sock: null, shoe: bl, dark: bl, white: coach ? C('#cfd2cf') : wh, mask: C('#9aa0a4'), hat: coach ? tc : kind === 'ref' ? wh : bl, hair: null, set: bl, num: bl, helmet: bl, stripe: bl, visor: bl }; };
 const HAIR = ['#1a1310', '#2c1d14', '#5b3d24', '#8f8a84', '#0f0d0c'];
 export class Athlete {
@@ -188,20 +209,31 @@ export class Athlete {
     if (st) { k.sock = k.pants; k.stripeLeg = k.pants; } const cs = RK.map(r => st && ['skin', 'glove', 'band', 'face'].includes(r) ? sk : r === 'hair' ? new T.Color(HAIR[(inf.id * 3 + inf.num) % 5]) : r === 'skin' ? sleeves ? k.dark : sk : r === 'face' ? sk : r === 'band' ? sleeves ? k.dark : k.band : k[r] || k.white);
     for (let i = 0; i < base.n; i++) { const c = st && RK[base.RG[i]] === 'trim' && base.P.array[i * 3 + 1] < 1.09 && abs(base.P.array[i * 3]) < .25 ? k.pants : cs[base.RG[i]], a = base.AO[i]; col[i * 3] = c.r * a; col[i * 3 + 1] = c.g * a; col[i * 3 + 2] = c.b * a; } g.setAttribute('color', new T.BufferAttribute(col, 3));
     const uv = new Float32Array(base.UV), d = String(inf.num).padStart(2, '0'); for (const q of base.nums) { const one = inf.num < 10, n = one ? inf.num : +d[q.which]; for (let i = q.st; i < q.end; i++) { if (one) uv[i * 2] = clamp(uv[i * 2] + (q.which ? .5 : -.5), 0, 1); /* single digits sit across both halves */ uv[i * 2] = (n + .03 + uv[i * 2] * .94) / 11; uv[i * 2 + 1] = .02 + uv[i * 2 + 1] * .96; } } if (st && st !== 'coach' && st !== 'chain') for (let i = 0; i < base.n; i++) if (RK[base.RG[i]] === 'jersey') uv[i * 2] = -2; g.setAttribute('aDig', new T.BufferAttribute(uv, 2));
+    this.coarse = g; this.role = st === 'coach' ? 'CO' : st ? 'ST' : inf.role;
     const bones = B.map(() => new T.Bone()); PARENT.forEach((pa, i) => { const q = pa < 0 ? [0, 0, 0] : POS[pa]; bones[i].position.set(POS[i][0] - q[0], POS[i][1] - q[1], POS[i][2] - q[2]); if (pa >= 0) bones[pa].add(bones[i]); });
-    const m = this.mesh = new T.SkinnedMesh(g, mat); m.add(bones[0]); m.updateMatrixWorld(true); m.bind(new T.Skeleton(bones)); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    const own = mat.clone(); own.onBeforeCompile = mat.onBeforeCompile; own.customProgramCacheKey = () => 'athlete'; this.dirt = new T.Vector4(0, 0, 0, inf.id * 1.7 + p.side * 9); own.userData = { u: { ...mat.userData.u, uDirt: { value: this.dirt } } }; this.mat = own;
+    const m = this.mesh = new T.SkinnedMesh(g, own); m.add(bones[0]); m.updateMatrixWorld(true); m.bind(new T.Skeleton(bones)); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
     const big = { OL: 1.1, DL: 1.09, LB: 1.04, TE: 1.075, QB: 1.03, RB: .95, WR: 1, CB: .96, S: .99, ST: .98 }[inf.role] || 1, wide = { OL: 1.15, DL: 1.14, LB: 1.06, TE: 1.05, RB: 1.06, WR: .97, CB: .97 }[inf.role] || 1; this.sc = 1.12 * big; m.scale.set(this.sc * wide, this.sc, this.sc * wide); this.s0 = m.scale.clone();
     this.b = Object.fromEntries(B.map((n, i) => [n, bones[i]])); this.b.head.scale.set(1 / wide, 1.03 / big ** .6, 1 / wide); this.staff = st; this.bones = bones; this.cur = new Float32Array(48); this.tgt = new Float32Array(48); this.hy = 0; this.phase = Math.random() * 6; this.seed = Math.random(); this.lean = 0; this.pv = [0, 0]; this.face = p.face; this.ov = null;
   }
-  dispose() { this.mesh.skeleton.dispose(); this.geo.dispose(); this.mesh.removeFromParent(); }
+  detail(on) { // swap in the subdivided mesh for close-ups
+    if (on === !!this.isFine) return; this.isFine = on; if (on && !this.fineG) { const f = subdivide(), g = this.fineG = new T.BufferGeometry(), c = this.coarse; g.setAttribute('position', f.pos[this.role] ||= new T.BufferAttribute(f.ext(c.attributes.position.array, 3, true), 3)); g.setAttribute('normal', f.N); g.setAttribute('skinIndex', f.SI); g.setAttribute('skinWeight', f.SW); g.setAttribute('aSurf', f.surf); g.setAttribute('color', new T.BufferAttribute(f.ext(c.attributes.color.array, 3), 3)); g.setAttribute('aDig', new T.BufferAttribute(f.ext(c.attributes.aDig.array, 2), 2)); const at = base.at ||= (() => { const m = new Map(); for (let i = 0; i < base.IDX.length; i += 3) m.set(base.IDX[i] + ',' + base.IDX[i + 1] + ',' + base.IDX[i + 2], i); return m; })(), ix = c.index.array, out = new Uint32Array(ix.length * 4); for (let i = 0; i < ix.length; i += 3) { const k = at.get(ix[i] + ',' + ix[i + 1] + ',' + ix[i + 2]) * 4; for (let j = 0; j < 12; j++) out[i * 4 + j] = f.IDX[k + j]; } g.setIndex(new T.BufferAttribute(out, 1)); }
+    this.mesh.geometry = on ? this.fineG : this.coarse;
+  }
+  helmet(on) { // helmets come off for the anthem
+    if (on === !this.bareHead) return; this.bareHead = !on; const g = this.coarse; this.withHelm ||= g.index; if (!on) this.noHelm ||= new T.BufferAttribute(new Uint16Array(base.IDX.slice(0, base.helm).concat(base.IDX.slice(base.staff, base.hat))), 1); this.detail(false); this.fineG?.dispose(); this.fineG = null; g.setIndex(on ? this.withHelm : this.noHelm);
+  }
+  soil(k, mud) { const d = this.dirt; d.x = min(1, d.x + k); d.y = min(1, d.y + k * mud); }
+  dispose() { this.mesh.skeleton.dispose(); this.fineG?.dispose(); this.mat.dispose(); this.geo.dispose(); this.mesh.removeFromParent(); }
   // rec: snapshot for replays
-  write(a, o) { const m = this.mesh; a[o++] = m.visible ? 1 : 0; a[o++] = m.position.x; a[o++] = m.position.z; a[o++] = m.rotation.y; a[o++] = this.b.hips.position.y; a.set(this.cur, o); }
-  read(a, c, t, o) { const m = this.mesh, L = i => lerp(a[o + i], c[o + i], t); m.visible = !!a[o]; m.position.set(L(1), 0, L(2)); m.rotation.y = a[o + 3] + Math.atan2(sin(c[o + 3] - a[o + 3]), cos(c[o + 3] - a[o + 3])) * t; this.b.hips.position.y = L(4); for (let i = 0; i < 48; i++) this.cur[i] = L(5 + i); this.cur[0] = a[o + 5] + Math.atan2(sin(c[o + 5] - a[o + 5]), cos(c[o + 5] - a[o + 5])) * t; this.apply(); }
+  write(a, o) { const m = this.mesh; a[o++] = m.visible ? 1 : 0; a[o++] = m.position.x; a[o++] = m.position.z; a[o++] = m.rotation.y; a[o++] = this.b.hips.position.y; a.set(this.cur, o); a[o + 48] = this.b.hips.position.x; a[o + 49] = this.b.hips.position.z; }
+  read(a, c, t, o) { const m = this.mesh, L = i => lerp(a[o + i], c[o + i], t); m.visible = !!a[o]; m.position.set(L(1), 0, L(2)); m.rotation.y = a[o + 3] + Math.atan2(sin(c[o + 3] - a[o + 3]), cos(c[o + 3] - a[o + 3])) * t; this.b.hips.position.set(L(53), L(4), L(54)); for (let i = 0; i < 48; i++) this.cur[i] = L(5 + i); this.cur[0] = a[o + 5] + Math.atan2(sin(c[o + 5] - a[o + 5]), cos(c[o + 5] - a[o + 5])) * t; this.apply(); }
   apply() { const c = this.cur; for (let i = 0; i < 16; i++) this.bones[i].rotation.set(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); }
   set(n, x = 0, y = 0, z = 0) { const i = I[n] * 3; this.tgt[i] = x; this.tgt[i + 1] = y; this.tgt[i + 2] = z; }
 
   update(dt, time, S) { // S: {carrier, live}
-    const p = this.p, m = this.mesh, set = this.set.bind(this); this.tgt.fill(0);
+    const p = this.p, m = this.mesh, set = this.set.bind(this); this.tgt.fill(0); if (p.anim.startsWith('mc_')) { this.play(dt, p); return; }
+    { const h = this.b.hips.position, k = Math.exp(-6 * dt); h.x *= k; h.z *= k; if (this.inClip) { this.inClip = false; for (let i = 0; i < 48; i++) this.cur[i] = near(this.cur[i], 0); } }
     const sp = Math.hypot(p.vx, p.vz), fwd = p.vx * sin(p.face) + p.vz * cos(p.face), sd = p.vx * cos(p.face) - p.vz * sin(p.face);
     let df = Math.atan2(sin(p.face - this.face), cos(p.face - this.face)); this.face += df * min(1, dt * 16);
     const ax = (sp - this.pv[0]) / max(dt, .004); this.pv[0] = sp; this.lean = lerp(this.lean, clamp(ax * .012, -.25, .3), min(1, dt * 6)); this.bank = lerp(this.bank || 0, clamp(df * sp * .12, -.4, .4), min(1, dt * 7));
@@ -211,13 +243,12 @@ export class Athlete {
     // base: idle to sprint
     const run1 = sp > .35;
     if (run1) { // hips turn towards travel while the shoulders stay square, so strafing legs still stride
-      const am = clamp(sp / 1.6, .3, 1), want = back < 0 ? Math.atan2(-sd, -fwd) : Math.atan2(sd, fwd); this.twist = lerp(this.twist || 0, clamp(want, -1.15, 1.15), min(1, dt * 9)); const tw = this.twist, sw = am * (.3 + .28 * gm);
+      const am = clamp(sp / 1.6, .3, 1), want = back < 0 ? Math.atan2(-sd, -fwd) : Math.atan2(sd, fwd); this.twist = lerp(this.twist || 0, clamp(want, -1.15, 1.15), min(1, dt * 9)); const tw = this.twist;
       hx = (.03 + .19 * k + this.lean) * back; if (back < 0) hx = .16; air = k > .55 ? abs(sin(f + .5)) * .05 * (k - .45) : 0;
-      set('hips', hx * .55, tw + s * -.16 * k, this.bank + c * .04 * am); set('spine', hx * .45 + .04, -tw * .5 + s * .12 * k, -c * .04 * am - this.bank * .3); set('chest', .05 + .04 * k, -tw * .5 + s * .24 * am * (.5 + k), 0); set('head', -hx * .85 - .04, s * -.16 * k, -this.bank * .5);
-      const leg = (n, u) => { const th = lerp(at(g0.th, u), at(g1.th, u), gt) * am, kn = lerp(at(g0.kn, u), at(g1.kn, u), gt) * lerp(.6, 1, am), fp = lerp(at(g0.ft, u), at(g1.ft, u), gt) * am; set('th' + n, th - hx * .3, 0, n === 'L' ? .03 : -.03); set('sh' + n, max(.05, kn)); set('ft' + n, clamp(fp - (hx * .25 + th + kn), -.75, .95)); };
-      leg('L', f / (PI * 2)); leg('R', f / (PI * 2) + .5);
-      // arms drive opposite the legs, elbow opening on the back swing
-      const arm = (n, v, sg) => { set('arm' + n, v * sw * 1.15 - .08, sg * -.12, sg * (.13 + .05 * k)); set('fore' + n, -lerp(.5, 1.5, clamp(gm, 0, 1)) + v * .42 * am, 0, sg * -.12); }; arm('L', cos(f - .3) , 1); arm('R', -cos(f - .3), -1);
+      // captured walk and run cycles drive the whole body; a sprint exaggerates the run and lifts the knees
+      const u0 = (f / (PI * 2)) % 1, uf = (u0 < 0 ? u0 + 1 : u0) * 32, w = clamp(gm, 0, 1), big = 1 + max(0, gm - 1) * .32; sample(CLIP.walk, uf, MA); sample(CLIP.run, uf, MB); for (let i = 0; i < 48; i++) this.tgt[i] = lerp(MA[i], MB[i], w) * am; const mt = this.tgt, add = (n, x, y, z, k0 = 1) => { const i = I[n] * 3; mt[i] = mt[i] * k0 + x; mt[i + 1] = mt[i + 1] * k0 + y; mt[i + 2] = mt[i + 2] * k0 + z; }, extra = (hx - .03 - .19 * k) * .55 + max(0, gm - 1) * .1;
+      add('hips', extra, tw, this.bank); add('spine', extra * .5, -tw * .5, -this.bank * .3, big); add('chest', 0, -tw * .5, 0, big); add('head', -extra * 1.2, 0, -this.bank * .5); add('armL', 0, 0, .06, big); add('armR', 0, 0, -.06, big); add('foreL', -max(0, gm - 1) * .15, 0, 0); add('foreR', -max(0, gm - 1) * .15, 0, 0); add('thL', -extra, 0, 0); add('thR', -extra, 0, 0);
+      const spr = clamp(gm - 1, 0, 1) * .62; if (spr > 0) for (const [n, o] of [['L', 0], ['R', .5]]) { const u = f / (PI * 2) + o, th = at(GAIT[2].th, u) - hx * .3, kn = at(GAIT[2].kn, u), fp = at(GAIT[2].ft, u), i = I['th' + n] * 3, j = I['sh' + n] * 3, q = I['ft' + n] * 3; mt[i] = lerp(mt[i], th, spr); mt[j] = lerp(mt[j], max(.05, kn), spr); mt[q] = lerp(mt[q], clamp(fp - (hx * .25 + th + kn), -.75, .95), spr); }
     } else {
       hy = -.03 + br * .4; set('spine', .08 + br); set('head', -.06, sin(time * .5 + this.seed * 20) * .35); set('thL', -.12, 0, .1); set('shL', .2); set('ftL', -.08); set('thR', -.05, 0, -.1); set('shR', .12); set('ftR', -.07); set('armL', .05, 0, .14); set('foreL', -.35 + br); set('armR', .02, 0, -.14); set('foreR', -.3 - br); this.twist = 0; { const w = sin(time * .55 + this.seed * 12) * .035, v = Math.floor(this.seed * 5); set('hips', 0, 0, w); set('spine', .05 + br, 0, -w * 1.4); if (v === 1) { set('armL', .28, 0, .62); set('foreL', -1.15, 0, -1.15); set('armR', .28, 0, -.62); set('foreR', -1.15, 0, 1.15); } else if (v === 2) { set('armL', .28, 0, .62); set('foreL', -1.15, 0, -1.15); } else if (v === 3) { const b = max(0, sin(time * .8 + this.seed * 30)); set('armR', -.4 * b, 0, -.14); set('foreR', -.3 - 1.2 * b); } }
       if (S.live && !this.staff) { hy = -.12; set('spine', .3); set('head', -.25); set('thL', -.5, 0, .16); set('shL', .8); set('ftL', -.3); set('thR', -.4, 0, -.16); set('shR', .7); set('ftR', -.3); set('armL', -.35, 0, .3); set('foreL', -.9); set('armR', -.35, 0, -.3); set('foreR', -.9); }
@@ -231,7 +262,8 @@ export class Athlete {
       case 'under': if (p.home && Math.abs(p.z - S.los) < 2.2) { hy = -.17; set('hips', .3); set('spine', .35); set('head', -.5); set('thL', -.75, 0, .14); set('shL', .85); set('ftL', -.35); set('thR', -.75, 0, -.14); set('shR', .85); set('ftR', -.35); set('armL', -1.05, 0, -.28); set('foreL', -.5); set('armR', -1.05, 0, .28); set('foreR', -.5); } else { hy = -.1; set('spine', .25); set('head', -.2); set('thL', -.4, 0, .14); set('shL', .55); set('ftL', -.2); set('thR', -.4, 0, -.14); set('shR', .55); set('ftR', -.2); set('armL', -.75, 0, -.12); set('foreL', -1.15); set('armR', -.75, 0, .12); set('foreR', -1.15); } break;
       case 'ready': hy = -.2 + br; set('hips', .35); set('spine', .25); set('head', -.5); set('thL', -.95, 0, .2); set('shL', 1.15); set('ftL', -.45); set('thR', -.85, 0, -.2); set('shR', 1.1); set('ftR', -.45); set('armL', -.5, 0, .22); set('foreL', -.55); set('armR', -.5, 0, -.22); set('foreR', -.55); break;
       case 'split': hy = -.13; set('hips', .3); set('spine', .15); set('head', -.35, p.x < 0 ? .7 : -.7); set('thL', -.9); set('shL', .75); set('ftL', -.1); set('thR', .2); set('shR', .75); set('ftR', -.2); set('armL', .15, 0, .12); set('foreL', -.9); set('armR', -.3, 0, -.12); set('foreR', -1.1); break;
-      case 'throw': { rate = 26; const w = q < .28 ? q / .28 : 1, r = clamp((q - .28) / .3, 0, 1), e = r * r * (3 - 2 * r), fl = clamp((q - .58) / .42, 0, 1); set('hips', .05, lerp(-.75 * w, .3, e)); set('spine', lerp(-.12, .25, e), lerp(-.25, .25, e)); set('chest', 0, lerp(-.35, .3, e)); set('head', 0, lerp(.9, -.5, e)); set('armR', lerp(-1.5, -2.2, e) + fl * 1.6, lerp(-.9, .3, e), lerp(-1.1, -.35, e) + fl * .3); set('foreR', lerp(-1.95, -.15, e)); set('armL', lerp(-1.35, .2, e), 0, .5); set('foreL', lerp(-.5, -1.5, e)); set('handR', lerp(-.5, .7, clamp((q - .42) / .2, 0, 1))); if (sp < 3.2) { set('thL', lerp(-.15, -.62, w), .2, .12); set('shL', lerp(.3, .55, e)); set('ftL', lerp(-.1, -.1, e)); set('thR', lerp(-.25, .42, e), 0, -.12); set('shR', lerp(.6, .3, e)); set('ftR', lerp(-.4, .45, e)); } break; }
+      case 'throw': { // a captured football throw, timed so the arm comes through as the ball leaves
+        rate = 30; sample(CLIP.throw, q < .5 ? q / .5 * 15 : 15 + (q - .5) / .5 * 12, MB); const slow = sp < 3.2; for (const n of ['hips', 'spine', 'chest', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', ...(slow ? ['thL', 'shL', 'ftL', 'thR', 'shR', 'ftR'] : [])]) { const i = I[n] * 3, kk = n === 'hips' && !slow ? .4 : 1; set(n, MB[i] * kk, MB[i + 1] * kk, MB[i + 2] * kk); } break; }
       case 'handoff': set('spine', .3, -.5); set('armR', -1.2, 0, -.5); set('foreR', -.3); set('armL', -.7, 0, .1); set('foreL', -1.2); break;
       case 'catch': rate = 28; set('spine', -.02); set('armL', -1.75, 0, -.2); set('foreL', -.55); set('armR', -1.75, 0, .2); set('foreR', -.55); set('head', -.3); break;
       case 'jump': { rate = 24; const h = sin(PI * q); lift = h * .62; set('hips', -.05); set('spine', -.12); set('head', -.35); set('armL', -2.9, 0, -.08); set('foreL', -.2); set('armR', -2.9, 0, .08); set('foreR', -.2); set('thL', -.35); set('shL', .9); set('thR', .25); set('shR', .7); set('ftL', .5); set('ftR', .5); break; }
@@ -284,6 +316,23 @@ export class Athlete {
         else { lift = j * .16; const u = max(0, w); set('armR', -2.4 - u * .5, 0, -.3); set('foreR', -1.9 + u * 1.7); set('armL', -.6, 0, .4); set('foreL', -1.5); } break; }
       case 'flex': hy = -.08; set('spine', -.06, sin(time * 3) * .3); set('armL', -1.25, 0, 1.45); set('foreL', -2.1); set('armR', -1.25, 0, -1.45); set('foreR', -2.1); set('thL', -.3, 0, .3); set('shL', .4); set('thR', -.3, 0, -.3); set('shR', .4); break;
       case 'spike': { const e = clamp(p.at * 2 % 2.4, 0, 1); set('armR', lerp(-3, -.7, e), 0, -.2); set('foreR', -.3); set('spine', lerp(-.25, .45, e)); set('armL', -1, 0, .7); break; }
+      case 'pushup': { const e = sin(PI * clamp(p.push ?? 1, 0, 1)); hy = -.62 - e * .13; rate = 26; set('hips', 1.42 + e * .05); set('head', -.6); set('armL', -1.5, 0, .1 + e * .5); set('armR', -1.5, 0, -.1 - e * .5); set('foreL', -e * 1.3); set('foreR', -e * 1.3); set('ftL', .9); set('ftR', .9); break; }
+      case 'dance0': hy = -.3; rate = 22; set('hips', .2, 0, .25); set('spine', .2, 0, -.4); set('thL', -.9, 0, .4); set('shL', 1.2); set('thR', -.9, 0, -.4); set('shR', 1.2); set('armL', -.4, 0, 1.5); set('armR', -2.6, 0, -.5); break;
+      case 'dance1': { const j = abs(sin(p.at * 9)); lift = .12 * j; rate = 24; set('thL', -1.5 * j); set('shL', 1.6 * j); set('armL', -1.6, 0, .6); set('foreL', -1.6); set('armR', -1.6, 0, -.6); set('foreR', -1.6); break; }
+      case 'dance2': yaw = clamp(p.at / .7, 0, 1) * PI * 2; rate = 24; set('armL', 0, 0, 1.5); set('armR', 0, 0, -1.5); set('thR', -.6); set('shR', 1.1); break;
+      case 'dance3': { const j = max(0, sin(clamp(p.at / .6, 0, 1) * PI)); lift = .75 * j; rate = 24; set('armL', -2.9, 0, .4); set('armR', -2.9, 0, -.4); set('thL', -.3 - j, 0, .3 * j); set('shL', 1.3 * j); set('thR', -.3 - j, 0, -.3 * j); set('shR', 1.3 * j); break; }
+      case 'anthem': hy = -.01; set('spine', .02 + br); set('head', -.14, sin(time * .3 + this.seed * 9) * .08); set('armR', -.6, 0, -.05); set('foreR', -1.9, 0, 1.2); set('armL', .04, 0, .1); set('foreL', -.12); set('thL', 0, 0, .06); set('shL', .04); set('ftL', -.04); set('thR', 0, 0, -.06); set('shR', .04); set('ftR', -.04); break;
+      case 'salute': hy = -.01; set('head', -.1); set('armR', -1.25, 0, -.75); set('foreR', -2.2, 0, .55); set('armL', .04, 0, .06); set('foreL', -.05); set('thL', 0, 0, .04); set('thR', 0, 0, -.04); set('shL', .03); set('shR', .03); break;
+      case 'sing': { const w = sin(time * 1.3); set('spine', -.04 + br); set('head', -.22 + w * .06, w * .1); set('armL', -.75 - .4 * max(0, w), 0, .5); set('foreL', -.7); set('armR', -1.0, 0, .12); set('foreR', -1.7, 0, .2); break; }
+      case 'flagpole': set('armR', -.95, 0, .12); set('foreR', -.75); set('armL', -.9, 0, -.12); set('foreL', -1.05); set('head', -.12); break;
+      case 'lug': { hy -= .06; set('spine', .22); set('head', -.2); set('armL', -.75, 0, .1); set('foreL', -.75); set('armR', -.75, 0, -.1); set('foreR', -.75); break; }
+      case 'pour': { rate = 12; const e = smooth(0, .5, p.at), w = smooth(.5, .95, p.at); set('spine', lerp(.2, -.12, e) + w * .2); set('head', -.35 * e); set('armL', lerp(-.75, -2.75, e), 0, .12); set('foreL', lerp(-.75, -.45, e)); set('armR', lerp(-.75, -2.75, e), 0, -.12); set('foreR', lerp(-.75, -.45, e)); set('thL', -.3, 0, .1); set('shL', .35); set('thR', .15, 0, -.1); set('shR', .2); break; }
+      case 'soaked': { rate = 18; const w = sin(time * 26) * .05 * max(0, 1.4 - p.at), e = smooth(0, .22, p.at); hy = -.16 * e; set('hips', .2 * e); set('spine', .42 * e, w, 0); set('head', .45 * e, w * 2); set('armL', -.35, 0, 1.15 * e); set('foreL', -.95 + w * 3); set('armR', -.35, 0, -1.15 * e); set('foreR', -.95 - w * 3); set('thL', -.45 * e, 0, .2); set('shL', .7 * e); set('ftL', -.25 * e); set('thR', -.4 * e, 0, -.2); set('shR', .7 * e); set('ftR', -.3 * e); break; }
+      case 'bowl': { rate = 15; const e = smooth(0, .4, p.at), r = smooth(.4, .7, p.at), z = smooth(1.2, 1.6, p.at); hy = -.3 * e * (1 - z); set('hips', .45 * e * (1 - z)); set('spine', .3 * e * (1 - z)); set('head', -.5 * e); set('armR', lerp(.9 * e, -1.6, r) + z * 1.2, 0, -.1); set('foreR', -.1); set('armL', -.4, 0, .9 * (1 - z)); set('thL', -1.1 * e * (1 - z), 0, .1); set('shL', 1.0 * e * (1 - z)); set('thR', .55 * e * (1 - z), 0, -.3 * e); set('shR', .7 * e * (1 - z)); set('ftR', .4 * e); break; }
+      case 'major': { const w = sin(time * PI * 2.1); rate = 20; set('spine', -.12); set('head', -.12); set('armR', -2 - w * .55, 0, -.25); set('foreR', -.5); set('armL', -.25, 0, .7); set('foreL', -1.6, 0, -.9); set('thL', -max(0, w) * .8); set('shL', max(0, w) * 1.1); set('thR', -max(0, -w) * .8); set('shR', max(0, -w) * 1.1); break; }
+      case 'grill': { const w = sin(time * 3); set('spine', .22); set('head', .25); set('armR', -.8, 0, .1 + w * .08); set('foreR', -.75 + w * .1); set('armL', -.55, 0, .2); set('foreL', -1.0); break; }
+      case 'cannon': set('spine', -.12); set('armR', -1.35, 0, .15); set('foreR', -.5); set('armL', -1.4, 0, -.3); set('foreL', -.35); set('thL', -.35, 0, .1); set('shL', .4); set('thR', .25, 0, -.1); set('shR', .25); break;
+      case 'tray': set('armL', -.6, 0, .12); set('foreL', -1.0); set('armR', -.6, 0, -.12); set('foreR', -1.0); break;
       case 'dejected': hy = -.05; set('spine', .5); set('head', .45); set('armL', -.5, 0, .35); set('foreL', -1.2, 0, -.4); set('armR', -.5, 0, -.35); set('foreR', -1.2, 0, .4); break;
     }
     if (A !== 'fall' && abs(this.cur[0]) > PI) this.cur[0] -= Math.round(this.cur[0] / (PI * 2)) * PI * 2; // unwind a completed flip
@@ -293,6 +342,12 @@ export class Athlete {
     const g = LOW.has(A) ? 0 : 1; this.gw = lerp(this.gw ?? g, g, u); this.gy = lerp(this.gy ?? drop, drop, 1 - Math.exp(-13 * dt)); this.lift = lerp(this.lift || 0, lift, min(1, u * 1.5));
     this.b.hips.position.y = lerp(.98 + this.hy, max(this.gy + air, drop) + this.lift, this.gw); m.position.set(p.x, 0, p.z); m.rotation.y = this.face + (A === 'spin' ? (p.jd || 1) * q * PI * 2 : 0) + yaw; { const gs = p.pow === 'giant' ? 1.5 : 1; this.gs = lerp(this.gs ?? 1, gs, min(1, dt * 7)); if (abs(this.gs - (this.gl ?? 1)) > .001) { this.gl = this.gs; m.scale.copy(this.s0).multiplyScalar(this.gs); } } this.apply();
   }
+  play(dt, p) { // full-body capture, eased in from whatever the player was doing
+    const n = p.anim.slice(3), c = CLIP[n] || CLIP.happy, m = this.mesh, h = this.b.hips.position; if (!this.inClip || this.was !== p.at0) { this.inClip = true; this.was = p.at0; } let f = p.at * 30 * (p.rate || 1); f = LOOP.has(n) ? f % (c.n - 1) : min(f, c.n - 1.001); sample(c, f, MA); this.face += Math.atan2(sin(p.face - this.face), cos(p.face - this.face)) * min(1, dt * 14);
+    const u = this.fast ? 1 : p.at > .4 ? 1 - Math.exp(-60 * dt) : 1 - Math.exp(-(9 + p.at * 60) * dt); this.fast = false; const cu = this.cur;
+    for (let i = 0; i < 16; i++) { const o = i * 3; qa.setFromEuler(eu.set(cu[o], cu[o + 1], cu[o + 2])); qb.setFromEuler(eu.set(MA[o], MA[o + 1], MA[o + 2])); qa.slerp(qb, u); eu.setFromQuaternion(qa); const a = [near(eu.x, cu[o]), near(eu.y, cu[o + 1]), near(eu.z, cu[o + 2])], b = [near(eu.x + PI, cu[o]), near(PI - eu.y, cu[o + 1]), near(eu.z + PI, cu[o + 2])], d = v => abs(v[0] - cu[o]) + abs(v[1] - cu[o + 1]) + abs(v[2] - cu[o + 2]), v = d(a) <= d(b) ? a : b; cu[o] = v[0]; cu[o + 1] = v[1]; cu[o + 2] = v[2]; }
+    h.x += (MA[48] - h.x) * u; h.z += (MA[50] - h.z) * u; h.y += (MA[49] - h.y) * u; this.hy = h.y - .98; this.gw = 0; this.gy = h.y; this.lift = 0; m.position.set(p.x, 0, p.z); m.rotation.y = this.face; this.apply();
+  }
   hand(out, side = 'R') { return this.b['hand' + side].getWorldPosition(out); }
 }
-export const REC = 53;
+export const REC = 55;
