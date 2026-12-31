@@ -208,7 +208,6 @@ window.K2_GAMES = [
   { f: 'helmetshuffle.html', t: 'Helmet Shuffle', i: '🪖', c: '2026-03-01T15:50:11-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'harvest-hustle.html', t: 'Harvest Hustle', i: '🌾', c: '2026-03-29T21:21:57-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'letter-lock.html', t: 'Hangman', i: '🔤', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
-  { f: 'half-court-hoops.html', t: 'Half Court Hoops', i: '🏀', c: '2026-04-10T17:38:01-06:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'grow.html', t: 'Grow', i: '🌱', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'gridiron-glory.html', t: 'Gridiron Glory', i: '🏈', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'maze-runner.html', t: 'Grid Raider', i: '🧩', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
