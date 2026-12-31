@@ -196,7 +196,6 @@ window.K2_GAMES = [
   { f: 'hurdle.html', t: 'Hurdle', i: '🏃', c: '2026-02-28T11:40:48-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'human-check-arcade.html', t: 'Human Check Arcade', i: '🤖', c: '2026-08-21T13:52:50-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'house-hunt-3d.html', t: 'House Hunt 3D', i: '🏠', c: '2026-12-20', u: '2026-12-27T09:06:11-07:00', cl: false },
-  { f: 'hoops.html', t: 'Hoops Arcade', i: '🏀', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'scavenger-hunt.html', t: 'Home Scavenger Hunt', i: '🔎', c: '2026-03-03T16:18:23-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'hog-hustle.html', t: 'Hog Hustle', i: '🐖', c: '2026-07-16T15:20:00-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'hockey.html', t: 'Hockey', i: '🏒', c: '2026-03-05T15:12:22-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
