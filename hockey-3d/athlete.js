@@ -211,12 +211,13 @@ export function buildBody(goalie, q, hand = 1) {
   if (!goalie) {
     out.push([mesh(glove, [.38, .8, -.1, .8, 1.16, .1], h(.0078)), P.glove, gloveW, 'both']);
     out.push([mesh(helmet, [-.13, 1.65, -.17, .13, 1.91, .15], h(.0068)), P.helmet, rigid(HEAD)]);
+    out.push([mesh(ponytail, [-.11, 1.45, -.23, .11, 1.83, .03], h(.0068)), 19, rigid(HEAD)]); // shown only where uFem is set
     out.push([tube([[.088, 1.74, .0], [.07, 1.67, .03], [0, 1.618, .066], [-.07, 1.67, .03], [-.088, 1.74, .0]], .0045), P.strap, rigid(HEAD)]);
   } else {
     out.push([mesh(legPad, [-.06, .02, -.06, .29, .86, .24], h(.0125)), P.pad, (p) => { const k = ss(.62, .5, p[1]), f = ss(.12, .04, p[1]) * .3; return [[TH, (1 - k) * .35], [SHN, 1 - (1 - k) * .35 - f], [FT, f]]; }, 'both']);
     const bs = hand > 0 ? 'left' : 'right', cs = hand > 0 ? 'right' : 'left';
     out.push([mesh(blocker, [.3, .65, -.15, .85, 1.3, .15], h(.011)), P.pad, gloveW, bs]); out.push([mesh(catcher, [.3, .62, -.17, .85, 1.25, .18], h(.011)), P.pad, gloveW, cs]);
-    out.push([mesh(mask, [-.14, 1.59, -.17, .14, 1.92, .17], h(.0072)), P.helmet, rigid(HEAD)]);
+    out.push([mesh(ponytail, [-.11, 1.45, -.23, .11, 1.83, .03], h(.0068)), 19, rigid(HEAD)]); out.push([mesh(mask, [-.14, 1.59, -.17, .14, 1.92, .17], h(.0072)), P.helmet, rigid(HEAD)]);
     for (const y of [1.695, 1.725, 1.755, 1.783]) out.push([tube([[-.072, y, .092], [-.04, y - .004, .135], [0, y - .006, .15], [.04, y - .004, .135], [.072, y, .092]], .0032), P.cage, rigid(HEAD)]);
     for (const x of [-.036, 0, .036]) out.push([tube([[x, 1.8, .118], [x, 1.755, .146 - Math.abs(x) * .4], [x, 1.7, .144 - Math.abs(x) * .4], [x, 1.668, .115]], .0032), P.cage, rigid(HEAD)]);
   }
@@ -259,7 +260,7 @@ else if (part == 0) {
   if (N0.z < -.12) { vec2 q = vec2(.5-P.x/.36,(P.y-1.235)/.4+.5); if (all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))) { vec4 t = texture2D(uBack,q); col = mix(col,t.rgb,t.a); } }
   vec2 k = vec2(atan(P.x,P.z)*150.,P.y*420.); float w = 1.-smoothstep(.15,.6,max(fwidth(k.x),fwidth(k.y))); col *= 1. - w*.16*(.5+.5*sin(k.x)*sin(k.y));
 } else if (part == 1) { col = uPants; col = mix(col,uStripe,step(.185,ax)*B(.6,.98,P.y)*step(abs(P.z+.005),.022)); kRough = .7; }
-else if (part == 13) { col = uHair*(.8+.35*sin(P.x*420.+P.y*30.)); kRough = .5; }
+else if (part == 13 || part == 19) { col = uHair*(.8+.35*sin(P.x*420.+P.y*30.)); kRough = .5; }
 else if (part == 14) { col = uFur*(.86+.14*sin(P.x*310.)*sin(P.y*290.+P.z*270.)); kRough = .95; }
 else if (part == 15) { col = vec3(.9,.88,.84); kRough = .6; }
 else if (part == 16) { col = vec3(.95,.66,.16); kRough = .4; }
@@ -288,13 +289,13 @@ export function uniformMaterial(team, info, { white, goalie, crest, kind, fur })
   const C = (v) => new THREE.Color(v), c1 = C(team.c1), c2 = C(team.c2), c3 = C(team.c3), W = C('#eceef0'), lum = c1.r * .3 + c1.g * .59 + c1.b * .11;
   const U = { uBase: { value: white ? W : c1 }, uStripe: { value: white ? c1 : c2 }, uAccent: { value: white ? c2 : (lum > .5 ? C('#16181d') : c3) }, uTeam: { value: c1 }, uTeam2: { value: c2 }, uPants: { value: c1.clone().multiplyScalar(white ? .8 : .42) },
     uSock: { value: white ? W : c1 }, uGlove: { value: white ? c1 : c1.clone().multiplyScalar(.55) }, uHelmet: { value: white ? W : c1 }, uSkin: { value: C(SKINS[info.skin]) }, uHair: { value: C(HAIRS[info.hair]) }, uIris: { value: C(['#3b2a1a', '#2f5d7a', '#3f5a34'][info.num % 3]) },
-    uBeard: { value: info.beard }, uStyle: { value: team.style }, uGoalie: { value: goalie ? 1 : kind === 'crew' ? 2 : kind === 'ref' ? 3 : 0 }, uFur: { value: C(fur || '#888888') }, uCrest: { value: crest }, uBack: { value: backTexture(info, team, white) } };
+    uBeard: { value: info.beard || 0 }, uFem: { value: info.f ? 1 : 0 }, uStyle: { value: team.style }, uGoalie: { value: goalie ? 1 : kind === 'crew' ? 2 : kind === 'ref' ? 3 : 0 }, uFur: { value: C(fur || '#888888') }, uCrest: { value: crest }, uBack: { value: backTexture(info, team, white) } };
   if (kind === 'ref') { U.uStyle.value = 4; for (const k of ['uPants', 'uGlove', 'uHelmet', 'uStripe']) U[k].value = C('#0e0f12'); } if (kind === 'linesman') { U.uStyle.value = 4; for (const k of ['uPants', 'uGlove', 'uHelmet', 'uStripe']) U[k].value = C('#0e0f12'); }
   if (kind === 'crew') { U.uPants.value = C('#14161b'); U.uGlove.value = C('#14161b'); U.uStyle.value = 0; }
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: .75 }); m.userData.U = U;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPart; \n#ifdef BAKED\nattribute vec3 aRest,aRN;\n#endif\n varying float vPart; varying vec3 vRest; varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=aPart; \n#ifdef BAKED\nvRest=aRest; vRN=aRN;\n#else\nvRest=position; vRN=normal;\n#endif');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPart; uniform float uFem;\n#ifdef BAKED\nattribute vec3 aRest,aRN;\n#endif\n varying float vPart; varying vec3 vRest; varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=aPart; \n#ifdef BAKED\nvRest=aRest; vRN=aRN;\n#else\nvRest=position; vRN=normal;\n#endif\nif (aPart > 18.5 && uFem < .5) transformed = vec3(0.,1.55,-.02);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vPart; varying vec3 vRest; varying vec3 vRN; uniform vec3 uBase,uStripe,uAccent,uTeam,uTeam2,uPants,uSock,uGlove,uHelmet,uSkin,uHair,uIris,uFur; uniform float uBeard; uniform int uStyle,uGoalie; uniform sampler2D uCrest,uBack;
       float kRough,kMetal,kGlow; float B(float a,float b,float v){float w=max(fwidth(v),.0004);return smoothstep(a-w,a+w,v)*(1.-smoothstep(b-w,b+w,v));}`)
@@ -333,7 +334,7 @@ export const newAnim = () => Object.fromEntries(ANIM_KEYS.map((k) => [k, 0]));
 const D0 = new THREE.Vector3();
 export class Athlete {
   constructor(bodies, team, info, { white, goalie, crest, detail, kind = null, fur }) {
-    this.kind = kind; this.goalie = goalie; this.hand = info.hand; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.root.scale.setScalar(SCALE * (goalie ? 1.02 : .97 + (info.num % 7) * .01));
+    this.kind = kind; this.goalie = goalie; this.hand = info.hand; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.root.scale.setScalar(SCALE * (info.f ? .955 : 1) * (goalie ? 1.02 : .97 + (info.num % 7) * .01));
     this.bones = JOINTS.map((j) => { const b = new THREE.Bone(); b.position.set(...j); this.body.add(b); return b; });
     const sk = new THREE.Skeleton(this.bones, JOINTS.map((j) => new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2]))); this.skeleton = sk;
     this.mat = uniformMaterial(team, info, { white, goalie, crest, kind, fur });
