@@ -250,7 +250,6 @@ window.K2_GAMES = [
   { f: 'docking-days.html', t: 'Docking Days', i: '🛥️', c: '2026-04-02T14:48:13-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'disc-golf.html', t: 'Disc Golf', i: '🥏', c: '2026-03-01T21:40:46-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'dino-dash.html', t: 'Dino Dash', i: '🦖', c: '2026-08-05T17:00:45-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
-  { f: 'dino-cart.html', t: 'Dino Cart', i: '🦖', c: '2026-05-30T01:45:17Z', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'tunnel-miner.html', t: 'DigDug', i: '⛏️', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'dice-fortune.html', t: 'Dice Fortune', i: '🎲', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'dicefootball.html', t: 'Dice Football', i: '🏈', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
