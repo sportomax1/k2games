@@ -1,7 +1,7 @@
 // Things that share the ice with the players: officials, crew, mascot, resurfacer, flag, trophy, benches.
 import * as THREE from 'three';
 import { mesh, smin, smax, box, capsule, ellipsoid } from './sculpt.js';
-import { Athlete, animate, bakeGeometry, newAnim, uniformMaterial, SCALE } from './athlete.js';
+import { Athlete, animate, DANCES, bakeGeometry, newAnim, uniformMaterial, SCALE } from './athlete.js';
 import { sponsorCanvas, SPONSORS } from './sponsors.js';
 import { crestCanvas } from './athlete.js';
 const std = (o) => new THREE.MeshStandardMaterial(o), tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -22,6 +22,7 @@ export class Actor {
     if (!this.on) return; const p = this.p; let wx = 0, wz = 0;
     if (this.t) { const dx = this.t[0] - p.x, dz = this.t[1] - p.z, d = Math.hypot(dx, dz), near = this.path?.length ? 1.2 : .15; if (d < near) { this.t = this.path?.length ? this.path.shift() : null; } else { const s = Math.min(this.speed, this.path?.length ? this.speed : d * 2.4); wx = dx / d * s; wz = dz / d * s; } }
     const k = 1 - Math.exp(-dt * 4.5); p.vx += (wx - p.vx) * k; p.vz += (wz - p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt; p.wx = wx / 9; p.wz = wz / 9; const sp = Math.hypot(p.vx, p.vz), want = sp > 1.1 && this.face === null ? Math.atan2(p.vx, p.vz) : this.face; if (want !== null && want !== undefined) { const d = Math.atan2(Math.sin(want - p.rot), Math.cos(want - p.rot)); p.rot += THREE.MathUtils.clamp(d, -dt * 6, dt * 6); }
+    if (this.ath.kind === 'mascot' && !p.act) p.clip = p.dance > .5 ? DANCES[Math.floor((now + this.phase) / 5.2) % DANCES.length] : p.celeb ? 'happy' : null;
     animate(this.a, p, puck || { x: p.x + Math.sin(p.rot) * 9, z: p.z + Math.cos(p.rot) * 9 }, dt); this.ath.pose(this.a, now + this.phase);
   }
   dispose() { this.ath.dispose(); }

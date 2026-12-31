@@ -1,5 +1,6 @@
 // Sculpted, skinned hockey players: geometry, uniform shader and IK-driven pose.
 import * as THREE from 'three';
+import { CLIP, STRIDE, DUR, sample } from './capture.js';
 import { V, mesh, smin, smax, sphere, ellipsoid, capsule, box } from './sculpt.js';
 const { ss, clamp, len } = V;
 
@@ -238,7 +239,7 @@ const asTex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THRE
 export const crestTexture = (team, light) => asTex(crestCanvas(team, 512, light));
 function backTexture(info, team, white) {
   const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'), fg = white ? team.c1 : '#fff', ol = white ? team.c2 : team.c2; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.font = '900 60px "Arial Narrow",Arial,sans-serif'; x.fillStyle = fg; x.fillText(info.last.toUpperCase().split('').join('\u200a'), 256, 52, 440);
+  x.font = '900 60px "Arial Narrow",Arial,sans-serif'; x.fillStyle = fg; x.lineWidth = 12; x.strokeStyle = white ? '#fff' : team.c1; x.strokeText(info.last.toUpperCase().split('').join('\u200a'), 256, 52, 440); x.fillText(info.last.toUpperCase().split('').join('\u200a'), 256, 52, 440);
   x.font = '900 370px "Arial Black",Impact,Arial,sans-serif'; x.lineWidth = 26; x.strokeStyle = ol; x.strokeText(info.num, 256, 305, 450); x.fillStyle = fg; x.fillText(info.num, 256, 305, 450); return asTex(c);
 }
 const SKINS = ['#f0c4a4', '#e2ac86', '#c98d63', '#a56d47', '#7a4a2e', '#543222'], HAIRS = ['#1c1512', '#4a3020', '#8a5a2c', '#c79a55', '#7a2f18'];
@@ -283,13 +284,25 @@ else if (part == 10) { col = vec3(.88,.89,.9); float s = step(ax,.42);
   if (s > .5) { col = mix(col,uTeam,min(1.,step(.205,ax)+step(ax,.012))); col = mix(col,uTeam,B(.2,.42,P.y-abs(ax-.11)*.9)); col = mix(col,uTeam2,B(.29,.34,P.y-abs(ax-.11)*.9)); col *= 1.-.35*B(.496,.503,P.y)-.35*B(.608,.615,P.y)-.35*B(.718,.725,P.y); }
   else { col = mix(col,uTeam,min(1.,step(.6,u)+step(.09,abs(P.z)))); col = mix(col,uTeam2,B(.5,.535,u)); } kRough = .5; }
 else if (part == 11) { col = vec3(.8); kRough = .25; kMetal = .9; } else { col = vec3(.03); }
+// Cloth, leather and plastic each get their own fine relief and gloss.
+kH = 0.; { vec3 q = P*1.; float nz = n3(P*38.), big = n3(P*vec3(13.,7.,13.));
+  if (part == 0) { q = P*950.; float f = fine(q); kH = f*.00035*sin(q.x+q.z)*sin(q.y) + .0035*big; kRough = .74+.16*nz; }
+  else if (part == 1) { q = P*1300.; float f = fine(q); kH = f*.0002*sin(q.x+q.y)*sin(q.y-q.z) + .0025*big; kRough = .5+.2*nz; }
+  else if (part == 2) { q = P*620.; float f = fine(q); kH = f*.0007*abs(sin((q.x+q.z)*.5)) + .0012*big; kRough = .92; }
+  else if (part == 6 || part == 10) { q = P*420.; float f = fine(q); kH = f*.0006*n3(q) + .0012*big; kRough = mix(.38,.66,nz); }
+  else if (part == 3) { q = P*260.; kH = fine(q)*.0003*n3(q); kRough = mix(.2,.46,nz); }
+  else if (part == 9) { q = P*vec3(90.,600.,90.); kRough = mix(.13,.34,nz*nz) + .1*fine(q)*step(.8,n3(q)); }
+  else if (part == 7) { q = P*900.; kH = fine(q)*.00022*n3(q); kRough = mix(.34,.56,nz); }
+  else if (part == 14) { q = P*vec3(520.,130.,520.); kH = fine(q)*.0022*n3(q); }
+  if (P.y < .62 && part < 7 && part != 4) { float s = smoothstep(.62,.05,P.y)*uWear; s = smoothstep(0.,.25,s)*smoothstep(.72-s*.45,.86-s*.3,n3(P*150.)*.6+n3(P*44.)*.4+s*.12); col = mix(col,vec3(.9,.94,.98),s*.85); kRough = mix(kRough,.6,s); kH += s*.002; }
+}
 diffuseColor.rgb = col;`;
 
 export function uniformMaterial(team, info, { white, goalie, crest, kind, fur }) {
   const C = (v) => new THREE.Color(v), c1 = C(team.c1), c2 = C(team.c2), c3 = C(team.c3), W = C('#eceef0'), lum = c1.r * .3 + c1.g * .59 + c1.b * .11;
   const U = { uBase: { value: white ? W : c1 }, uStripe: { value: white ? c1 : c2 }, uAccent: { value: white ? c2 : (lum > .5 ? C('#16181d') : c3) }, uTeam: { value: c1 }, uTeam2: { value: c2 }, uPants: { value: c1.clone().multiplyScalar(white ? .8 : .42) },
     uSock: { value: white ? W : c1 }, uGlove: { value: white ? c1 : c1.clone().multiplyScalar(.55) }, uHelmet: { value: white ? W : c1 }, uSkin: { value: C(SKINS[info.skin]) }, uHair: { value: C(HAIRS[info.hair]) }, uIris: { value: C(['#3b2a1a', '#2f5d7a', '#3f5a34'][info.num % 3]) },
-    uBeard: { value: info.beard || 0 }, uFem: { value: info.f ? 1 : 0 }, uStyle: { value: team.style }, uGoalie: { value: goalie ? 1 : kind === 'crew' ? 2 : kind === 'ref' ? 3 : 0 }, uFur: { value: C(fur || '#888888') }, uCrest: { value: crest }, uBack: { value: backTexture(info, team, white) } };
+    uBeard: { value: info.beard || 0 }, uFem: { value: info.f ? 1 : 0 }, uStyle: { value: team.style }, uGoalie: { value: goalie ? 1 : kind === 'crew' ? 2 : kind === 'ref' ? 3 : 0 }, uFur: { value: C(fur || '#888888') }, uCrest: { value: crest }, uBack: { value: backTexture(info, team, white) }, uWear: WEAR };
   if (kind === 'ref') { U.uStyle.value = 4; for (const k of ['uPants', 'uGlove', 'uHelmet', 'uStripe']) U[k].value = C('#0e0f12'); } if (kind === 'linesman') { U.uStyle.value = 4; for (const k of ['uPants', 'uGlove', 'uHelmet', 'uStripe']) U[k].value = C('#0e0f12'); }
   if (kind === 'crew') { U.uPants.value = C('#14161b'); U.uGlove.value = C('#14161b'); U.uStyle.value = 0; }
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: .75 }); m.userData.U = U;
@@ -298,8 +311,10 @@ export function uniformMaterial(team, info, { white, goalie, crest, kind, fur })
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPart; uniform float uFem;\n#ifdef BAKED\nattribute vec3 aRest,aRN;\n#endif\n varying float vPart; varying vec3 vRest; varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=aPart; \n#ifdef BAKED\nvRest=aRest; vRN=aRN;\n#else\nvRest=position; vRN=normal;\n#endif\nif (aPart > 18.5 && uFem < .5) transformed = vec3(0.,1.55,-.02);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vPart; varying vec3 vRest; varying vec3 vRN; uniform vec3 uBase,uStripe,uAccent,uTeam,uTeam2,uPants,uSock,uGlove,uHelmet,uSkin,uHair,uIris,uFur; uniform float uBeard; uniform int uStyle,uGoalie; uniform sampler2D uCrest,uBack;
-      float kRough,kMetal,kGlow; float B(float a,float b,float v){float w=max(fwidth(v),.0004);return smoothstep(a-w,a+w,v)*(1.-smoothstep(b-w,b+w,v));}`)
+      uniform float uWear; float kRough,kMetal,kGlow,kH; float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));} float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);} float fine(vec3 q){return 1.-smoothstep(.25,.9,max(fwidth(q.x),max(fwidth(q.y),fwidth(q.z))));} float B(float a,float b,float v){float w=max(fwidth(v),.0004);return smoothstep(a-w,a+w,v)*(1.-smoothstep(b-w,b+w,v));}`)
       .replace('#include <color_fragment>', FRAG_COLOR).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kMetal;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition),r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); normal=normalize(abs(det)*normal-sign(det)*(dFdx(kH)*r1+dFdy(kH)*r2)); }`)
       .replace('#include <opaque_fragment>', 'float rimL = pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.); outgoingLight += diffuseColor.rgb*rimL*.35;\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'k2-uniform'; m.userData.baked = () => { const b = m.clone(); b.onBeforeCompile = m.onBeforeCompile; b.defines = { ...b.defines, BAKED: '' }; b.customProgramCacheKey = () => 'k2-uniform-baked'; return b; }; m.userData.dispose = () => { U.uBack.value.dispose(); m.dispose(); }; return m;
@@ -328,10 +343,14 @@ function solve(root, target, l1, l2, pole, mid) { // two-bone IK, writes the mid
   const d = t1.subVectors(target, root), L = clamp(d.length(), Math.abs(l1 - l2) + .02, (l1 + l2) * .999); d.normalize(); target.copy(root).addScaledVector(d, L);
   const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)); t2.copy(pole).addScaledVector(d, -pole.dot(d)); if (t2.lengthSq() < 1e-7) t2.set(0, 0, 1); t2.normalize(); return mid.copy(root).addScaledVector(d, a).addScaledVector(t2, h);
 }
-export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask', 'walk', 'sit', 'bump', 'edge', 'brake', 'tap', 'sx', 'sz', 'sk', 'snag'];
+export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask', 'walk', 'sit', 'bump', 'edge', 'brake', 'tap', 'sx', 'sz', 'sk', 'snag', 'mc', 'mt', 'mw'];
+/** Ice crystals gathered on skates and socks as a period wears on; shared by every uniform. */
+export const WEAR = { value: 0 };
 export const newAnim = () => Object.fromEntries(ANIM_KEYS.map((k) => [k, 0]));
 
 const D0 = new THREE.Vector3();
+const REST_AT = JOINTS.map((j) => new THREE.Vector3(...j)), mq = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0), ARM_L = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...A).normalize(), DOWN), ARM_R = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(-A[0], A[1], 0).normalize(), DOWN);
+export const DANCES = ['salsa', 'charleston', 'chicken', 'kazatsky', 'breakdance'];
 export class Athlete {
   constructor(bodies, team, info, { white, goalie, crest, detail, kind = null, fur }) {
     this.kind = kind; this.goalie = goalie; this.hand = info.hand; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.root.scale.setScalar(SCALE * (info.f ? .955 : 1) * (goalie ? 1.02 : .97 + (info.num % 7) * .01));
@@ -340,12 +359,25 @@ export class Athlete {
     this.mat = uniformMaterial(team, info, { white, goalie, crest, kind, fur });
     const add = (g, layer, sh) => { const m = new THREE.SkinnedMesh(g, this.mat); m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.layers.set(layer); m.castShadow = true; m.receiveShadow = sh; this.body.add(m); return m; };
     // Layer 0: hero mesh for the main camera. Layer 1: light mesh for planar reflection and shadows.
-    this.hi = add(bodies.hi, 0, true); this.lo = add(bodies.lo, 1, false);
+    this.geo = bodies; this.hi = add(bodies.hi, 0, true); this.lo = add(bodies.lo, 1, false);
     this.stick = kind === 'crew' ? shovel(team.c1) : kind ? new THREE.Group() : stickMesh(goalie, team.c1); this.body.add(this.stick);
     if (!goalie && detail && !kind) { const g = new THREE.SphereGeometry(.118, 28, 10, Math.PI * .5 - 1.12, 2.24, Math.PI * .43, .5); g.scale(.9, 1.02, 1.08); this.visor = new THREE.Mesh(g, Athlete.visorMat); this.visor.position.set(0, 1.765 - 1.62, -.002); this.bones[HEAD].add(this.visor); }
     this.J = JOINTS.map((j) => new THREE.Vector3(...j)); this.T = Array.from({ length: 10 }, v);
   }
   dispose() { this.mat.userData.dispose(); this.skeleton.dispose(); this.stick.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); this.visor?.geometry.dispose(); this.root.removeFromParent(); }
+  /** Blend the built pose towards captured movement. The stick stays in the hand that held it. */
+  capture(a) {
+    const id = Math.round(a.mc), one = id === CLIP.backflip || id === CLIP.sideflip, { Q, hip } = sample(id, a.mt, !one), w = ss(0, 1, a.mw), B = this.bones, J = this.J, M = this.Mp ||= JOINTS.map(() => new THREE.Vector3()), R = this.Mq ||= JOINTS.map(() => new THREE.Quaternion()), held = this.stick.visible && (!this.kind || this.kind === 'crew'), hold = this.hand > 0 ? HA : HA + 3;
+    if (held) { const b = B[hold]; this.sp ||= new THREE.Vector3(); this.sq ||= new THREE.Quaternion(); mq.copy(b.quaternion).invert(); this.sp.copy(this.stick.position).sub(b.position).applyQuaternion(mq); this.sq.copy(this.stick.quaternion).premultiply(mq); }
+    R[HIPS].copy(Q[0]); R[SPINE].copy(Q[1]); R[CHEST].copy(Q[2]); R[HEAD].copy(Q[3]); R[NECK].copy(Q[2]).slerp(Q[3], .5); for (let k = 0; k < 3; k++) { R[UA + k].copy(Q[4 + k]).multiply(ARM_L); R[UA + 3 + k].copy(Q[7 + k]).multiply(ARM_R); R[TH + k].copy(Q[10 + k]); R[TH + 3 + k].copy(Q[13 + k]); }
+    M[HIPS].copy(hip); const at = (i, p) => M[i].copy(REST_AT[i]).sub(REST_AT[p]).applyQuaternion(R[p]).add(M[p]); at(SPINE, HIPS); at(CHEST, SPINE); at(NECK, CHEST); at(HEAD, NECK); M[HEAD].lerp(M[NECK], .42); for (const o of [0, 3]) { at(UA + o, CHEST); at(FA + o, UA + o); at(HA + o, FA + o); at(TH + o, HIPS); at(SHN + o, TH + o); at(FT + o, SHN + o); }
+    const low = Math.min(M[FT].y, M[FT + 3].y), fix = Math.max(0, .125 - low) - (one || id === CLIP.breakdance || id === CLIP.hops || id === CLIP.kazatsky ? 0 : Math.max(0, Math.min(.12, low - .14)));
+    const free = a.bump > .02 ? (this.hand > 0 ? UA + 3 : UA) : -9;
+    for (let i = 0; i < JOINTS.length; i++) { if (i >= free && i < free + 3) { const k = w * (1 - Math.min(1, a.bump * 1.3)); M[i].y += fix; B[i].position.lerp(M[i], k); B[i].quaternion.slerp(R[i], k); continue; } M[i].y += fix; B[i].position.lerp(M[i], w); B[i].quaternion.slerp(R[i], w); }
+    if (held) { const b = B[hold]; this.stick.position.copy(this.sp).applyQuaternion(b.quaternion).add(b.position); this.stick.quaternion.copy(b.quaternion).multiply(this.sq); }
+  }
+  /** Swap in the subdivided body when the camera is close. */
+  close(on) { const g = on && this.geo.sub || this.geo.hi; if (this.hi.geometry !== g) this.hi.geometry = g; }
   set(i, q) { this.bones[i].position.copy(this.J[i]); this.bones[i].quaternion.copy(q); }
   limb(i, target, l1, l2, pole, rest, endQ) { // i = upper bone index
     const J = this.J, a = J[i], b = J[i + 1], c = J[i + 2]; c.copy(target); solve(a, c, l1, l2, pole, b);
@@ -354,7 +386,7 @@ export class Athlete {
   }
   /** Build the full pose from a small animation state (so replays only store that state). */
   pose(a, time) {
-    const J = this.J, T = this.T, h = this.hand, G = this.goalie, wk = a.walk, sit = a.sit, run = clamp(a.speed / 9, 0, 1) * (1 - wk) * (1 - sit), st = a.stride, B = a.bfly, knee = a.celeb * (a.celly > .5 && a.celly < 1.5 && !G ? 1 : 0), ride = a.celeb * (a.celly > 1.5 && !G ? 1 : 0), live = 1 - Math.max(a.celeb, a.stand, wk, sit), breathe = Math.sin(time * 2.2 + h) * .006;
+    const J = this.J, T = this.T, h = this.hand, G = this.goalie, wk = a.walk, sit = a.sit, run = clamp(a.speed / 9, 0, 1) * (1 - wk) * (1 - sit), st = a.stride, B = a.bfly, knee = a.celeb * (a.celly > .5 && a.celly < 1.5 && !G ? 1 : 0), ride = a.celeb * (a.celly > 1.5 && a.celly < 2.5 && !G ? 1 : 0), live = 1 - Math.max(a.celeb, a.stand, wk, sit), breathe = Math.sin(time * 2.2 + h) * .006;
     const wind = a.charge * (1 - a.shot), rel = a.shot, chk = a.check, sw = Math.sin(st);
     // hips and spine
     let hipY = G ? mix(.79, .6, B) : mix(.88, .795, run) - chk * .05 - wind * .04; hipY += Math.abs(Math.cos(st)) * .025 * run + breathe; hipY = mix(hipY, G ? .92 : .9, a.celeb * .8); hipY = mix(hipY, .93, a.stand); hipY = mix(hipY, .92 + Math.abs(Math.cos(st)) * .025, wk); hipY = mix(hipY, .6 + breathe, sit); hipY = mix(hipY, .56, knee); hipY += a.dance * Math.abs(Math.sin(time * 5.2)) * .05 - a.hurt * .04;
@@ -420,8 +452,9 @@ export class Athlete {
       if (Math.abs(a.tap) > .05) { const sd = Math.sign(a.tap), e = Math.abs(a.tap), i = sd > 0 ? UA : UA + 3; grip(i === bi ? ti : bi, L * .6, -sd); free(i, sd * mix(.36, .74, e), mix(1, 1.42, e), .2, sd); } // glove out to the bench
       else if (a.celeb > .5) { grip(bi, L * .5, h); free(ti, -h * .42, 1.62 + Math.sin(time * 9) * .06, .22, -h); }
     }
+    if (a.mw > .01 && a.mc > .5) this.capture(a);
     // whole-body transform: carve lean, dive and falls
-    this.root.position.set(a.x, a.hop + a.dance * Math.max(0, Math.sin(time * 10.4)) * .05, a.z); this.root.rotation.y = a.rot; const fall = a.down > .55 ? 1 : ss(0, .55, a.down);
+    this.root.position.set(a.x, a.hop + a.dance * Math.max(0, Math.sin(time * 10.4)) * .05 * (1 - a.mw), a.z); this.root.rotation.y = a.rot; const fall = a.down > .55 ? 1 : ss(0, .55, a.down);
     this.body.rotation.set(-fall * 1.42, 0, a.roll - (G ? a.reach * .3 * B : 0)); this.body.position.set(G ? a.reach * .1 : 0, fall * .17, fall * .75);
   }
 }
@@ -438,6 +471,11 @@ export function animate(a, p, k, dt) {
   a.charge += (p.charge - a.charge) * f(p.charge ? 14 : 30); a.shot = clamp(p.shotT / .5, 0, 1); a.pass = clamp(p.passT / .3, 0, 1); a.check += ((p.checkT > .05 ? 1 : 0) - a.check) * f(16); a.down = p.down > .55 ? Math.min(1, a.down + dt * 5) : Math.min(a.down, p.down);
   a.celeb += (p.celeb - a.celeb) * f(5); a.bfly += ((p.role ? 0 : p.bfly) - a.bfly) * f(16); a.reach += ((p.role ? 0 : p.reach * p.dir) - a.reach) * f(16); a.reachY = p.reachY;
   a.hop = p.hop || 0; const F = p.fight || 0, pn = p.punch || 0; a.fight += (F - a.fight) * f(10); a.pl = p.fist > 0 ? pn : 0; a.pr = p.fist < 0 ? pn : 0; a.hurt += ((p.hurt || 0) - a.hurt) * f(24); a.guard += ((p.block > 0 ? 1 : 0) - a.guard) * f(18); a.celly = p.celly || 0; a.stand += ((p.stand || 0) - a.stand) * f(5); a.sig += ((p.sig || 0) - a.sig) * f(8); a.dance += ((p.dance || 0) - a.dance) * f(6); a.walk += ((p.walk || 0) - a.walk) * f(9); a.sit += ((p.sit || 0) - a.sit) * f(3.2); a.bump += ((p.bump || 0) - a.bump) * f(9); if (p.walk) a.stride += dt * sp * 3.4 - dt * (3.6 + a.speed * .55) * (a.speed > .5 ? 1 : .1);
+  { // captured movement: walking off the ice, celebrating, dancing
+    const c = p.clip ? CLIP[p.clip] : p.walk && !p.sit ? CLIP.walk : p.celeb && p.role && p.celly === 3 ? CLIP.happy : p.celeb && p.role && p.celly === 4 ? CLIP.hops : 0, on = c && !(p.sit || p.fight || p.down > .05), walk = Math.round(a.mc) === CLIP.walk;
+    if (on && a.mc !== c) { if (a.mw < .06 || !a.mc) { a.mc = c; a.mt = c === CLIP.walk ? (p.id || 0) * .37 : 0; } a.mw += (0 - a.mw) * f(12); } else a.mw += ((on ? walk ? clamp(sp * 1.5, 0, 1) : 1 : 0) - a.mw) * f(on ? 9 : 7);
+    a.mt += walk ? dt * sp / (STRIDE * SCALE) * DUR('walk') : dt;
+  }
   a.dangle += ((k.owner === p ? Math.sin(p.dT = (p.dT || 0) + dt * 9) * Math.min(1, sp / 5) : 0) - a.dangle) * f(12);
   let lk = Math.atan2(k.x - p.x, k.z - p.z) - a.rot; lk = Math.atan2(Math.sin(lk), Math.cos(lk)); a.look += (clamp(lk, -1, 1) * (k.owner === p ? .15 : .8) - a.look) * f(6);
 }

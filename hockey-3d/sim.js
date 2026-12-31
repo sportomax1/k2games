@@ -284,7 +284,7 @@ export class Sim {
     this.clock = this.period > 3 ? Math.max(60, this.periodSeconds / 2) : this.periodSeconds; this.faceoff(0); }
   finish() {
     this.over = true; this.phase = 'dead'; const w = this.score[0] > this.score[1] ? 0 : 1;
-    this.hero = null; for (const p of this.players) { p.celeb = p.team === w ? 1 : 0; p.out = p.hopT = p.hop = 0; if (Math.abs(p.x) > hx - .6) p.x = Math.sign(p.x) * (hx - .8); }
+    this.hero = null; for (const p of this.players) { p.celeb = p.team === w ? 1 : 0; p.celly = [0, 3, 4][p.id % 3]; p.out = p.hopT = p.hop = 0; if (Math.abs(p.x) > hx - .6) p.x = Math.sign(p.x) * (hx - .8); }
     this.emit('final', { winner: w });
   }
   stepFaceoff(dt) {
@@ -547,7 +547,7 @@ export class Sim {
     if (k.shot && !k.shot.counted) this.stats[t].shots++;
     const snap = (p) => ({ info: p.info, team: p.team }), hero = by, assists = chain.filter((p) => p !== by).slice(-2).reverse().map(snap); by = snap(by); this.stat(by.info, t, 'goals'); assists.forEach((q) => this.stat(q.info, t, 'assists'));
     const pp = this.players.some((p) => p.team !== t && p.out > 0) && !this.players.some((p) => p.team === t && p.out > 0); if (pp) this.players.forEach((p) => { if (p.team !== t && p.out) p.out = .001; });
-    hero.celly = Math.floor(this.rnd() * 3); this.stats[t].goals.push({ by, assists, pp, period: this.period, clock: this.clock });
+    hero.celly = Math.floor(this.rnd() * 5); this.stats[t].goals.push({ by, assists, pp, period: this.period, clock: this.clock });
     this.phase = 'dead'; this.phaseT = 1e9; this.nextSpot = null; this.hero = hero; k.inNet = Math.sign(z); k.shot = null; k.passTo = null;
     for (const p of this.players) { p.celeb = p.team === t ? 1 : 0; p.charge = 0; }
     this.emit('goal', { team: t, by, assists, pp });

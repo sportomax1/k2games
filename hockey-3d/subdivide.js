@@ -1,0 +1,13 @@
+// Loop subdivision for the skinned bodies: every triangle becomes four and the surface is smoothed.
+import * as THREE from 'three';
+export function subdivide(g) {
+  const I = g.index.array, P = g.attributes.position.array, A = g.attributes, n = P.length / 3, m = I.length, E = new Map(), mid = new Uint32Array(m), ea = [], eb = [], o1 = [], o2 = [];
+  for (let i = 0; i < m; i++) { const c = i % 3, a = I[i], b = I[i - c + (c + 1) % 3], w = I[i - c + (c + 2) % 3], k = a < b ? a * n + b : b * n + a; let e = E.get(k); if (e === undefined) { E.set(k, e = ea.length); ea.push(a); eb.push(b); o1.push(w); o2.push(-1); } else o2[e] = w; mid[i] = n + e; }
+  const N = n + ea.length, pos = new Float32Array(N * 3), sum = new Float32Array(n * 3), val = new Uint16Array(n), rim = new Uint8Array(n);
+  ea.forEach((a, e) => { const b = eb[e]; val[a]++; val[b]++; if (o2[e] < 0) rim[a] = rim[b] = 1; for (let k = 0; k < 3; k++) { sum[a * 3 + k] += P[b * 3 + k]; sum[b * 3 + k] += P[a * 3 + k]; pos[(n + e) * 3 + k] = o2[e] < 0 ? (P[a * 3 + k] + P[b * 3 + k]) / 2 : (P[a * 3 + k] + P[b * 3 + k]) * .375 + (P[o1[e] * 3 + k] + P[o2[e] * 3 + k]) * .125; } });
+  for (let i = 0; i < n; i++) { const v = val[i], w = rim[i] || v < 3 ? 0 : v === 3 ? 3 / 16 : 3 / (8 * v); for (let k = 0; k < 3; k++) pos[i * 3 + k] = P[i * 3 + k] * (1 - v * w) + sum[i * 3 + k] * w; }
+  const part = new Float32Array(N), si = new Uint16Array(N * 4), sw = new Float32Array(N * 4), S = A.skinIndex.array, W = A.skinWeight.array; part.set(A.aPart.array); si.set(S); sw.set(W);
+  ea.forEach((a, e) => { const b = eb[e], o = n + e, t = []; part[o] = A.aPart.array[a]; for (const q of [a, b]) for (let k = 0; k < 4; k++) { const w = W[q * 4 + k] / 2; if (!w) continue; const f = t.find((x) => x[0] === S[q * 4 + k]); if (f) f[1] += w; else t.push([S[q * 4 + k], w]); } t.sort((x, y) => y[1] - x[1]); t.length = Math.min(4, t.length); const s = t.reduce((x, y) => x + y[1], 0); t.forEach(([i, w], k) => { si[o * 4 + k] = i; sw[o * 4 + k] = w / s; }); });
+  const idx = new Uint32Array(m * 4); for (let i = 0, j = 0; i < m; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], x = mid[i], y = mid[i + 1], z = mid[i + 2]; for (const v of [a, x, z, x, b, y, z, y, c, x, y, z]) idx[j++] = v; }
+  const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.BufferAttribute(pos, 3)); r.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); r.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); r.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); r.setIndex(new THREE.BufferAttribute(idx, 1)); r.computeVertexNormals(); r.boundingSphere = g.boundingSphere; return r;
+}
