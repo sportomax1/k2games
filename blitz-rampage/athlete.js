@@ -143,7 +143,7 @@ const GAIT = [ // walk, jog, sprint
   { cyc: 2.5, th: cyc([[0, -.52], [.17, -.18], [.35, .32], [.52, .0], [.72, -.72], [.88, -.72]]), kn: cyc([[0, .28], [.13, .55], [.35, .28], [.52, 1.35], [.66, 1.45], [.84, .6]]), ft: cyc([[0, -.12], [.1, 0], [.22, .1], [.35, .85], [.55, 1.05], [.75, .3], [.92, -.15]]) },
   { cyc: 4, th: cyc([[0, -.62], [.11, -.18], [.23, .42], [.4, .12], [.62, -1.0], [.76, -1.28], [.9, -.95]]), kn: cyc([[0, .38], [.1, .55], [.23, .22], [.4, 1.65], [.56, 2.05], [.74, 1.2], [.9, .4]]), ft: cyc([[0, -.02], [.09, .12], [.23, .95], [.42, 1.5], [.6, 1.1], [.78, .15], [.93, -.1]]) }];
 const at = (T, u) => { const x = (u - Math.floor(u)) * 64, i = x | 0; return lerp(T[i], T[i + 1], x - i); };
-const LOW = new Set(['fall', 'wrap', 'dive', 'getup', 'divecatch', 'blastT', 'elbow', 'dropkick']); // body, not feet, carries the weight
+const LOW = new Set(['fall', 'wrap', 'dive', 'getup', 'divecatch', 'blastT', 'elbow', 'dropkick', 'pushup']); // body, not feet, carries the weight
 export const SKIN = ['#6b4331', '#8d5b3f', '#c68f69', '#4b2f25', '#e0b08c', '#a8714d'];
 
 let digits = null;
@@ -177,6 +177,7 @@ export function kit(team, away) { // colours for one uniform
   return { jersey: j, pants: away ? sat.clone().multiplyScalar(.9) : new T.Color(lum(sat) > .2 ? '#e8e9e4' : '#dfe1dc'), helmet: sat, trim, glove: away ? sat : trim, shoe: new T.Color('#1b1e22'), sock: away ? white : sat, mask: new T.Color(lum(a) > .45 ? '#d5d9dc' : '#3b4148'), dark: new T.Color('#111418'), white, visor: new T.Color('#14202c'), num, stripe: trim, band: white };
 }
 
+export const jobKit = (team, o = {}) => { const C = c => new T.Color(c), k = staffKit('coach', team); return Object.assign(k, { pants: C('#22262b') }, Object.fromEntries(Object.entries(o).map(([n, v]) => [n, C(v)]))); };
 export const staffKit = (kind, team) => { const C = c => new T.Color(c), bl = C('#15181b'), wh = C('#e9ebe8'), tc = team ? C(team.color).offsetHSL(0, .1, -.03) : wh, coach = kind === 'coach'; return { jersey: coach ? tc : kind === 'chain' ? C('#d9dcd8') : wh, pants: coach ? C(lum(tc) > .12 ? '#22262b' : '#b7a888') : bl, trim: coach ? C(team.accent) : bl, sock: null, shoe: bl, dark: bl, white: coach ? C('#cfd2cf') : wh, mask: C('#9aa0a4'), hat: coach ? tc : kind === 'ref' ? wh : bl, hair: null, set: bl, num: bl, helmet: bl, stripe: bl, visor: bl }; };
 const HAIR = ['#1a1310', '#2c1d14', '#5b3d24', '#8f8a84', '#0f0d0c'];
 export class Athlete {
@@ -284,6 +285,15 @@ export class Athlete {
         else { lift = j * .16; const u = max(0, w); set('armR', -2.4 - u * .5, 0, -.3); set('foreR', -1.9 + u * 1.7); set('armL', -.6, 0, .4); set('foreL', -1.5); } break; }
       case 'flex': hy = -.08; set('spine', -.06, sin(time * 3) * .3); set('armL', -1.25, 0, 1.45); set('foreL', -2.1); set('armR', -1.25, 0, -1.45); set('foreR', -2.1); set('thL', -.3, 0, .3); set('shL', .4); set('thR', -.3, 0, -.3); set('shR', .4); break;
       case 'spike': { const e = clamp(p.at * 2 % 2.4, 0, 1); set('armR', lerp(-3, -.7, e), 0, -.2); set('foreR', -.3); set('spine', lerp(-.25, .45, e)); set('armL', -1, 0, .7); break; }
+      case 'pushup': { const e = sin(PI * clamp(p.push ?? 1, 0, 1)); hy = -.62 - e * .13; rate = 26; set('hips', 1.42 + e * .05); set('head', -.6); set('armL', -1.5, 0, .1 + e * .5); set('armR', -1.5, 0, -.1 - e * .5); set('foreL', -e * 1.3); set('foreR', -e * 1.3); set('ftL', .9); set('ftR', .9); break; }
+      case 'dance0': hy = -.3; rate = 22; set('hips', .2, 0, .25); set('spine', .2, 0, -.4); set('thL', -.9, 0, .4); set('shL', 1.2); set('thR', -.9, 0, -.4); set('shR', 1.2); set('armL', -.4, 0, 1.5); set('armR', -2.6, 0, -.5); break;
+      case 'dance1': { const j = abs(sin(p.at * 9)); lift = .12 * j; rate = 24; set('thL', -1.5 * j); set('shL', 1.6 * j); set('armL', -1.6, 0, .6); set('foreL', -1.6); set('armR', -1.6, 0, -.6); set('foreR', -1.6); break; }
+      case 'dance2': yaw = clamp(p.at / .7, 0, 1) * PI * 2; rate = 24; set('armL', 0, 0, 1.5); set('armR', 0, 0, -1.5); set('thR', -.6); set('shR', 1.1); break;
+      case 'dance3': { const j = max(0, sin(clamp(p.at / .6, 0, 1) * PI)); lift = .75 * j; rate = 24; set('armL', -2.9, 0, .4); set('armR', -2.9, 0, -.4); set('thL', -.3 - j, 0, .3 * j); set('shL', 1.3 * j); set('thR', -.3 - j, 0, -.3 * j); set('shR', 1.3 * j); break; }
+      case 'major': { const w = sin(time * PI * 2.1); rate = 20; set('spine', -.12); set('head', -.12); set('armR', -2 - w * .55, 0, -.25); set('foreR', -.5); set('armL', -.25, 0, .7); set('foreL', -1.6, 0, -.9); set('thL', -max(0, w) * .8); set('shL', max(0, w) * 1.1); set('thR', -max(0, -w) * .8); set('shR', max(0, -w) * 1.1); break; }
+      case 'grill': { const w = sin(time * 3); set('spine', .22); set('head', .25); set('armR', -.8, 0, .1 + w * .08); set('foreR', -.75 + w * .1); set('armL', -.55, 0, .2); set('foreL', -1.0); break; }
+      case 'cannon': set('spine', -.12); set('armR', -1.35, 0, .15); set('foreR', -.5); set('armL', -1.4, 0, -.3); set('foreL', -.35); set('thL', -.35, 0, .1); set('shL', .4); set('thR', .25, 0, -.1); set('shR', .25); break;
+      case 'tray': set('armL', -.6, 0, .12); set('foreL', -1.0); set('armR', -.6, 0, -.12); set('foreR', -1.0); break;
       case 'dejected': hy = -.05; set('spine', .5); set('head', .45); set('armL', -.5, 0, .35); set('foreL', -1.2, 0, -.4); set('armR', -.5, 0, -.35); set('foreR', -1.2, 0, .4); break;
     }
     if (A !== 'fall' && abs(this.cur[0]) > PI) this.cur[0] -= Math.round(this.cur[0] / (PI * 2)) * PI * 2; // unwind a completed flip
