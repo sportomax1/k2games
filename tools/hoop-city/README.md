@@ -120,6 +120,12 @@ Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 - `moves.js`: the dribble moves, who has which signature dunk, and how the stick picks a move.
 - `cords.js`: the net, as a mesh of cords pushed about by the ball. (`net.js` is the online connection.)
 - `comms.js`: play-by-play, analyst and PA lines, spoken by the device's own voices.
+- `mocap.js`: captured walk, run and a celebration, made by `bake/mocap.mjs`. `anim.js` uses the captured
+  stride going forward and keeps placing the feet itself, so they never slide.
+- `surface.js`: planks, ball leather and sweat, and the finer meshes for the ten on the floor (High).
+- `kit.js`: modular arena parts (trusses, catwalk, speakers, rails, tunnels), merged into a few meshes.
+- `air.js`: light shafts, drifting dust, sweat, floor dust and confetti. `Stage.probe` in `render.js`
+  takes the arena's reflections from the arena itself; `dofPass` in `post.js` is the replay lens.
 - `haptics.js`: named vibration patterns for phones and controllers. `audio.js`: every sound is
   synthesized; the `mute` slot silences all of it at once.
 - `net.js`, `link.js`, `pad/`: phones as controllers. `pad/` builds to
@@ -135,6 +141,8 @@ Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 - Character meshes, clothing and skin textures: derived from MakeHuman base
   assets, released under CC0.
 - Barlow Condensed (`assets/fonts`): SIL Open Font License, see `OFL.txt`.
+- Captured movement (`src/mocap.js`): obtained from mocap.cs.cmu.edu, created with funding from NSF
+  EIA-0196217; free for any use.
 - three.js r170 (`vendor/`): MIT.
 
 Libraries in `/vendor`: PeerJS 1.5.5 (MIT, `peerjs-LICENSE.txt`) and qrcode-generator 2.0.4

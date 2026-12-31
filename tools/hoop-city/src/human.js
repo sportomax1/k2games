@@ -1,6 +1,7 @@
 // Runtime character factory: per-person body morphs, fitted clothing, 27-bone rig.
 import * as T from 'three';
 import { pack } from './assets.js';
+import { SWEAT, subdivide } from './surface.js';
 
 export const BONES = {}; // name -> index, filled on first use
 const LO = -1.3,
@@ -202,7 +203,7 @@ function geometry(key, B, index) {
 
 // ---- materials -------------------------------------------------------------
 let clothN;
-function heightNormal(size, h, k) {
+export function heightNormal(size, h, k) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const x = c.getContext('2d'),
@@ -247,6 +248,7 @@ function skinMaterial(o) {
     uBeard: { value: new T.Vector4(...new T.Color(o.hairColor ?? 0x120c09).toArray(), o.beard || 0) },
     uSock: { value: new T.Vector4(...new T.Color(o.sock ?? 0xf4f4f4).toArray(), o.socks ? 1 : 0) },
     uSleeve: { value: new T.Vector4(...new T.Color(o.sleeve ?? 0x111111).toArray(), o.sleeveSide || 0) },
+    uSweat: { value: 0 },
   });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
@@ -256,7 +258,8 @@ function skinMaterial(o) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec4 vFx;uniform vec4 uBeard,uSock,uSleeve;float h21(vec2 p){p=fract(p*vec2(233.34,851.73));p+=dot(p,p+23.45);return fract(p.x*p.y);}',
+        SWEAT.head +
+          '#include <common>\nvarying vec4 vFx;uniform vec4 uBeard,uSock,uSleeve;float h21(vec2 p){p=fract(p*vec2(233.34,851.73));p+=dot(p,p+23.45);return fract(p.x*p.y);}',
       )
       .replace(
         '#include <map_fragment>',
@@ -265,14 +268,18 @@ function skinMaterial(o) {
         float sk=smoothstep(.0,.006,vFx.y)*uSock.a;float slv=uSleeve.a>.5?smoothstep(0.,.006,vFx.z):uSleeve.a<-.5?smoothstep(0.,.006,vFx.w):0.;
         float rib=.92+.08*sin(vMapUv.x*1500.);diffuseColor.rgb=mix(diffuseColor.rgb,uSock.rgb*rib,sk);diffuseColor.rgb=mix(diffuseColor.rgb,uSleeve.rgb,slv);float clothK=max(sk,slv);`,
       )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor+bd*.3,.88,clothK);')
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor+bd*.3,.88,clothK);' + SWEAT.rough,
+      )
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + SWEAT.normal)
       // cheap translucency: warm light bleeding round the terminator
       .replace(
         '#include <opaque_fragment>',
         'float rimS=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=diffuseColor.rgb*vec3(.55,.2,.12)*rimS*.38*(1.-clothK);\n#include <opaque_fragment>',
       );
   };
-  m.customProgramCacheKey = () => 'skin1';
+  m.customProgramCacheKey = () => 'skin2';
   return m;
 }
 // Team jerseys are cut loose: the front hangs straight across instead of following the body under it.
@@ -361,28 +368,30 @@ function clothMaterial(map, trim, trimW, color = 0xffffff, loose = [1, 0, 0]) {
     // Loose cloth: where it lags to, and how much it flaps. See Human.sway.
     uSway: { value: new T.Vector4(0, 0, 0, 0) },
     uFlap: { value: new T.Vector4(...loose, 0) },
+    uSweat: { value: 0 },
   });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aEdge;varying float vEdge;uniform vec4 uSway,uFlap;')
+      .replace('#include <common>', '#include <common>\nattribute float aEdge;varying float vEdge;varying vec3 vBody;uniform vec4 uSway,uFlap;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-vEdge=aEdge*.12;
+vEdge=aEdge*.12;vBody=position;
 float lw=smoothstep(uFlap.x,uFlap.y,position.y)*uFlap.z;
 float lp=dot(normal,uSway.xyz);
 float rp=sin(position.y*34.+position.x*11.+uFlap.w)*.5+sin(position.y*19.-position.z*23.+uFlap.w*1.37)*.5;
 transformed+=(normal*(max(lp,0.)+max(lp*.25,-.006)+(rp+.55)*uSway.w)+uSway.xyz*.3)*lw;`,
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vEdge;uniform vec4 uTrim;')
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;varying vec3 vBody;uniform vec4 uTrim;uniform float uSweat;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.5,damp);')
       .replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\nfloat tw=fwidth(vEdge);float tr=1.-smoothstep(uTrim.w-tw,uTrim.w+tw,vEdge);float tr2=smoothstep(uTrim.w*1.5-tw,uTrim.w*1.5+tw,vEdge)*(1.-smoothstep(uTrim.w*1.9-tw,uTrim.w*1.9+tw,vEdge));diffuseColor.rgb=mix(diffuseColor.rgb,uTrim.rgb,max(tr,tr2));if(!gl_FrontFacing)diffuseColor.rgb*=.45;',
+        '#include <map_fragment>\nfloat tw=fwidth(vEdge);float tr=1.-smoothstep(uTrim.w-tw,uTrim.w+tw,vEdge);float tr2=smoothstep(uTrim.w*1.5-tw,uTrim.w*1.5+tw,vEdge)*(1.-smoothstep(uTrim.w*1.9-tw,uTrim.w*1.9+tw,vEdge));diffuseColor.rgb=mix(diffuseColor.rgb,uTrim.rgb,max(tr,tr2));if(!gl_FrontFacing)diffuseColor.rgb*=.45;float sn=sin(vBody.x*31.+sin(vBody.y*23.)*1.6)*.5+sin(vBody.y*37.+vBody.x*17.)*.5;float damp=uSweat*smoothstep(.02,.34,uSweat*.42-length(vec2(vBody.x*1.5,(vBody.y-1.33)*.95))+.1+sn*.045);diffuseColor.rgb*=1.-damp*.3;',
       );
   };
-  m.customProgramCacheKey = () => 'cloth2';
+  m.customProgramCacheKey = () => 'cloth3';
   return m;
 }
 function shoeMaterial(accent, base = 0xffffff) {
@@ -739,6 +748,25 @@ export class Human {
       u.uFlap.value.w = s.t;
     }
   }
+  // How wet with sweat, 0 to 1.
+  sweat(v) {
+    for (const k of ['body', 'jersey', 'shorts']) {
+      const u = this.meshes[k]?.material.userData.u;
+      if (u?.uSweat) u.uSweat.value = v;
+    }
+  }
+  // The finer meshes, for whoever is on the floor. Made the first time they are needed.
+  fine(on) {
+    if (this.isFine === on) return;
+    this.isFine = on;
+    for (const k of ['jersey', 'shorts', 'shoes']) {
+      const m = this.meshes[k];
+      if (!m) continue;
+      m.userData.plain ??= m.geometry;
+      if (on) m.userData.fine ??= subdivide(m.geometry);
+      m.geometry = on ? m.userData.fine : m.userData.plain;
+    }
+  }
   _add(k, g, m, shadow = true) {
     const s = new T.SkinnedMesh(g, m);
     s.bind(this.skeleton, new T.Matrix4());
@@ -855,6 +883,9 @@ export class Human {
     this.meshes.jersey.material.map = this.jerseyTex;
   }
   dispose() {
+    // The finer meshes have buffers of their own; the plain ones go through the shared path below.
+    this.fine(false);
+    for (const m of Object.values(this.meshes)) m.userData.fine?.dispose();
     if (!this.o.cache)
       for (const { geometry: g } of Object.values(this.meshes)) {
         // Everybody shares these: throwing them out would take a piece of somebody else along.

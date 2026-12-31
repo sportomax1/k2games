@@ -13,12 +13,12 @@ const EAR = new T.Vector3(),
   EAR2 = new T.Vector3();
 // What the bench does about it.
 const BENCH = {
-  dunk: ['jumpjoy', 'flex', 'handsup', 'armsout', 'fistpump'],
+  dunk: ['jumpjoy', 'capjoy', 'flex', 'handsup', 'armsout', 'fistpump'],
   poster: ['jumpjoy', 'armsout', 'point', 'handsup', 'flex'],
-  three: ['threes', 'threes', 'handsup', 'fistpump', 'clap'],
+  three: ['threes', 'capjoy', 'threes', 'handsup', 'fistpump', 'clap'],
   ankle: ['point', 'armsout', 'jumpjoy', 'shush', 'handsup'],
   block: ['flex', 'chest', 'fistpump', 'armsout', 'clap'],
-  buzzer: ['jumpjoy', 'handsup', 'jumpjoy', 'armsout', 'fistpump'],
+  buzzer: ['capjoy', 'jumpjoy', 'handsup', 'jumpjoy', 'armsout', 'fistpump'],
   fire: ['clap', 'threes', 'handsup', 'fistpump', 'clap'],
 };
 const UP = new T.Vector3(0, 1, 0),
@@ -240,6 +240,7 @@ export class Match {
   }
   apply(f, dt, snapBall) {
     const seen = new Set();
+    let fines = 0;
     f.pl.forEach((p, i) => {
       const m = this.man(p.t, p.r);
       // Not playing this one: they watch from the bench.
@@ -320,6 +321,16 @@ export class Match {
       a.update(dt, lx, lz, dt ? w / dt : 0);
       m.h.sway(cut ? 0 : dt, lx, dt ? clamp((p.y - (m.py ?? p.y)) / dt, -8, 8) : 0, lz);
       this.shoes(m, p, dt, lx, lz);
+      // Two a frame at most, so a substitution never costs a hitch.
+      if (this.q === 'high' && !m.h.isFine && fines++ < 2) m.h.fine(true);
+      const who = this.sim?.S.pl[i],
+        en = who && this.sim.rec(who)?.energy;
+      if (en >= 0) {
+        // Nobody is dry after warm-ups, and it builds as the game goes on.
+        m.wet = clamp(0.22 + (1 - en) * 0.95 + (this.sim.S.q || 1) * 0.07);
+        m.h.sweat(m.wet);
+        a.tired = lerp(a.tired || 0, clamp((0.72 - en) * 1.7), Math.min(1, dt * 1.5));
+      }
       m.py = p.y;
     });
     const n = [0, 0];
@@ -327,6 +338,7 @@ export class Match {
       if (!seen.has(m)) {
         const i = n[m.t]++,
           st = this.arena.benchSeats(m.t ? 1 : -1)[i];
+        if (m.h.isFine) m.h.fine(false);
         m.h.root.visible = !!st && !this.noBench && (this.q !== 'low' || (!!this.bench1 && !m.t)) && !(m.t === 0 && m.r === this.gone);
         if (!m.h.root.visible) continue;
         // On their feet for the big ones, a beat apart, and nobody does quite the same thing.
@@ -336,7 +348,10 @@ export class Match {
         // A couple of them spill out toward the floor.
         const out = bu?.big && i % 3 === 0 ? 0.55 : 0;
         m.so = lerp(m.so || 0, up ? out : 0, Math.min(1, dt * 5));
-        const hop = up && bu.big && (i + bu.n) % 2 ? Math.abs(Math.sin((bu.a + i * 0.13) * 7.5)) * 0.2 * m.su * clamp((bu.T - bu.a) * 1.5) : 0;
+        const hop =
+          up && bu.big && (i + bu.n) % 2 && m.a.action !== 'capjoy'
+            ? Math.abs(Math.sin((bu.a + i * 0.13) * 7.5)) * 0.2 * m.su * clamp((bu.T - bu.a) * 1.5)
+            : 0;
         m.h.root.position.set(st[0], hop, st[1] + 0.08 + m.su * 0.34 + m.so);
         m.a.y = hop;
         m.h.root.rotation.y = 0;
@@ -490,6 +505,7 @@ export class Match {
       m.sq = 1 + Math.random() * 1.6;
       this.sqT = this.t + 0.16 + Math.random() * 0.5;
       A.squeak(clamp((g - 4) / 10, 0.3, 1), this.ear(at));
+      if (g > 10.5) this.arena.air.puff(at, 1, 3, 0.5, 0.07);
     } else if (sp > 2.6 && this.t > (this.ftT || 0)) {
       this.ftT = this.t + 0.07;
       A.foot(clamp(sp / 7), this.ear(at), m.a.landed - 1);
@@ -506,6 +522,13 @@ export class Match {
   hit(k) {
     if (!this.calm) this.shake = Math.max(this.shake || 0, k);
   }
+  // Sweat flying off somebody's head, going the way they are.
+  spray(i, n = 14) {
+    const m = this.on[i],
+      p = this.sim?.S.pl[i];
+    if (!m || !p) return;
+    this.arena.air.sweat(EAR2.setFromMatrixPosition(m.h.b.head.matrixWorld), Math.round(n * (0.4 + (m.wet || 0.3))), p.vx, p.vz);
+  }
   event(e, sim) {
     const S = sim.S,
       A = this.arena,
@@ -516,6 +539,8 @@ export class Match {
         h.rattle(1.6);
         h.hang(0.5);
         this.hit(e.poster >= 0 ? 0.42 : 0.26);
+        this.spray(e.p, 20);
+        if (e.poster >= 0) this.spray(e.poster, 26);
       } else if (e.late) this.hit(0.2);
       const big = e.kind === 'dunk' || e.pts === 3;
       A.cheer(e.team === home ? (big ? 1.05 : 0.75) : 0.3, big ? 3.2 : 2, e.team === home ? 0.15 : -0.3);
@@ -543,9 +568,11 @@ export class Match {
       this.benchHype = this.benchHype || [0, 0];
       this.benchHype[S.pl[e.by].t] = 3;
       this.bench(S.pl[e.by].t, 'ankle', 1);
+      this.spray(e.p, 22);
     } else if (e.k === 'poster') this.repKind = 'dunk';
     else if (e.k === 'block' || e.k === 'steal') {
       if (e.k === 'block') this.hit(0.16);
+      if (e.k === 'block') this.spray(e.p, 14);
       if (e.k === 'block') this.bench(S.pl[e.p].t, 'block', e.chase ? 1 : 0);
       A.cheer(S.pl[e.p].t === home ? 0.8 : 0.3, 1.8);
     } else if (e.k === 'foul') this.signal('foulcall', e);
@@ -631,6 +658,7 @@ export class Match {
   update(dt, sim, o = {}) {
     this.sim = sim;
     this.t += dt;
+    this.stage.dof = 0;
     const f = this.capture(sim);
     if (o.u != null) this.between(f, sim.S, o.u);
     if (!o.frozen && ['live', 'dead', 'ft', 'inbound'].includes(sim.S.phase)) {
@@ -646,6 +674,7 @@ export class Match {
       this.arena.slow = 1;
       this.apply(f, dt);
     }
+    this.arena.U.uBall.value.copy(this.ball.position);
     this.people(sim, dt);
     const S = sim.S,
       show = o.ring && !this.rep,
@@ -953,6 +982,7 @@ export class Match {
       cam.position.x += Math.sin(this.t * 53 + 1) * q * 0.4;
     }
     cam.lookAt(c.l);
+    if (this.rep) this.stage.dof = Math.max(1.2, cam.position.distanceTo(this.rep.on === 'bench' ? c.l : this.ball.position));
     if (Math.abs(cam.fov - c.f) > 0.01) {
       cam.fov = c.f;
       cam.updateProjectionMatrix();
