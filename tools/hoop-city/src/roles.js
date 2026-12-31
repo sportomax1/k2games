@@ -6,7 +6,8 @@ import * as T from 'three';
 import { h } from './ui.js';
 import { teams, abbr, nick, city } from './data.js';
 import { Gym, Press, M, rbox } from './venues.js';
-import { Actor, npc, mascot, boss, mine, coachSpec, refSpec, npcSpec } from './people.js';
+import { Actor, npc, boss, mine, coachSpec, refSpec, npcSpec } from './people.js';
+import { mascot } from './mascots.js';
 import { clamp, lerp } from './anim.js';
 import { C } from './sim.js';
 import { Drill } from './drill.js';
@@ -1582,7 +1583,7 @@ class RhythmShow extends Shift {
       const hype = this.who === 'hype';
       this.act = hype
         ? new Actor({ ...npcSpec(6), cache: 'hype', outfit: 'casual', top: 0xe0532a, bottom: 0x20242c, cap: 0xe0532a })
-        : mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+        : mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
       this.act.at(0, 1.5, 0);
       // The hype crew dances with fans pulled out of the crowd.
       this.dancers = [-2, 2, -3.6, 3.6].map((x, i) => {

@@ -1,5 +1,4 @@
 // Everyone who is not one of the ten players: officials, coaches, staff, customers, mascot.
-import * as T from 'three';
 import { Human } from './human.js';
 import { Animator } from './anim.js';
 import { seeded, asSex, league } from './data.js';
@@ -154,88 +153,4 @@ export function mine(a) {
   a.gear?.(n);
   n.gear = a.gear;
   return n;
-}
-
-// Costumed mascot: a body suit plus an oversized plush head on the head bone.
-export function mascot(color, accent, uniform) {
-  const a = new Actor({
-      sex: 'm',
-      skin: 'ms',
-      morphs: { heavy: 1 },
-      uniform,
-      number: 0,
-      name: 'HOOPY',
-      outfit: 'uni',
-      scale: 0.9,
-      shoeAccent: accent,
-      shoeBase: 0xffffff,
-    }),
-    h = a.h,
-    fur = 0x8a5a32,
-    furM = new T.MeshStandardMaterial({ color: fur, roughness: 1 }),
-    c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const x = c.getContext('2d');
-  x.fillStyle = '#ddd';
-  x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 2600; i++) {
-    x.strokeStyle = `rgba(${i % 2 ? '255,255,255' : '40,30,20'},.35)`;
-    const px = Math.random() * 128,
-      py = Math.random() * 128;
-    x.beginPath();
-    x.moveTo(px, py);
-    x.lineTo(px + Math.random() * 3 - 1.5, py + 6);
-    x.stroke();
-  }
-  const t = new T.CanvasTexture(c);
-  t.wrapS = t.wrapT = T.RepeatWrapping;
-  t.repeat.set(5, 5);
-  t.colorSpace = T.SRGBColorSpace;
-  furM.map = t;
-  furM.bumpMap = t;
-  furM.bumpScale = 2;
-  h.meshes.body.material = furM;
-  for (const k of ['eyes', 'brow', 'hair']) if (h.meshes[k]) h.meshes[k].visible = false;
-  const g = new T.Group(),
-    M = (cc, r = 0.9) => new T.MeshStandardMaterial({ color: cc, roughness: r }),
-    light = furM.clone();
-  light.color.set(0xe6c79a);
-  const S = (m, x, y, z, sx, sy, sz) => {
-    const o = new T.Mesh(new T.SphereGeometry(1, 36, 26), m);
-    o.position.set(x, y, z);
-    o.scale.set(sx, sy, sz ?? sx);
-    o.castShadow = true;
-    g.add(o);
-    return o;
-  };
-  S(furM, 0, 0.14, 0.03, 0.225, 0.215, 0.215);
-  S(light, 0, 0.075, 0.19, 0.115, 0.085, 0.095);
-  S(M(0x1b1210, 0.25), 0, 0.125, 0.275, 0.038, 0.027, 0.026);
-  for (const s of [-1, 1]) {
-    S(furM, s * 0.165, 0.31, 0, 0.075, 0.075, 0.04);
-    S(light, s * 0.165, 0.31, 0.022, 0.047, 0.047, 0.025);
-    S(M(0xffffff, 0.2), s * 0.082, 0.185, 0.2, 0.044, 0.054, 0.024);
-    S(M(0x120d0b, 0.1), s * 0.076, 0.183, 0.219, 0.024, 0.032, 0.012);
-    S(M(0xffffff, 0.1), s * 0.068, 0.197, 0.23, 0.008, 0.009, 0.004);
-    const b = S(furM, s * 0.085, 0.255, 0.2, 0.05, 0.014, 0.018);
-    b.rotation.z = s * -0.25;
-  }
-  const mouth = new T.Mesh(new T.TorusGeometry(0.05, 0.009, 10, 24, Math.PI), M(0x3a1512, 0.5));
-  mouth.rotation.z = Math.PI;
-  mouth.position.set(0, 0.072, 0.272);
-  g.add(mouth);
-  const cap = new T.Mesh(new T.SphereGeometry(0.2, 30, 12, 0, 7, 0, 1.05), M(color, 0.8));
-  cap.position.set(0, 0.19, 0.01);
-  cap.rotation.x = 0.12;
-  g.add(cap);
-  const brim = new T.Mesh(new T.CylinderGeometry(0.17, 0.18, 0.014, 30, 1, false, -1.1, 2.2), M(accent, 0.8));
-  brim.position.set(0, 0.285, 0.1);
-  brim.rotation.x = 0.18;
-  g.add(brim);
-  for (const o of g.children) o.castShadow = true;
-  g.traverse(o => o.layers.enable(1));
-  g.position.y = -0.06;
-  h.b.head.add(g);
-  a.fixed = 1;
-  return a;
 }

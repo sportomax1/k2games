@@ -9,6 +9,7 @@ import { teams, logo, nick, abbr, city } from './data.js';
 import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, SKY, off, near } from './ring.js';
 import { concourse } from './concourse.js';
 import { Rafters } from './rafters.js';
+import { Partners, ad, mark, arenaName, partners } from './sponsors.js';
 
 export const COURT = { L: 14.3256, W: 7.62, RIMX: 12.7254, RIMY: 3.05, R3: 7.239, C3: 6.7056, FT: 8.5344, KEY: 2.4384, BOARD: 13.105 };
 const PI = Math.PI,
@@ -152,7 +153,15 @@ export function courtCanvas({ team = 0, color = 0x224488, accent = 0xffc72c, sca
   x.fillStyle = ink;
   x.font = `900 ${0.95 * s}px ${FONT}`;
   x.fillText(practice ? 'PRACTICE FACILITY' : city(team).toUpperCase(), X(-7.4), Y(B + 0.82), 11 * s);
-  x.fillText(practice ? 'HOOP CITY' : 'HOOP CITY', X(7.4), Y(B + 0.82), 11 * s);
+  x.fillText(practice ? 'HOOP CITY' : arenaName(team), X(7.4), Y(B + 0.82), 11 * s);
+  // Two partners on the wood, in the quiet corners by the far sideline.
+  if (!practice)
+    [-1, 1].forEach((d, i) => {
+      const p = partners(team)[1 + i];
+      x.globalAlpha = 0.92;
+      ad(x, { ...p, i: ink, a: ink }, X(d * 4.3) - 1.7 * s, Y(-6.75), 3.4 * s, 0.9 * s, { bare: 1, name: p.name, tag: '' });
+      x.globalAlpha = 1;
+    });
   // scuffs and wear
   for (let i = 0; i < 260; i++) {
     x.strokeStyle = `rgba(40,24,10,${0.03 + r() * 0.05})`;
@@ -525,7 +534,10 @@ export class Arena {
     this._jumbo();
     this._sideline();
     this._roof(low);
+    this.home = nick(team) + '  ' + logo(teams[team][0]) + '  ' + arenaName(team);
+    this.partners = new Partners(this);
     this._leds();
+    this.table();
   }
   _bowl(low) {
     const g = this.group,
@@ -899,7 +911,7 @@ export class Arena {
       x.fillRect(0, 420, 1024, 156);
       x.fillStyle = '#fff';
       x.font = `800 64px ${FONT}`;
-      x.fillText(s.line || 'HOOP CITY', 512, 500, 960);
+      x.fillText(s.line || arenaName(this.team), 512, 500, 960);
     } else {
       x.fillStyle = '#fff';
       x.font = `200px system-ui`;
@@ -909,12 +921,14 @@ export class Arena {
     }
     this.jt.needsUpdate = true;
   }
-  led(text, bg = this.color, ink = '#ffffff') {
+  // own: the usual rotation. Anything else holds the ribbon for a while.
+  led(text, bg = this.color, ink = '#ffffff', own, s) {
+    if (!own && this.partners) this.partners.t = 12;
     const k = text + bg;
     if (k === this._lk) return;
     this._lk = k;
     const x = this.ledX;
-    x.fillStyle = css(shade(bg, 0.6));
+    x.fillStyle = css(shade(bg, s ? 0.92 : 0.6));
     x.fillRect(0, 0, 2048, 64);
     const g = x.createLinearGradient(0, 0, 2048, 0);
     for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, i % 2 ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,0)');
@@ -923,13 +937,18 @@ export class Arena {
     x.font = `900 46px ${FONT}`;
     x.fillStyle = ink;
     x.textBaseline = 'middle';
-    const w = x.measureText(text).width + 90,
+    const m = s ? 70 : 0,
+      w = x.measureText(text).width + 90 + m,
       n = Math.max(1, Math.round(2048 / w));
-    for (let i = 0; i < n; i++) x.fillText(text, (i * 2048) / n + 20, 34, 2048 / n - 30);
+    for (let i = 0; i < n; i++) {
+      if (s) mark(x, s, (i * 2048) / n + 44, 32, 24);
+      x.fillText(text, (i * 2048) / n + 20 + m, 34, 2048 / n - 30 - m);
+    }
     this.ledT.needsUpdate = true;
   }
   _leds() {
-    this.led(nick(this.team) + '  ' + logo(teams[this.team][0]) + '  HOOP CITY');
+    this.led(this.home, undefined, undefined, 1);
+    this.partners.t = 6;
   }
   _sideline() {
     const g = this.group,
@@ -940,14 +959,12 @@ export class Arena {
     tb.castShadow = true;
     g.add(tb);
     const [c, x] = cv(1024, 128);
-    x.fillStyle = css(this.color);
-    x.fillRect(0, 0, 1024, 128);
-    x.fillStyle = '#fff';
-    x.font = `900 84px ${FONT}`;
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.fillText('HOOP CITY  ' + logo(teams[this.team][0]) + '  ' + nick(this.team), 512, 68, 980);
-    const fr = new T.Mesh(new T.BoxGeometry(7.4, 0.78, 0.06), [dark, dark, dark, dark, new T.MeshBasicMaterial({ map: ctex(c) }), dark]);
+    const tt = ctex(c);
+    this.table = () => {
+      this.partners.table(x);
+      tt.needsUpdate = true;
+    };
+    const fr = new T.Mesh(new T.BoxGeometry(7.4, 0.78, 0.06), [dark, dark, dark, dark, new T.MeshBasicMaterial({ map: tt }), dark]);
     fr.position.set(0, 0.4, -8.76);
     g.add(fr);
     const chair = mergeBoxes([
@@ -1039,6 +1056,7 @@ export class Arena {
     this.t += dt;
     this.U.uT.value = this.t;
     this.rafters.tick(dt);
+    this.partners.tick(dt, this.t);
     if ((this.hold = (this.hold || 0) - dt) < 0) this.exT = lerp(this.exT, this.base ?? 0.22, Math.min(1, dt * 0.8));
     this.ex += (this.exT - this.ex) * Math.min(1, dt * 3.5);
     this.U.uEx.value = this.ex;

@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { abbr, nick } from './data.js';
-import { Actor, npc, mascot, coachSpec, npcSpec } from './people.js';
+import { Actor, npc, coachSpec, npcSpec } from './people.js';
+import { mascot, mascotName, mascotKind } from './mascots.js';
 import { M, rbox, add, cyl, glow, sign } from './venues.js';
 import { C } from './sim.js';
 import { V, pickOne, shuffle, userLook, wrap } from './shift.js';
@@ -74,12 +75,12 @@ export class FanPre extends Floor {
         }),
       });
     });
-    const mc = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+    const mc = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
     mc.at(-12, 8.6, Math.PI / 2);
     mc.play('wave');
     this.m.group.add(mc.root);
     this.crowd.push(mc);
-    job('pic', -10.9, 8.7, 2.6, 'Selfie with Hoopy', '🤳', {
+    job('pic', -10.9, 8.7, 2.6, `Selfie with ${mascotName(this.app.sel.home)}`, '🤳', {
       fx: -1,
       label: () => (todo.pic.ok ? null : 'Hold for the selfie'),
       hold: () => ({
@@ -486,7 +487,8 @@ export class DJLive extends Walk {
 export class MascotLive extends Floor {
   setup() {
     this.title = 'Work the floor';
-    this.goal = 'Run the rails, slap hands, dance on the beat, fire the cannon.';
+    const me = this.app.sel.home;
+    this.goal = `You are ${mascotName(me)} the ${mascotKind(me)}. Run the rails, slap hands, dance on the beat, fire the cannon.`;
     this.target = 9;
     this.floor(this.body(), { x: 9, z: 8.7, speed: 6 });
     this.ammo = 3;
@@ -496,7 +498,7 @@ export class MascotLive extends Floor {
   // Hooks for the hype crew, who work the same rails with different kit.
   body() {
     const K = this.m.kits[this.m.homeT];
-    return mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+    return mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
   }
   get kinds() {
     return ['five', 'dance', 'cannon'];
@@ -678,7 +680,7 @@ export class Trampoline extends Walk {
     m.arena.spots(0.7);
     m.boardLock = 1;
     m.arena.board({ big: 'DUNK SHOW', line: nick(this.app.sel.home) });
-    this.a = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+    this.a = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
     g.add(this.a.root);
     this.tx = C.RX - 3.5;
     const tr = (this.tr = new T.Group());
@@ -886,7 +888,7 @@ export class CamOp extends Floor {
       this.app.poseClear();
       this.app.poseWarmup();
       this.crowd = [];
-      const mc = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+      const mc = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
       mc.at(-6, 8.9, Math.PI);
       mc.play('dance1');
       this.m.group.add(mc.root);
@@ -894,7 +896,7 @@ export class CamOp extends Floor {
       const f = this.person(84, 11.5, 8.9, Math.PI, { top: K.court });
       f.play('handsup');
       this.extra1 = [
-        ['Hoopy dancing', mc],
+        [`${mascotName(this.app.sel.home)} dancing`, mc],
         ['A superfan', f],
       ];
     }

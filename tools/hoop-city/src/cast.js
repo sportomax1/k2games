@@ -1,6 +1,7 @@
 // One figure for each job, dressed and posed for the role selector.
 import * as T from 'three';
-import { Actor, mascot, coachSpec, refSpec, boss, mine, npcSpec } from './people.js';
+import { Actor, coachSpec, refSpec, boss, mine, npcSpec } from './people.js';
+import { mascot } from './mascots.js';
 import { FOOD, M, rbox, add } from './venues.js';
 import { userLook } from './shift.js';
 import { cheerer, bander, jam } from './jobs-squad.js';
@@ -82,7 +83,7 @@ export function castOf(app, role, slot = app.opt.slot) {
     referee: () => [new Actor(refSpec(0)), 'whistle'],
     fan: () => [staff(5, { top: app.day?.wear?.top ?? K.court, bottom: 0x2c3d5c }), 'jumpjoy'],
     dj: () => [staff(3, { top: 0x2b3240, headset: true, ...dark }), 'dance2'],
-    mascot: () => [mascot(K.court, K.accent || K.alt, { ...K, team: '' }), 'dance1'],
+    mascot: () => [mascot(K.court, K.accent || K.alt, { ...K, team: '' }, app.sel.home), 'dance1'],
     cheer: () => [cheerer(0, K), 'vee'],
     band: () => [bander(0, 'snare', K)],
     broadcaster: () => [staff(7, { top: 0x3c6a9c, headset: true, ...dark }), 'carry', camera()],

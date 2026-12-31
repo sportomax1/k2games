@@ -7,6 +7,7 @@ import { ringAt, ringLen, TIERS, SECTIONS, PORTS, BANKS, PORT_W, RAMP, HALL, FRO
 import { sign, tiles, cyl, glow } from './venues.js';
 import { shade } from './human.js';
 import { gallery, BOX3 } from './suites.js';
+import { arenaName } from './sponsors.js';
 
 const PI = Math.PI;
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
@@ -399,7 +400,7 @@ export function concourse(ar, band, low) {
       f.add(z);
     } else if (s.k === 'hoops') f.add(...arcade(box0, lam, col));
     else if (s.k === 'photo') {
-      const w = sign(['HOOP CITY', 'I WAS HERE'], 4.6, 1.9, css(col), '#ffffff');
+      const w = sign([arenaName(ar.team), 'I WAS HERE'], 4.6, 1.9, css(col), '#ffffff');
       w.position.set(0, 1.45, 0.08);
       f.add(w);
     } else if (s.k === 'champs') {

@@ -3,7 +3,8 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { M, rbox, add, sign, glow, cyl, room, Venue } from './venues.js';
-import { Actor, boss, mascot } from './people.js';
+import { Actor, boss } from './people.js';
+import { mascot } from './mascots.js';
 import { Station, panel, label } from './station.js';
 import { css, FONT } from './arena.js';
 import { teams, logo, nick, city, abbr } from './data.js';
@@ -593,7 +594,7 @@ export class TeamPhoto extends Station {
     const who = [
       ...[0, 1, 2, 3, 4].map(i => new Actor(userLook(this.app, i))),
       new Actor(boss(0, 0x1d2533, club)),
-      mascot(K.court, K.accent || K.alt, { ...K, team: abbr(club) }),
+      mascot(K.court, K.accent || K.alt, { ...K, team: abbr(club) }, club),
     ];
     const at = [
       [0, -2.2],

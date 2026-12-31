@@ -7,14 +7,8 @@ import { M, rbox, add, cyl, sign } from './venues.js';
 import { World, Body, place } from './world.js';
 import { ringOf, SECTIONS, BANKS, PORTS } from './ring.js';
 import { shuffle, pickOne } from './shift.js';
+import { adSign, partners } from './sponsors.js';
 
-const BRAND = [
-  ['BIG SLICE PIZZA', '#b8322a'],
-  ['CITY MOTORS', '#1f4f8a'],
-  ['FRESH FUEL', '#2f7a45'],
-  ['NORTH BANK', '#3a2f7a'],
-  ['HOOP SOCKS', '#c2571a'],
-];
 const KIND = {
   banner: ['🪧', 'Hang a banner', 900],
   demo: ['🥤', 'Hand out samples', 700],
@@ -66,7 +60,7 @@ export class Marketing extends World {
       aisles = [...Array(SECTIONS).keys()].filter(q => !BANKS.includes(q)),
       order = (this.order ??= shuffle(['banner', 'clip', 'demo', 'towels', 'club', 'guest'])),
       k = order[this.no++ % order.length],
-      n = { k, t: 1, n: 0, by: null, who: [], g: new T.Group(), brand: BRAND[this.no % BRAND.length] },
+      n = { k, t: 1, n: 0, by: null, who: [], g: new T.Group(), brand: partners(this.app.sel.home)[this.no % 10] },
       g = n.g,
       C = this.m.arena.color;
     let lv = 'hall',
@@ -78,7 +72,7 @@ export class Marketing extends World {
       i = by(PORTS, 1) + 2.35;
       o = 14.1;
       y = 2;
-      const f = (n.cloth = sign([n.brand[0]], 2.6, 0.95, n.brand[1]));
+      const f = (n.cloth = adSign(n.brand, 2.6, 0.95));
       f.material.side = T.DoubleSide;
       f.position.set(0, 2.1, -0.2);
       f.scale.y = 0.08;
@@ -90,7 +84,7 @@ export class Marketing extends World {
       add(g, rbox(1.8, 0.05, 0.7, 0.02), M(0xf2f4f7, 0.4), 0, 0.92, 0.75);
       for (let q = 0; q < 10; q++)
         add(g, cyl(0.035, 0.028, 0.09, 18), M(q % 2 ? 0xf2f4f7 : 0xd6336c, 0.5), -0.6 + (q % 5) * 0.3, 0.99, 0.65 + Math.floor(q / 5) * 0.2);
-      const s = sign([n.brand[0]], 1.6, 0.4, n.brand[1]);
+      const s = adSign(n.brand, 1.6, 0.4, { tag: '' });
       s.position.set(0, 0.5, 1.07);
       const s2 = s.clone();
       s2.position.z = 0.43;

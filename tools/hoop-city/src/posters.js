@@ -15,6 +15,7 @@ import { Meeting } from './film.js';
 import { ringAt, ringLen, SECTIONS, PORTS, FRONTS, HALL, SKY, LIFTS } from './ring.js';
 import { rest } from './crew.js';
 import { wrap } from './shift.js';
+import { Ads } from './sponsors.js';
 
 const POSE = ['carry', 'fold', 'flex', 'hips', 'triple'];
 const LINE = ['RUNS THE SHOW', 'CAN’T MISS', 'ALL HEART', 'OWNS THE GLASS', 'NOTHING EASY'];
@@ -229,10 +230,12 @@ export class Posters {
   }
   // Both concourses: framed posters on the free stretches of wall, and cloth banners overhead.
   hang(ar) {
-    const at = [[], [], [], [], [], []],
+    const ads = new Ads(this.club),
+      paid = [],
+      at = [[], [], [], [], [], []],
       put = (k, o, u, y, h, turn) => {
         const [x, z, a] = ringAt(o, u / SECTIONS);
-        at[k].push([x, y, z, a + (turn ? Math.PI : 0), h]);
+        (at[k] || paid).push([x, y, z, a + (turn ? Math.PI : 0), h]);
       },
       free = (u, L) => L.every(([i, w]) => Math.abs(wrap(((u - i) / SECTIONS) * 2 * Math.PI)) * (SECTIONS / (2 * Math.PI)) > w);
     const low = ringLen(13) / SECTIONS,
@@ -244,7 +247,7 @@ export class Posters {
         mid = (a + b) / 2,
         room = (b - a) * low;
       if (n % 2 && room > 4.8) put(5, 13.06, mid, HALL.y + 1.75, 2.2, 1);
-      else for (const s of [-1, 0, 1]) if (room > 5 || s) put((n + s + 6) % 5, 13.06, mid + (s * 1.75) / low, HALL.y + 1.75, 2.3, 1);
+      else for (const s of [-1, 0, 1]) if (room > 5 || s) put(s ? (n + s + 6) % 5 : 'ad', 13.06, mid + (s * 1.75) / low, HALL.y + 1.75, 2.3, 1);
     });
     // Upper level: wherever the outer wall has nothing against it.
     const busy = [
@@ -256,13 +259,13 @@ export class Posters {
       last = -9;
     for (let u = 0; u < SECTIONS; u += 0.05)
       if (u - last > 1.9 / up && free(u, busy)) {
-        put(k++ % 5, SKY.o - 0.12, u, SKY.y + 1.7, 2.2);
+        put(k++ % 3 === 1 ? 'ad' : k % 5, SKY.o - 0.12, u, SKY.y + 1.7, 2.2);
         last = u;
       }
     // Banners across the lower concourse, one side to each direction you walk.
     for (let i = 0; i < 16; i++) {
       const [x, z, a] = ringAt(18.9, (i + 0.3) / 16);
-      for (const s of [0, Math.PI]) at[i % 5].push([x, HALL.y + 6.1, z, a + Math.PI / 2 + s, 3.3]);
+      for (const s of [0, Math.PI]) (i % 4 === 2 ? paid : at[i % 5]).push([x, HALL.y + 6.1, z, a + Math.PI / 2 + s, 3.3]);
     }
     const Q = new T.Matrix4(),
       R = new T.Quaternion(),
@@ -286,6 +289,13 @@ export class Posters {
       im.frustumCulled = false;
       this.group.add(im);
     });
+    paid.forEach(([x, y, z, a, h], i) => {
+      R.setFromAxisAngle(Y, a);
+      const f = [Math.sin(a), Math.cos(a)];
+      ads.put(i, Q.compose(new T.Vector3(x + f[0] * 0.05, y, z + f[1] * 0.05), R, new T.Vector3(h, h, 1)));
+      if (h < 3) frames.push(new T.Matrix4().compose(new T.Vector3(x + f[0] * 0.02, y, z + f[1] * 0.02), R, new T.Vector3(W1 * h + 0.1, h + 0.1, 1)));
+    });
+    this.group.add(ads.mesh());
     const fr = new T.InstancedMesh(new T.BoxGeometry(1, 1, 0.05), new T.MeshLambertMaterial({ color: 0x14181f }), frames.length);
     frames.forEach((q, i) => fr.setMatrixAt(i, q));
     fr.frustumCulled = false;

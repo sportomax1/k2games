@@ -11,6 +11,7 @@ import { css } from './arena.js';
 import { Rhythm } from './rhythm.js';
 import { Shift } from './shift.js';
 import { clamp } from './anim.js';
+import { adSign, nameSign, partners } from './sponsors.js';
 
 const PI = Math.PI;
 export const PLAZA_BLOCKS = [
@@ -49,6 +50,29 @@ export class Plaza extends Venue {
           a.at(-2.1 + i * 1.4, -5, 0, 0.5);
           return a;
         });
+    // The front of the building behind it all, with its name up in lights.
+    add(g, rbox(30, 9, 1, 0.1), M(0x2b323d, 0.5, 0.3), 0, 4.5, -12);
+    for (let i = 0; i < 8; i++)
+      add(g, rbox(2.6, 3.6, 0.1, 0.04), new T.MeshBasicMaterial({ color: i % 2 ? 0xe8b66a : 0xc98f4a }), -12.25 + i * 3.5, 2.2, -11.48);
+    const nm = nameSign(club, 15, 2.3);
+    nm.position.set(0, 5.35, -11.45);
+    g.add(nm);
+    // Two partners with a tent and something to give away.
+    partners(club)
+      .slice(1, 3)
+      .forEach((p, i) => {
+        const x = [-13.2, 13.4][i],
+          cloth = M(p.b, 0.8);
+        for (const a of [-1.1, 1.1]) for (const b of [-0.8, 0.8]) add(g, cyl(0.03, 0.03, 2.3, 10), M(0xc9ced6, 0.3, 0.8), x + a, 1.15, -3 + b);
+        const top = add(g, new T.ConeGeometry(1.75, 0.8, 4), cloth, x, 2.7, -3, 0, PI / 4);
+        top.scale.z = 0.8;
+        add(g, rbox(2.2, 0.9, 0.6, 0.03), cloth, x, 0.45, -2.5);
+        const q = adSign(p, 2.1, 0.7);
+        q.position.set(x, 0.5, -2.18);
+        const t = adSign(p, 2.3, 0.36, { tag: '', name: p.name });
+        t.position.set(x, 2.25, -2.12);
+        g.add(q, t);
+      });
     // Food truck, with a line.
     add(g, rbox(4.4, 2.1, 2, 0.12), M(0xe08a1e, 0.45), -9.6, 1.35, -3.6);
     add(g, rbox(2.6, 0.9, 0.06, 0.02), glow(0xffe3ae, 1.1), -9.9, 1.6, -2.57);

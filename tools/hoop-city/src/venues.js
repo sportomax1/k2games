@@ -8,6 +8,7 @@ import { RACKS } from './aisles.js';
 import { shade, clothNormal } from './human.js';
 import { logo, nick, teams, abbr } from './data.js';
 import { clamp } from './anim.js';
+import { ad, nameSign, partners } from './sponsors.js';
 
 const PI = Math.PI;
 const mats = new Map();
@@ -738,9 +739,10 @@ export class Lot extends Venue {
     add(g, rbox(46, 11, 6, 0.5), M(0x2b323d, 0.5, 0.3), 0, 5.5, -25);
     for (let i = 0; i < 11; i++)
       add(g, rbox(3.2, 5.6, 0.2, 0.08), new T.MeshBasicMaterial({ color: i % 2 ? 0xe8b66a : 0xc98f4a }), -19 + i * 3.8, 3.4, -21.95);
-    const sg = sign(['HOOP CITY ARENA'], 17, 2.3, css(color));
-    sg.position.set(0, 8.7, -21.9);
+    const sg = nameSign(club, 20, 3.1);
+    sg.position.set(0, 8.9, -21.9);
     g.add(sg);
+    add(g, rbox(20.4, 3.5, 0.2, 0.06), M(0x11151c, 0.5), 0, 8.9, -22.02);
     for (const px of [-15, 15]) {
       const b = sign([logo(teams[club][0]), nick(club)], 4, 3.4, css(shade(color, 0.7)), '#fff', { size: 0.72 });
       b.position.set(px, 8.6, -21.9);
@@ -1056,8 +1058,8 @@ export class Gate extends Venue {
       C = css(color);
     room(g, 18, 16, 5, new T.MeshStandardMaterial({ map: tiles('#6d737c', '#646a73'), roughness: 0.35 }), M(0x49515d, 0.8), -3);
     g.children[0].material.map.repeat.set(6, 5);
-    const s = sign(['WELCOME TO HOOP CITY ARENA'], 9, 0.9, C);
-    s.position.set(0, 4, -10.9);
+    const s = nameSign(club, 11, 1.15, { pre: 'WELCOME TO ', sub: '' });
+    s.position.set(0, 3.45, -10.9);
     g.add(s);
     for (let i = 0; i < 4; i++) {
       const x = -5.4 + i * 3.6;
@@ -1157,7 +1159,8 @@ export class Press extends Venue {
     super(club);
     const g = this.group;
     room(g, 14, 12, 4.2, M(0x3a3f48, 0.95), M(0x20252d, 0.95), 0);
-    const [c, x] = cv(1024, 512);
+    const [c, x] = cv(1024, 512),
+      L = partners(club);
     x.fillStyle = css(shade(color, 0.75));
     x.fillRect(0, 0, 1024, 512);
     x.textAlign = 'center';
@@ -1167,10 +1170,12 @@ export class Press extends Venue {
         if ((i + j) % 2) {
           x.font = '56px system-ui';
           x.fillText(logo(teams[club][0]), 90 + i * 170, 85 + j * 128);
-        } else {
-          x.font = `800 38px ${FONT}`;
-          x.fillText('HOOP CITY', 90 + i * 170, 78 + j * 128);
-        }
+        } else
+          ad(x, { ...L[(i * 2 + j) % 5], i: '#ffffff', a: '#ffffff' }, 10 + i * 170, 40 + j * 128, 160, 52, {
+            bare: 1,
+            name: L[(i * 2 + j) % 5].name,
+            tag: '',
+          });
       }
     const bd = add(g, rbox(5.6, 2.8, 0.08, 0.03), [M(0x111, 0.5), new T.MeshStandardMaterial({ map: ctex(c), roughness: 0.8 })][1], 0, 1.7, -3.2);
     const p = bd.geometry.attributes.position,

@@ -53,6 +53,10 @@ the files in `src/`, then rebuild:
   the floor it takes your camera; for every other job it feeds the jumbotron and the TV sets.
   `animefx.js`: the energy itself: auras, ghosts, shockwaves, sparks, lightning, burning net, iced rim.
 - `fancam.js`: T-shirts on home threes and the fan cam games at timeouts.
+- `sponsors.js`: ten made-up companies, their artwork, and the name each one puts on an arena. Used by
+  the ribbon boards, scorer's table, floor, baskets, blimp, both concourses, the press backdrop, the
+  plaza and the front of the building.
+- `mascots.js`: one mascot per club. `WHO` lists the parts; `mascot()` builds the costume from them.
 - `vibe.js`: the mood of the building. Energy from the game drives noise, chants and tips; fans walk
   out early when a result looks settled (sooner for a losing home side with a poor record). Also the
   camera flashes and phone lights in the stands.

@@ -1,4 +1,6 @@
 // Menus: home, roles, matchup, settings, controls, help and pause.
+import { arenaName } from './sponsors.js';
+import { mascotName, mascotKind } from './mascots.js';
 import { rankOf } from './rank.js';
 import { objectives } from './content.js';
 import { recordText, turnout, crowdWord } from './records.js';
@@ -413,6 +415,8 @@ export const menusMixin = {
           day ? h('div.kv', {}, h('span', {}, 'Role'), h('b', {}, `${R.icon} ${R.name}`)) : null,
           club(o.home, 'Home'),
           club(o.away, 'Away'),
+          h('div.kv', {}, h('span', {}, 'At'), h('b', {}, o.venue === 'random' ? 'A surprise' : arenaName(this.hall(o)))),
+          h('div.kv', {}, h('span', {}, 'Mascot'), h('b', {}, `${mascotName(o.home)} the ${mascotKind(o.home)}`)),
           h('div.kv', {}, h('span', {}, 'Expected crowd'), h('b', {}, crowdWord(turnout(this, o.home, o.away)))),
           h('div.kv', {}, h('span', {}, 'Period'), h('b', {}, mins(o.period))),
           h('div.kv', {}, h('span', {}, 'Difficulty'), h('b', {}, LEVELS.find(l => l[0] === o.level)[1])),
@@ -1175,6 +1179,10 @@ export const menusMixin = {
           D(
             'Hot, cold and the crowd',
             'Three makes in a row sets you on fire and your next makes burn the net. Three misses freezes you and the rim. A home three sends T-shirts into the stands, and at timeouts the jumbotron plays dance cam, flex cam, look-alike cam and the noise meter. As a fan, you can be the one on it.',
+          ),
+          D(
+            'Clubs, arenas and mascots',
+            'Every club has its own arena, named after a sponsor, and its own mascot: fifty of them, from a flamingo in Miami to a robot in Detroit. The home club decides which you see, so pick another to meet the rest. All the companies are made up.',
           ),
           D(
             'Play with friends',

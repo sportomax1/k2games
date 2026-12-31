@@ -5,7 +5,9 @@ import { LOCKER_FUN } from './lockerfun.js';
 import * as T from 'three';
 import { Actor, coachSpec, npcSpec } from './people.js';
 import { stand } from './eats.js';
-import { Shop, Gate, Lot, Press, FOOD, M, rbox, add, car, sign, glow, Gym, treeX } from './venues.js';
+import { Shop, Gate, Lot, Press, FOOD, M, rbox, add, car, cyl, sign, glow, Gym, treeX } from './venues.js';
+import { nick, logo, teams } from './data.js';
+import { css } from './arena.js';
 import { Locker } from './sets.js';
 import { Office } from './office.js';
 import { AISLES } from './aisles.js';
@@ -14,6 +16,7 @@ import { userLook } from './shift.js';
 import { Restaurant, Patio, Dock, Car, PATIO_BLOCKS, DOCK_BLOCKS, LANES, REST_BLOCKS } from './places.js';
 import { Suite, Club, PressBox, SUITE_BLOCKS, CLUB_BLOCKS, PRESSBOX_BLOCKS, CLUB_DOORS } from './suites.js';
 import { Plaza, PLAZA_BLOCKS } from './plaza.js';
+import { adSign, arenaName, house, nameSign, partners } from './sponsors.js';
 import { Regular } from './courtgames.js';
 import { orderFood, drink, tryOn, yard, tower, court, pep } from './amenities.js';
 import { mill, few, queue } from './crowd.js';
@@ -296,7 +299,7 @@ export const ROOMS = {
       // The way in: lit doors in the front of the building, and a path up to them.
       add(g, rbox(6.4, 4, 0.3, 0.05), M(c, 0.5), 0, 2, -21.95);
       for (const x of [-1.05, 1.05]) add(g, rbox(2, 2.9, 0.06, 0.02), glow(0xffe3ae, 1.15), x, 1.5, -21.78);
-      const s = sign(['MAIN ENTRANCE', 'SECURITY CHECK'], 5.4, 0.95, '#11151c');
+      const s = nameSign(app.sel.home, 6.2, 0.95, { sub: 'MAIN ENTRANCE  ·  SECURITY CHECK' });
       s.position.set(0, 3.5, -21.76);
       g.add(s);
       // The box office: windows on the front of the building, beside the doors, each with a line.
@@ -331,6 +334,7 @@ export const ROOMS = {
         over: i => (i % 2 ? { top: c } : {}),
         v0: 1.5,
       });
+      frontage(g, app.sel.home, c);
       const path = add(g, new T.PlaneGeometry(4.4, 21), M(0x8b919b, 0.9), 0, 0.01, -10.5, -Math.PI / 2);
       path.castShadow = false;
       for (let i = 0; i < 5; i++) add(g, new T.PlaneGeometry(4.4, 0.55), M(0xf1f1ea, 0.8), 0, 0.02, 3 + i * 1.1, -Math.PI / 2).castShadow = false;
@@ -376,6 +380,8 @@ export const ROOMS = {
         [-16, 9, 0.4, 0.4],
         [16, 9, 0.4, 0.4],
         [6.4, -16.5, 0.4, 0.4],
+        ...TOTEMS.map(([x, z]) => [x, z, 1.5, 0.6]),
+        ...POLES.map(([x, z]) => [x, z, 0.3, 0.3]),
       ];
     },
     doors: [
@@ -383,6 +389,8 @@ export const ROOMS = {
       { x: -8.9, z: -20.6, s: -1, to: 'plaza', label: 'Go to the event plaza' },
     ],
     exit: [0, -20.6],
+    // You come out with the front of the building in view, not from inside its wall.
+    shallow: 1,
     wide: 1,
     cam: { h: 5.6, d: 8.4, f: 48, k: 0.06, cz: 1, ly: 1.6, ahead: 3.6, lim: [-9, 9], port: 1.35 },
     acts: [
@@ -606,6 +614,43 @@ const FENCE = [
 ];
 const CARS = [-9.4, 9.4].flatMap(x => [-13, -10, -7, -4, -1, 5, 8, 11].filter(z => !(x > 0 && z > -5 && z < 0)).map(z => [x, z]));
 const TREES = treeX.map(x => [x, -18.6, 0.6, 0.6]);
+// On the walk up: the name of the place on two stone markers, banners on poles, and a billboard.
+const TOTEMS = [-3.6, 3.6].map(x => [x, -8.6]);
+const POLES = [-3.1, 3.1].flatMap(x => [-15.4, -2].map(z => [x, z]));
+function frontage(g, club, c) {
+  club = house.club ?? club;
+  const L = partners(club);
+  TOTEMS.forEach(([x, z], i) => {
+    add(g, rbox(1.5, 2.5, 0.4, 0.06), M(0x1a1f28, 0.4, 0.3), x, 1.25, z);
+    add(g, rbox(1.7, 0.14, 0.6, 0.04), M(c, 0.6), x, 0.07, z);
+    const kind = arenaName(club).split(' ').pop(),
+      a = adSign(L[0], 1.3, 1.62, { tag: kind });
+    a.position.set(x, 1.52, z + 0.215);
+    const b = sign([i ? 'WELCOME' : nick(club)], 1.3, 0.38, css(c));
+    b.position.set(x, 0.42, z + 0.215);
+    g.add(a, b);
+  });
+  POLES.forEach(([x, z], i) => {
+    add(g, cyl(0.05, 0.07, 5, 12), M(0x59616c, 0.4, 0.7), x, 2.5, z);
+    const s = Math.sign(x);
+    for (const back of [0, Math.PI]) {
+      const q = i % 2 ? adSign(L[1 + i], 0.9, 1.9) : sign([logo(teams[club][0])], 0.9, 1.9, css(c), '#fff', { size: 0.34 });
+      q.position.set(x + s * 0.52, 3.9, z + (back ? -0.01 : 0.01));
+      q.rotation.y = back;
+      g.add(q);
+    }
+    add(g, cyl(0.02, 0.02, 1, 8), M(0x59616c, 0.4, 0.7), x + s * 0.5, 4.88, z, 0, 0, Math.PI / 2);
+  });
+  // Paid space over the box office windows and the plaza doors, and a billboard on the roof.
+  [
+    [12.8, L[1]],
+    [-14, L[2]],
+  ].forEach(([x, s]) => {
+    const q = adSign(s, 7.4, 2);
+    q.position.set(x > 0 ? 15.4 : -15.4, 5.2, -21.72);
+    g.add(q);
+  });
+}
 // A snack or a drink you carry about for a while.
 export const snack = k => {
   const g = new T.Group();

@@ -3,7 +3,8 @@
 import * as T from 'three';
 import { h } from './ui.js';
 import { abbr, city } from './data.js';
-import { Actor, mascot, npcSpec } from './people.js';
+import { Actor, npcSpec } from './people.js';
+import { mascot, mascotName } from './mascots.js';
 import { M, rbox, add, cyl } from './venues.js';
 import { C } from './sim.js';
 import { V, wrap, pickOne } from './shift.js';
@@ -39,7 +40,7 @@ export class Photo extends Floor {
     if (!this.live) {
       this.app.poseClear();
       this.app.poseWarmup();
-      const mc = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) });
+      const mc = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
       mc.at(-6, 8.9, Math.PI);
       mc.play('dance1');
       this.m.group.add(mc.root);
@@ -49,7 +50,7 @@ export class Photo extends Floor {
       f.play('handsup');
       g.play('flex');
       this.cast = [
-        ['Hoopy', mc],
+        [mascotName(this.app.sel.home), mc],
         ['A superfan', f],
         ['A face in the crowd', g],
       ];
