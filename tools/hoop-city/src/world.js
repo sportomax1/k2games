@@ -799,6 +799,8 @@ export class World extends Floor {
     const p = this.p,
       z = this.app.zoom,
       k = this.kind;
+    // Jobs that begin out in the building never came through a door to set this up.
+    if (this.ct == null) this.begin0();
     this.turnCam(dt);
     if (this.along && !this.sat) return this.follow(dt);
     let h = 5.6,
