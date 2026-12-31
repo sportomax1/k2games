@@ -59,8 +59,10 @@ export class Bench {
   set(bodies, teams, crests) {
     this.clear(); teams.forEach((t, i) => {
       const tmp = new Athlete(bodies, t, t.roster[6], { white: i === 1, goalie: false, crest: crests[i], detail: false, kind: 'ref' }), a = newAnim(); tmp.pose(a, i); const g = bakeGeometry(tmp); tmp.dispose();
-      const mat = uniformMaterial(t, t.roster[6], { white: i === 1, goalie: false, crest: crests[i] }), bm = mat.userData.baked(), m = new THREE.InstancedMesh(g, bm, 9), o = new THREE.Object3D(); for (let k = 0; k < 9; k++) { o.position.set(-14.35 - (k % 2) * .55, .28, (i ? -7 : 7) + (k - 4) * .92); o.rotation.y = Math.PI / 2 + Math.sin(k * 7) * .35; o.scale.setScalar(SCALE * (.95 + (k % 3) * .03)); o.updateMatrix(); m.setMatrixAt(k, o.matrix); } m.frustumCulled = false; m.receiveShadow = true; this.scene.add(m); this.items.push([m, mat]);
+      const mat = uniformMaterial(t, t.roster[6], { white: i === 1, goalie: false, crest: crests[i] }), bm = mat.userData.baked(), m = new THREE.InstancedMesh(g, bm, 9), o = new THREE.Object3D(); for (let k = 0; k < 9; k++) { o.position.set(-14.35 - (k % 2) * .55, .28, (i ? -7 : 7) + (k - 4) * .92); o.rotation.y = Math.PI / 2 + Math.sin(k * 7) * .35; o.scale.setScalar(SCALE * (.95 + (k % 3) * .03)); o.updateMatrix(); m.setMatrixAt(k, o.matrix); } m.frustumCulled = false; m.receiveShadow = true; this.scene.add(m); this.items.push([m, mat]); m.userData.t = i;
     });
   }
+  /** Lean in on a chance, jump up for a goal. */
+  update(now, up) { const o = this.bo ||= new THREE.Object3D(); for (const [m] of this.items) { const e = up[m.userData.t]; for (let k = 0; k < 9; k++) { const w = Math.sin(now * (1.1 + k % 3 * .2) + k * 2.1), j = Math.abs(Math.sin(now * 7.5 + k * 1.7)); o.position.set(-14.35 - (k % 2) * .55 + e * .12, .28 + e * j * .2, (m.userData.t ? -7 : 7) + (k - 4) * .92); o.rotation.set(0, Math.PI / 2 + Math.sin(k * 7) * .35 + w * .14, w * .03 + e * Math.sin(now * 6 + k) * .06); o.scale.setScalar(SCALE * (.95 + (k % 3) * .03)); o.updateMatrix(); m.setMatrixAt(k, o.matrix); } m.instanceMatrix.needsUpdate = true; } }
   clear() { for (const [m, mat] of this.items) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose(); mat.userData.dispose(); } this.items = []; }
 }
