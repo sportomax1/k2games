@@ -124,7 +124,13 @@ export const showMixin = {
       A.boardLock = m.boardLock = 1;
       A.board({ big: 'STARTING FIVE', line: teams[m.clubs[0]][1] });
       this.audio.loop('hype', 112);
-      this.audio.say(`Your starting five for ${teams[m.clubs[0]][1]}`);
+      // The full version meets the visitors first, standing in line across the floor.
+      I.vis = this.opt.intro === 'full' && I.style !== 'quick' ? 3.6 : 0;
+      I.t = -I.vis;
+      if (I.vis) {
+        this.comms.say(`Good evening, everybody! First, the visitors. ${teams[m.clubs[1]][1]}.`, 'pa', 3, 4);
+        this.ui.big('The visitors', teams[m.clubs[1]][1], 2600);
+      }
       S.pl.forEach((p, i) => {
         if (i > 4) {
           p.x = 5.5 + (i - 5) * 1.1;
@@ -138,6 +144,22 @@ export const showMixin = {
       m.hideBall = true;
     }
     I.t += dt;
+    if (I.t < 0) {
+      const u = 1 + I.t / I.vis,
+        x = lerp(5.2, 10.2, u);
+      S.pl.forEach((p, i) => {
+        if (i > 4 && u > (i - 5) * 0.17 + 0.05) m.over[i] ??= { a: ['wave', 'fistpump', 'clap', 'armsout', 'chest'][i - 5] };
+      });
+      m.camera(this.stage.camera, dt, this.sim, { mode: 'Custom', cut: u < 0.02, pose: [[x + 0.5, 1.5, -2.9], [x, 1.35, -6.6], 40, 5] });
+      return;
+    }
+    if (!I.said) {
+      I.said = 1;
+      I.t = Math.max(I.t, 0);
+      I.first = 1;
+      for (let i = 5; i < 10; i++) delete m.over[i];
+      this.comms.say(`And now... your starting five... for ${teams[m.clubs[0]][1]}!`, 'pa', 3, 3);
+    }
     const D = I.gap;
     const k = Math.min(5, Math.floor(I.t / D));
     const fresh = k !== I.k && k < 5;
@@ -148,7 +170,13 @@ export const showMixin = {
         if (!k) this.ui.big('Starting five', teams[m.clubs[0]][1], 2600);
       } else this.third(p.number, p.name, `${p.pos}${p.style ? '  ·  ' + p.style.toLowerCase() : ''}`, m.kits[0].court, D * 960);
       A.cheer(0.9, 1.4);
-      if (this.opt.intro === 'full' && I.style !== 'quick') this.audio.say(`Number ${p.number}, ${p.name}`);
+      if (this.opt.intro === 'full' && I.style !== 'quick')
+        this.comms.say(
+          `${{ PG: 'At point guard', SG: 'At shooting guard', SF: 'At small forward', PF: 'At power forward', C: 'And at center' }[p.pos] || 'Next'}, number ${p.number}... ${p.name}!`,
+          'pa',
+          1,
+          2.6,
+        );
       this.audio.boom();
     }
     S.pl.forEach((p, i) => {
@@ -168,7 +196,8 @@ export const showMixin = {
     });
     const a = clamp(k, 0, 4);
     const fx = -2.6 + a * 1.3;
-    const first = I.t < dt * 2;
+    const first = I.first;
+    I.first = 0;
     let pose = [[fx + 1.7 + Math.sin(I.t) * 0.3, 1.45, 6.1], [fx, 1.25, 1.6], 40, 3.4];
     let cut = first;
     if (I.style === 'broadcast') {
@@ -222,12 +251,21 @@ export const showMixin = {
       if (e.k === 'catch') A.catch();
       if (e.k === 'steal') A.snatch();
       if (e.k === 'streak' && Math.abs(e.run) <= 3) e.run >= 2 ? A.warm(e.run > 2) : e.run <= -2 && A.cold();
-      if (e.k === 'bounce') A.bounce(0.5);
-      if (e.k === 'swish') A.swish();
-      if (e.k === 'rim') A.rim();
-      if (e.k === 'move') A.squeak();
+      const ear = this.match.ear(this.match.ball.position);
+      if (e.k === 'bounce') A.bounce(e.v ?? 0.5, ear);
+      if (e.k === 'swish') e.dunk ? A.jam(1, ear) : A.swish(e.clean ?? 1, ear);
+      if (e.k === 'rim') e.v >= 1 ? A.jam(0.7, ear) : A.rim(e.v ?? 0.6, ear);
+      if (e.k === 'board') A.board(e.v ?? 0.6, ear);
+      if (e.k === 'move') A.squeak(0.8, ear);
+      if (!this.sim.pick) {
+        if (e.k === 'shot' && e.team !== 1 - H && e.three && e.T > 0.8) A.hush(S.clock < 30 ? 1.3 : 0.8);
+        if (e.k === 'ankle' || e.k === 'poster') A.gasp(1);
+      }
       if (['foul', 'violation', 'timeout'].includes(e.k)) A.whistle();
-      if (e.k === 'block') A.boom();
+      if (e.k === 'block') {
+        A.boom();
+        if (e.chase && !this.sim.pick) A.gasp(0.8);
+      }
       if (e.k === 'score') {
         const hm = e.team === H,
           big = e.kind === 'dunk' || e.pts === 3;
@@ -244,22 +282,22 @@ export const showMixin = {
           `${e.kind === 'dunk' ? 'Dunk' : e.pts === 3 ? 'Three-pointer' : this.sim.pick && e.pts === 2 ? 'Two-pointer' : e.kind === 'layup' ? 'Layup' : 'Jumper'}  ·  ${st.pts} pts${a}`,
           this.match.kits[e.team].court,
         );
-      if (e.kind === 'dunk' && e.team === 0) {
-        this.match.shake = 0.35;
-      }
+      const big = e.poster >= 0 || e.late,
+        now = this.time;
       if (
         this.opt.replay &&
         !this.cine.on?.long &&
         this.shift &&
         ['player', 'team', 'watch', 'coach'].includes(this.shift.role) &&
-        ((e.kind === 'dunk' && Math.random() < 0.7) || (e.pts === 3 && S.clock < 12))
+        // Not every time down the floor: the special ones, and now and then a good one.
+        (big || (now - (this.repAt ?? -99) > 40 && ((e.kind === 'dunk' && Math.random() < 0.7) || (e.pts === 3 && S.clock < 12))))
       )
         setTimeout(() => {
-          if (!this.ui.modal && this.day.live && S.phase !== 'live' && !this.match.rep && S === this.sim.S && !this.venue) this.match.replay(3.8);
+          if (!this.ui.modal && this.day.live && S.phase !== 'live' && !this.match.rep && S === this.sim.S && !this.venue && this.match.replay(3.6))
+            this.repAt = this.time;
         }, 1000);
-      if (e.pts === 3 || e.kind === 'dunk')
-        A.say(e.kind === 'dunk' ? `${P.name.split(' ').pop()}, with the slam!` : `${P.name.split(' ').pop()}, for three!`);
     }
+    if (near && this.day.live && !this.sim.pick) this.comms.event(e);
     if (!msg) {
       if (e.k === 'final') this.finalHorn();
       return;
@@ -271,8 +309,6 @@ export const showMixin = {
       const mine = S.pl[e.p].t === 0;
       if (L && Math.abs(e.run) <= 3 && (e.run > 0 || mine))
         this.ui.toast(`${L.icon} ${last}: ${L.name.toLowerCase()}`, e.run > 0 && mine ? 'good' : '');
-      if (e.run === 3) A.say(`${last} is on fire!`);
-      if (e.run === 2) A.say(`${last} is heating up!`);
       if (e.was >= 3 && e.run < 0 && mine) this.ui.toast(`${last} cools off`);
     }
     if (e.k === 'foul') this.ui.toast(`Foul on ${P ? P.name.split(' ').pop() : 'the defense'}`);
@@ -353,7 +389,8 @@ export const showMixin = {
       w = S.score[0] > S.score[1] ? 0 : 1;
     this.audio.horn();
     this.ui.big('Final', `${teams[m.clubs[w]][1]} win ${S.score[w]}–${S.score[1 - w]}`, 2600);
-    this.audio.say(`Final. ${teams[m.clubs[w]][1]} win.`);
+    this.comms.say(`That is the game! ${teams[m.clubs[w]][1]} win it, ${S.score[w]} to ${S.score[1 - w]}.`, 'pbp', 3, 5);
+    this.comms.say(`Thank you for coming. Please drive home safely.`, 'pa', 0, 14);
     S.pl.forEach(
       (p, i) =>
         (m.over[i] = {

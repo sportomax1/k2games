@@ -6,6 +6,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hyp = Math.hypot;
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 const PUCK_R = .1;
+const force = (v) => 82 + (v - 82) * 1.35; // spreads the ratings out on the ice, so a hockey state plays like one
 
 export const DIFFICULTY = [
   { name: 'Rookie', speed: .86, steal: .55, shot: .7, goalie: .8, think: .5 },
@@ -18,7 +19,8 @@ const DEF = [null, { x: 0, a: .45 }, { x: -6, a: .62 }, { x: 6, a: .62 }, { x: -
 export const FACEOFF_SPOTS = [[0, 0], [-6.7, -20], [6.7, -20], [-6.7, 20], [6.7, 20], [-6.7, -6.5], [6.7, -6.5], [-6.7, 6.5], [6.7, 6.5]];
 
 export class Sim {
-  constructor(teams, { difficulty = 1, periodSeconds = 120, human = true, random = Math.random, mode = '5v5', fights = true } = {}) {
+  constructor(teams, { difficulty = 1, periodSeconds = 120, human = true, random = Math.random, mode = '5v5', fights = true, job = 'team', pos = 1 } = {}) {
+    this.job = job; this.lock = pos;
     this.teams = teams; this.human = human; this.rnd = random;
     this.diff = human ? [{ ...DIFFICULTY[1], speed: 1, goalie: .97 }, DIFFICULTY[difficulty]] : [DIFFICULTY[1], DIFFICULTY[1]];
     this.periodSeconds = periodSeconds; this.period = 1; this.clock = periodSeconds; this.time = 0;
@@ -28,15 +30,21 @@ export class Sim {
     this.pim = clamp(periodSeconds / 6, 14, 30); this.per = new Map(); // per-man stats, keyed by roster entry
     this.line = [0, 0]; this.en = teams.map((t) => t.roster.map(() => 1));
     this.puck = { x: 0, y: .03, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, chain: [], passTo: null, shot: null, inNet: 0, leak: 0 };
-    this.input = { mx: 0, mz: 0 }; this.ctrl = -1;
+    this.input = { mx: 0, mz: 0 }; this.ctrl = -1; this.base = { ...this.diff[0] };
     this.build(mode === '3v3' ? [0, 1, 3, 4] : [0, 1, 2, 3, 4, 5]);
     if (mode === 'shootout') this.startShootout(); else this.faceoff(0);
   }
+  /** Who the main player steers. Some jobs hold one position, others steer nobody; shootouts always use the shooter. */
+  get ctrl() { return this.so || this.job === 'team' ? this._c : this.job === 'skater' ? (this.mine()?.id ?? -1) : -1; }
+  set ctrl(v) { this._c = v; }
+  mine() { const w = this.roles.includes(this.lock) ? this.lock : 3; return this.players.find((p) => !p.team && p.role === w); }
+  /** Coach's dial: -1 protect, 0 balanced, 1 attack. */
+  tactic(v) { this.tac = v; const b = this.base; this.diff[0] = { ...b, speed: b.speed * (1 + .03 * v), steal: b.steal * (1 + .2 * v), shot: b.shot * (1 + .09 * v), goalie: b.goalie * (1 - .05 * v), think: b.think * (1 - .25 * v) }; }
   /** Put a fresh set of skaters on the ice; roles index LANES/DEF. */
   build(roles) {
     this.players = []; this.roles = roles;
     for (let t = 0; t < 2; t++) for (const i of roles) {
-      const ri = i ? this.line[t] * 5 + i : 0, r = this.teams[t].roster[ri];
+      const ri = i ? (this.job === 'skater' && !t && i === (roles.includes(this.lock) ? this.lock : 3) ? i : this.line[t] * 5 + i) : 0, r = this.teams[t].roster[ri];
       this.players.push({ id: this.players.length, team: t, role: i, ri, next: 0, hopT: 0, hop: 0, side: -1, out: 0, energy: 1, fight: 0, punch: 0, fist: 1, hurt: 0, block: 0, oneT: 0, celly: 0, dir: t ? 1 : -1, info: r, hand: r.hand,
         x: 0, z: 0, vx: 0, vz: 0, rot: 0, charge: 0, shotT: 0, passT: 0, checkT: 0, down: 0, stun: 0, stamina: 1, celeb: 0, bfly: 0,
         noPick: 0, think: this.rnd(), wx: 0, wz: 0, sprint: false, react: 0, reach: 0, reachY: 0, contested: 0 });
@@ -53,7 +61,7 @@ export class Sim {
   swap(p, ri) { p.ri = ri; p.info = this.teams[p.team].roster[ri]; p.hand = p.info.hand; p.next = 0; p.charge = 0; this.emit('swap', { p }); }
   changeLine(t) {
     if (this.so || this.players.some((p) => p.team === t && p.next)) return false;
-    this.line[t] = (this.line[t] + 1) % 3; for (const p of this.players) if (p.team === t && p.role && p.role < 6) p.next = this.line[t] * 5 + p.role;
+    this.line[t] = (this.line[t] + 1) % 3; for (const p of this.players) if (p.team === t && p.role && p.role < 6 && !(this.job === 'skater' && p === this.mine())) p.next = this.line[t] * 5 + p.role;
     this.emit('change', { team: t, line: this.line[t] }); return true;
   }
   /** Pull the goalie for an extra attacker, or send him back. */
@@ -89,8 +97,9 @@ export class Sim {
     const bz = (t ? -7 : 7) + (p.role - 3) * .9; this.seek(p, -hx + .5, bz, 1); p.sprint = true; if (p.x < -hx + 1 && Math.abs(p.z - bz) < 1.2) { p.side = -1; p.hopT = 1; p.charge = 0; } return true;
   }
   unbox(p) { p.out = 0; p.side = 1; p.hopT = .5; p.z = p.team ? -3 : 3; this.emit('unbox', { p }); }
-  penalty(p, name) { if (this.so || this.players.some((q) => q.team === p.team && (q.out || q.pen))) return; p.pen = name; this.whistle('PENALTY'); this.emit('penalty', { p, name, secs: this.pim }); }
+  penalty(p, name) { if (this.so || this.players.some((q) => q.team === p.team && (q.out || q.pen))) return; if (this.job === 'ref' && !this.calling) { this.emit('foul', { p, name }); return; } p.pen = name; this.whistle('PENALTY'); this.emit('penalty', { p, name, secs: this.pim }); }
 
+  call(p, name) { this.calling = true; this.penalty(p, name); this.calling = false; }
   breakaway(dt) {
     const o = this.puck.owner; this.brkT = Math.max(0, (this.brkT || 0) - dt); if (!o || !o.role || o.z * o.dir < -6 || o.z * o.dir > goalZ - 2 || !this.g(1 - o.team)) { this.brk = -1; return; } if (this.on.some((q) => q.team !== o.team && q.role && q.down < .1 && (q.z * q.dir) * -1 > o.z * o.dir - 1.2)) { this.brk = -1; return; }
     if (this.brk !== o.id && !this.brkT) { this.brkT = 8; this.emit('breakaway', { p: o }); } this.brk = o.id;
@@ -193,7 +202,7 @@ export class Sim {
     k.x = clamp(bx, -hx + .2, hx - .2); k.z = bz; k.y = .05; k.vx = vx; k.vy = vy; k.vz = vz;
   }
   shoot(p, power, aimX = null, aimY = null) {
-    const k = this.puck, gz = p.dir * goalZ, rate = this.teams[p.team].shot / 100, d = this.diff[p.team];
+    const k = this.puck, gz = p.dir * goalZ, rate = force(this.teams[p.team].shot) / 100, d = this.diff[p.team];
     const dist = Math.max(1.5, hyp(p.x, gz - p.z)), goalie = this.g(1 - p.team);
     if (aimX === null) aimX = !goalie ? 0 : (goalie.x > p.x * .12 ? -1 : 1) * (gw - .22);
     if (aimY === null) aimY = this.rnd() < .45 ? .2 : .75 + this.rnd() * .45;
@@ -205,7 +214,7 @@ export class Sim {
     k.passTo = null; p.shotT = .5; p.shotPower = power;
     k.shot = { by: p, tx, ty, t: 0, counted: false, chain: k.chain.slice() };
     if (p.role) this.stat(p.info, p.team, 'shots');
-    if (goalie) goalie.react = .24 - this.teams[1 - p.team].goalie * .0012 + this.rnd() * .06;
+    if (goalie) goalie.react = .24 - force(this.teams[1 - p.team].goalie) * .0012 + this.rnd() * .06;
     if (goalie) goalie.guess = tx + (this.rnd() - .5) * ((this.so ? 3.6 : 1.15) / d.shot);
     this.emit('shot', { p, power });
   }
@@ -280,7 +289,7 @@ export class Sim {
   }
   stepFaceoff(dt) {
     this.phaseT -= dt; const i = this.input, k = this.puck;
-    if (this.human && this.phaseT < 1.6 && (i.passTap || i.shootDown) && this.foPress === null) this.foPress = this.phaseT;
+    if (this.human && (this.job === 'team' || this.job === 'skater' && this.mine()?.role === 1) && this.phaseT < 1.6 && (i.passTap || i.shootDown) && this.foPress === null) this.foPress = this.phaseT;
     k.y = this.phaseT > .35 ? 1.1 : Math.max(.03, 1.1 * (this.phaseT / .35));
     if (this.phaseT > 0) return;
     let win = .5 + (this.teams[0].ovr - this.teams[1].ovr) * .006;
@@ -297,7 +306,7 @@ export class Sim {
     const i = this.input, k = this.puck; if (i.lineTap) this.changeLine(0);
     let p = this.players[this.ctrl]; if (p && !this.so && (p.out || p.hopT || this.off(p))) { this.switchPlayer(); p = this.players[this.ctrl]; }
     if (!p || p.out || p.hopT || this.off(p)) return;
-    p.wx = i.mx; p.wz = i.mz; p.sprint = !!i.sprint;
+    p.wx = i.mx; p.wz = i.mz; p.sprint = !!i.sprint; if (this.job === 'skater') p.energy = Math.max(.42, p.energy);
     if (p.down > .05 || p.stun > 0) { p.charge = 0; return; }
     if (k.owner === p) {
       if (i.passTap) { const [m] = this.bestPass(p, i.mx, i.mz, true); if (m) { this.pass(p, m); return; } }
@@ -311,7 +320,8 @@ export class Sim {
     } else {
       p.charge = 0; p.oneT = Math.max(0, p.oneT - dt); if (k.passTo === p && (i.shootDown || i.shoot)) { p.oneT = .5; return; }
       if (i.checkTap || i.shootDown) this.tryCheck(p);
-      if (i.switchTap || (i.passTap && !(k.passTo === p))) this.switchPlayer();
+      if (this.job === 'skater' && !this.so) { const o = k.owner; if (i.passTap && o && !o.team && o !== p && hyp(o.x - p.x, o.z - p.z) > 1.5) { this.emit('ask', { p }); this.pass(o, p); } }
+      else if (i.switchTap || (i.passTap && !(k.passTo === p))) this.switchPlayer();
       else if (k.owner ? k.owner.team === 1 : !k.passTo) { // hand control over once clearly out of the play
         const d = hyp(p.x - k.x, p.z - k.z); p.away = d > 11 ? (p.away || 0) + dt : 0; if (p.away > .9) { p.away = 0; this.switchPlayer(); }
       }
@@ -403,10 +413,15 @@ export class Sim {
     if (m && s > -.5 && this.rnd() < (nd < 2.6 ? .55 : nd < 5 ? .16 : .05) + (m.role < 4 && (m.z - p.z) * p.dir > 5 ? .1 : 0)) this.pass(p, m);
   }
   goalie(g, dt) {
-    const k = this.puck, gz = -g.dir * goalZ, D = this.diff[g.team], rate = this.teams[g.team].goalie / 100;
+    const k = this.puck, gz = -g.dir * goalZ, D = this.diff[g.team], rate = force(this.teams[g.team].goalie) / 100;
     if (g.down > .05) return;
     if (this.so && this.human && !g.team) { // you play the goalie against their shooters
       const i = this.input, ox = g.x; g.x = clamp(g.x + i.mx * 5.6 * dt, -gw - .2, gw + .2); g.z = gz + g.dir * 1.05; g.vx = (g.x - ox) / dt; g.vz = 0; g.bfly += clamp((i.shoot ? 1 : 0) - g.bfly, -dt * 4, dt * 8); g.reach += (i.mx - g.reach) * Math.min(1, dt * 8); g.reachY = k.shot ? clamp(k.shot.ty, .2, 1.5) : .7;
+      const b = g.dir > 0 ? 0 : Math.PI; g.rot = b + clamp(angDiff(Math.atan2(k.x - g.x, k.z - g.z), b), -1, 1); return;
+    }
+    if (this.job === 'goalie' && !g.team && !this.so) { // yours: slide, challenge, drop, and move the puck
+      const i = this.input, ox = g.x, oz = g.z, idle = Math.abs(i.mx) < .15, A = Math.atan2(k.x, (k.z - gz) * g.dir), ax = clamp(Math.sin(A) * 1.25, -gw + .1, gw - .1); if (k.owner === g) { g.hold = (g.hold || 0) + dt; if (i.passTap || g.hold > 2.6) { const [m] = this.bestPass(g, i.mx, i.mz, true); if (m) this.pass(g, m); } } else g.hold = 0;
+      g.x = clamp(g.x + (idle ? clamp(ax - g.x, -1, 1) * 2.1 : i.mx * 6.2) * dt, -gw - .4, gw + .4); const wz = gz + g.dir * (.95 + Math.max(0, -i.mz) * 1.5); g.z += clamp(wz - g.z, -4 * dt, 4 * dt); g.vx = (g.x - ox) / dt; g.vz = (g.z - oz) / dt; g.bfly += clamp((i.shoot ? 1 : 0) - g.bfly, -dt * 3.6, dt * 8); const lx = k.shot ? clamp((k.shot.tx ?? 0) - g.x, -1, 1) * Math.cos(g.rot) : 0; g.reach += ((k.shot && k.z * -g.dir > 8 ? lx : i.mx * Math.cos(g.rot) * .5) - g.reach) * Math.min(1, dt * 9); g.reachY = k.shot ? clamp(k.shot.ty, .2, 1.5) : .7;
       const b = g.dir > 0 ? 0 : Math.PI; g.rot = b + clamp(angDiff(Math.atan2(k.x - g.x, k.z - g.z), b), -1, 1); return;
     }
     if (k.owner === g) { g.think -= dt; if (g.think < 0) { const [m] = this.bestPass(g, 0, 0, false); if (m) this.pass(g, m); } return; }
@@ -443,7 +458,7 @@ export class Sim {
         if (p.celeb && this.hero) { const a = p.id * 1.1; p === this.hero ? (p.wx = Math.sin(this.time * .8) * .5, p.wz = -p.dir * .35) : this.seek(p, this.hero.x + Math.sin(a) * 1.5, this.hero.z + Math.cos(a) * 1.5, .8); if (!p.role) { p.wx = p.wz = 0; } }
         else if (p.celeb) { const a = p.id * 1.05 + this.time * .12; p.role ? this.seek(p, Math.sin(a) * 3, Math.cos(a) * 3, .55) : (p.wx = p.wz = 0); } else { p.wx *= .96; p.wz *= .96; p.wx *= .5; p.wz *= .5; }
       }
-      const rate = .82 + this.teams[p.team].speed * .0021, D = this.diff[p.team];
+      const rate = .82 + force(this.teams[p.team].speed) * .0021, D = this.diff[p.team];
       const canSprint = p.sprint && p.stamina > .03; p.stamina = clamp(p.stamina + (canSprint && hyp(p.wx, p.wz) > .3 ? -dt * .2 : dt * .16), 0, 1);
       let max = 9.1 * (.86 + .14 * Math.min(1, p.energy * 1.6)) * rate * D.speed * (canSprint ? 1.27 : 1) * (k.owner === p ? .93 : 1) * (p.charge > .15 ? .72 : 1);
       if (p.down > .05) max = 0; if (p.stun > 0) max *= .45; if (p.checkT > 0) max *= 1.25;
@@ -508,8 +523,8 @@ export class Sim {
       for (const p of this.on) if (p.team !== own.team && p.role && p.down < .1 && p.noPick <= 0 && p.stun <= 0) {
         const [bx, bz] = this.bladePos(p), d = Math.min(hyp(bx - k.x, bz - k.z), hyp(p.x - k.x, p.z - k.z)); if (d > .95) continue;
         own.contested = 1; const user = p.id === this.ctrl, D = this.diff[p.team], prot = own.id === this.ctrl ? .8 : 1;
-        if (this.rnd() < dt * (user ? 2.4 : .75 * D.steal) * prot * (this.teams[p.team].defense / 82)) {
-          own.noPick = .7; own.charge = 0; k.owner = null; k.last = p; k.vx = (this.rnd() - .5) * 6 + p.vx * .5; k.vz = (this.rnd() - .5) * 6 + p.vz * .5; this.emit('poke', { p }); if (this.rnd() < .012 && !this.so) { own.down = 1; this.penalty(p, this.rnd() < .5 ? 'Tripping' : 'Hooking'); } return;
+        if (this.rnd() < dt * (user ? 2.4 : .75 * D.steal) * prot * (force(this.teams[p.team].defense) / 82)) {
+          own.noPick = .7; own.charge = 0; k.owner = null; k.last = p; k.vx = (this.rnd() - .5) * 6 + p.vx * .5; k.vz = (this.rnd() - .5) * 6 + p.vz * .5; this.emit('poke', { p }); if (this.rnd() < (this.job === 'ref' ? .045 : .012) && !this.so) { own.down = 1; this.penalty(p, this.rnd() < .5 ? 'Tripping' : 'Hooking'); } return;
         }
       }
       return;

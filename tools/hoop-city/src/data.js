@@ -619,11 +619,23 @@ function baseLook(teamIdx, i, pos) {
   m[['fA', 'fB', 'fC', 'fD'][Math.floor(n() * 4)]] = 0.5 + n() * 0.6;
   if (skin === 'mc') m.cauc = 0.95;
   if (skin === 'ms') m.asian = 0.95;
+  // Build on its own dice, so faces and hair stay as they always were.
+  const b = seeded(teamIdx * 77 + i * 29 + 11);
+  b();
+  const big = pos === 'C' || pos === 'PF',
+    f = b(),
+    limbs = [0.985 + b() * 0.075, 0.975 + b() * 0.06];
+  if (f < 0.3) m.heavy += (big ? 0.35 : 0.22) * (0.5 + b());
+  else if (f > 0.66) {
+    m.heavy *= 0.3;
+    m.lean = Math.min(1, m.lean + 0.3 + b() * 0.4);
+  }
   const hair = skin === 'ma' ? null : dark ? ['crop', 'afro', 'crop', null][Math.floor(n() * 4)] : ['short', 'crop'][Math.floor(n() * 2)],
     tones = dark ? [0xffffff, 0xe8d8cc, 0xffe6d2, 0xfff2e4] : [0xffffff, 0xf4e4d6, 0xffeedd];
   return {
     skin,
     morphs: m,
+    limbs,
     hair,
     tone: tones[Math.floor(n() * tones.length)],
     hairColor: dark ? 0x17110e : [0x2a1a10, 0x5a3a1e, 0x8a6236, 0x17110e][Math.floor(n() * 4)],

@@ -23,7 +23,7 @@ export const SLOT_NAMES = {
   shoot: 'Shoot / main action',
   pass: 'Pass / second action',
   steal: 'Steal, pump fake / third action',
-  skill: 'Skill move, contest / fourth action',
+  skill: 'Dribble move, contest / fourth action',
   switch: 'Switch player',
   sprint: 'Sprint',
   timeout: 'Timeout / tactics',
