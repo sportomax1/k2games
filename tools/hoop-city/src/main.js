@@ -322,6 +322,7 @@ class App {
       }
     this.match = m;
     this.stage.scene.add(m.group);
+    this.stage.probe(m.arena, m.group);
     m.life = new Life(this, m);
     this.staff?.clear();
     this.staff = new Workers(this, m);

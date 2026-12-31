@@ -9,6 +9,9 @@ import { Animator, clamp, lerp } from './anim.js';
 import { teams, logo, nick, abbr, city } from './data.js';
 import { ringAt, ringLen, TIERS, SECTIONS, PORTS, PORT_W, SKY } from './ring.js';
 import { concourse } from './concourse.js';
+import { woodSurface, ballSurface } from './surface.js';
+import { kit, tunnelTex } from './kit.js';
+import { Air, shaftMat } from './air.js';
 import { Rafters } from './rafters.js';
 import { Partners, ad, mark, arenaName, partners } from './sponsors.js';
 
@@ -424,7 +427,16 @@ function crowdGeo() {
     const b = names[SI[i * 4]],
       y = P[i * 3 + 1],
       z = P[i * 3 + 2];
-    part[i] = /head/.test(b) ? (y > 2.06 || z < 0.02 ? 3 : 0) : /neck|hand|fing|thumb|farm/.test(b) ? 0 : /thigh|shin|foot|toe|hips/.test(b) ? 2 : 1;
+    // The extra quarter marks a head, which turns to follow the ball.
+    part[i] = /head/.test(b)
+      ? y > 2.06 || z < 0.02
+        ? 3.25
+        : 0.25
+      : /neck|hand|fing|thumb|farm/.test(b)
+        ? 0
+        : /thigh|shin|foot|toe|hips/.test(b)
+          ? 2
+          : 1;
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(sit, 3));
@@ -437,6 +449,13 @@ function crowdGeo() {
   g.userData.stand = new T.BufferAttribute(pose(null, 0, true), 3);
   return g;
 }
+// Light a box as if it were rounded: its corners lean outward.
+const round = (a, b, c, x, y, z) => {
+  const l = Math.hypot(x, y * 0.7, z) || 1,
+    v = [a + (x / l) * 1.1, b + ((y * 0.7) / l) * 1.1, c + (z / l) * 1.1],
+    m = Math.hypot(...v) || 1;
+  return v.map(q => q / m);
+};
 function farGeo() {
   // very light spectator for the upper bowl
   const P = [],
@@ -452,8 +471,8 @@ function farGeo() {
       P.push(p[i] + x, p[i + 1] + y, p[i + 2] + z);
       C.push(p[i] + x, p[i + 1] + y, p[i + 2] + z);
       U.push(p[i] * (up.w || 1) + up[0], p[i + 1] * (up.h || 1) + up[1], p[i + 2] + up[2]);
-      Q.push(part);
-      N.push(n[i], n[i + 1], n[i + 2]);
+      Q.push(part + (y > 1.1 ? 0.25 : 0));
+      N.push(...round(n[i], n[i + 1], n[i + 2], p[i] / w, p[i + 1] / h, p[i + 2] / d));
     }
   };
   const u = (x, y, z, h, w) => Object.assign([x, y, z], { h, w });
@@ -543,8 +562,8 @@ function tinyGeo() {
         P.push(a, Y[j], c);
         U.push(a, Y[j] + up, c);
         // Hair on top and behind, a face in front.
-        Q.push(part === 0 && n[2] < 0 ? 3 : part);
-        N.push(...n);
+        Q.push((part === 0 && n[2] < 0 ? 3 : part) + (y > 1.1 ? 0.25 : 0));
+        N.push(...round(...n, i - 0.5, j - 0.5, k - 0.5));
       }
       I.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
@@ -574,18 +593,23 @@ function crowdMat(U) {
       .replace(
         '#include <common>',
         `#include <common>
-      attribute vec3 aClap,aUp;attribute float aPart;attribute vec3 iShirt,iSkin,iPants,iHair;attribute vec4 iFx;uniform float uT,uEx,uWave,uHome,uHL;varying vec3 vCol;`,
+      attribute vec3 aClap,aUp;attribute float aPart;attribute vec3 iShirt,iSkin,iPants,iHair;attribute vec4 iFx;uniform float uT,uEx,uWave,uHome,uHL,uPre,uR;uniform vec3 uBall,uFrom;varying vec3 vCol;`,
       )
       .replace(
         '#include <begin_vertex>',
-        `float sd=iFx.x;float fan=iFx.y>.5?uHome:-uHome;float ex=clamp(uEx+fan*.5,0.,1.3);
+        `float sd=iFx.x;float fan=iFx.y>.5?uHome:-uHome;vec3 me=instanceMatrix[3].xyz;
+        // A roar starts at the play and runs up the stands from there.
+        float ex=clamp(mix(uPre,uEx,smoothstep(uR+1.,uR-5.,distance(me.xz,uFrom.xz)+me.y*.8+sd*4.))+fan*.5,0.,1.3);
         float th=.35+.6*fract(sd*7.13);float up=smoothstep(th-.06,th+.12,ex+.05*sin(uT*.7+sd*40.));float w=abs(fract(iFx.z-uWave+.5)-.5);up=max(up,uWave>=0.?1.-smoothstep(.02,.055,w):0.);
         // Whoever sits right in front of the lens keeps their arms down.
         up*=smoothstep(2.2,4.2,distance(cameraPosition,(modelMatrix*instanceMatrix*vec4(0.,1.,0.,1.)).xyz));
         float cl=smoothstep(th*.55,th*.55+.12,ex)*(1.-up)*(.5+.5*sin(uT*(13.+sd*5.)+sd*60.));
         vec3 transformed=mix(position,aClap,cl);vec3 pu=aUp;pu.x+=sin(uT*(5.+sd*3.)+sd*30.)*.07*smoothstep(1.3,2.,pu.y);pu.y+=abs(sin(uT*(6.+sd*3.)+sd*50.))*.09*step(1.,ex);transformed=mix(transformed,pu,up);
         transformed.x+=sin(uT*.6+sd*70.)*.018*step(.8,position.y);
-        vCol=aPart<.5?iSkin:aPart<1.5?iShirt:aPart<2.5?iPants:iHair;if(uHL>=0.)vCol*=abs(iFx.w-uHL)<.5?1.7:.35;`,
+        // Eyes on the ball: heads turn all the way, shoulders some of it.
+        vec3 lb=transpose(mat3(instanceMatrix))*(uBall-me);float yaw=clamp(atan(lb.x,lb.z)+sin(uT*.35+sd*90.)*.12,-1.15,1.15)*(sd>.93?-.35:1.);
+        float hd=step(.1,fract(aPart));yaw*=mix(.22*smoothstep(.55,.95,position.y),.85,hd);float cy=cos(yaw),sy=sin(yaw);transformed.xz=mat2(cy,-sy,sy,cy)*transformed.xz;
+        vCol=aPart<.5?iSkin:aPart<1.5?iShirt:aPart<2.5?iPants:iHair;vCol*=mix(.6,1.06,smoothstep(.25,.95,position.y));if(uHL>=0.)vCol*=abs(iFx.w-uHL)<.5?1.7:.35;`,
       );
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCol;uniform float uCL;')
@@ -601,7 +625,18 @@ export class Arena {
     this.color = color;
     this.q = quality;
     this.t = 0;
-    this.U = { uT: { value: 0 }, uEx: { value: 0.2 }, uWave: { value: -1 }, uHome: { value: 0 }, uHL: { value: -1 }, uCL: { value: 0.95 } };
+    this.U = {
+      uT: { value: 0 },
+      uEx: { value: 0.2 },
+      uWave: { value: -1 },
+      uHome: { value: 0 },
+      uHL: { value: -1 },
+      uCL: { value: 0.95 },
+      uPre: { value: 0.2 },
+      uR: { value: 99 },
+      uBall: { value: new T.Vector3(0, 1.5, 0) },
+      uFrom: { value: new T.Vector3() },
+    };
     this.ex = 0.2;
     this.exT = 0.2;
     const high = quality === 'high',
@@ -611,6 +646,7 @@ export class Arena {
     tex.anisotropy = 16;
     this.floorTex = tex;
     const fm = (this.floorMat = new T.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0, envMapIntensity: 0.6 }));
+    if (!low) woodSurface(fm, 32, 19);
     this.RU = mirrorU();
     mirror(fm, this.RU);
     this.hallRU = mirrorU();
@@ -630,6 +666,8 @@ export class Arena {
     this._jumbo();
     this._sideline();
     this._roof(low);
+    kit(this, low);
+    this.air = new Air(this);
     this.home = nick(team) + '  ' + logo(teams[team][0]) + '  ' + arenaName(team);
     this.partners = new Partners(this);
     this._leds();
@@ -752,7 +790,7 @@ export class Arena {
     band(-0.06, 0.02, 0.92, new T.MeshLambertMaterial({ color: 0x20262f, side: T.BackSide }), 1, [...Array(SECTIONS).keys()], 0.62);
     concourse(this, band, low);
     // tunnels in the two far corners
-    const dark = new T.MeshBasicMaterial({ color: 0x020305 }),
+    const dark = new T.MeshBasicMaterial({ map: tunnelTex(this.color, nick(this.team).toUpperCase()), color: 0xb8b8b8 }),
       frame = new T.MeshBasicMaterial({ color: this.color });
     for (const s of [-1, 1]) {
       const [px, pz, a] = ringAt(-0.12, 0.5 + s * 0.145),
@@ -868,15 +906,53 @@ export class Arena {
       this.group.add(mesh);
       this.crowds.push(mesh);
     });
+    if (q !== 'low') this._towels(this.crowds[0].userData.L, q === 'high' ? 420 : 200);
     this.leavers = new Leavers(this, this.crowds, this.crowds[0].geometry, this.U, { high: 48, med: 34, low: 16 }[q]);
     this.twink = twinkles(order[0].slice(0, 900).concat(order[1].slice(0, 1500)), { high: 700, med: 420, low: 200 }[q]);
     this.group.add(this.twink);
   }
   setFill(f) {
     this.fill = f;
+    if (this.towelFill) this.towelFill.value = clamp(f * 1.12);
     this.leavers.clear();
     this.crowds.forEach((m, i) => (m.count = this.head(m, i, f)));
     this.twink.material.uniforms.fill.value = f;
+  }
+  // Rally towels, swung overhead by some of the home fans whenever they are on their feet.
+  _towels(L, n) {
+    const g = new T.PlaneGeometry(0.44, 0.27, 6, 1).translate(0.24, 0, 0),
+      A = [],
+      M = new T.Matrix4(),
+      F = [],
+      mesh = this.crowds[0],
+      fx = mesh.geometry.attributes.iFx;
+    for (let i = 0; i < L.length && A.length < n; i++) if (fx.getY(i) && (fx.getX(i) * 7.77) % 1 < 0.42) A.push(i);
+    const m = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide }),
+      o = new T.InstancedMesh(g, m, A.length),
+      c = new T.Color();
+    A.forEach((k, i) => {
+      mesh.getMatrixAt(k, M);
+      o.setMatrixAt(i, M);
+      o.setColorAt(i, c.setHex(i % 3 ? 0xf6f6f6 : this.color));
+      F.push(fx.getX(k), L[k].occupied, L[k].u, 0);
+    });
+    g.setAttribute('iFx', new T.InstancedBufferAttribute(new Float32Array(F), 4));
+    this.towelFill = { value: 1 };
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, this.U, { uFill: this.towelFill });
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 iFx;uniform float uT,uEx,uHome,uPre,uR,uFill;uniform vec3 uFrom;')
+        .replace(
+          '#include <begin_vertex>',
+          `vec3 me=instanceMatrix[3].xyz;float sd=iFx.x;
+          float ex=clamp(mix(uPre,uEx,smoothstep(uR+1.,uR-5.,distance(me.xz,uFrom.xz)+me.y*.8+sd*4.))+uHome*.5,0.,1.3);
+          float th=.35+.6*fract(sd*7.13);float on=smoothstep(th+.04,th+.14,ex)*step(iFx.y,uFill)*smoothstep(3.,5.,distance(cameraPosition,(modelMatrix*instanceMatrix*vec4(0.,1.,0.,1.)).xyz));
+          float a=uT*(8.+sd*4.)+sd*50.-position.x*1.7;vec3 transformed=vec3(cos(a)*position.x,position.y*.8+sin(a*2.+position.x*9.)*.05*position.x-position.x*.12,sin(a)*position.x)*on+vec3(.2,1.98,.05);if(on<.02)transformed=vec3(0.);`,
+        );
+    };
+    o.frustumCulled = false;
+    this.towels = o;
+    this.group.add(o);
   }
   head(m, i, f) {
     return Math.floor(m.userData.max * clamp(m.userData.ti ? (f - 0.15) / 0.85 : f * 1.12));
@@ -884,6 +960,7 @@ export class Arena {
   // Fewer people than before: each one stands up and walks out, as many at a time as there is room for.
   empty(f, seen) {
     this.fill = f;
+    if (this.towelFill) this.towelFill.value = clamp(f * 1.12);
     this.twink.material.uniforms.fill.value = f;
     this.crowds.forEach((m, i) => {
       const n = Math.min(m.count, this.head(m, i, f));
@@ -1123,17 +1200,7 @@ export class Arena {
     const bg = new T.CylinderGeometry(0.18, 1.7, 20, 24, 1, true);
     bg.translate(0, -10, 0);
     for (let i = 0; i < 6; i++) {
-      const mt = new T.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: T.DoubleSide,
-          blending: T.AdditiveBlending,
-          uniforms: { c: { value: new T.Color(i % 2 ? 0xffffff : this.color) }, k: { value: 0 } },
-          vertexShader:
-            'varying float h;varying vec3 n,v;void main(){h=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-          fragmentShader:
-            'varying float h;varying vec3 n,v;uniform vec3 c;uniform float k;void main(){float f=pow(abs(dot(n,v)),2.);gl_FragColor=vec4(c*k*f*(.04+.5*h*h),1.);}',
-        }),
+      const mt = shaftMat(i % 2 ? 0xffffff : this.color, this.U.uT),
         b = new T.Mesh(bg, mt);
       b.position.set(-12.5 + i * 5, 21.5, i % 2 ? 10 : -10);
       b.visible = false;
@@ -1144,6 +1211,11 @@ export class Arena {
   cheer(level, hold = 2.2, home = 0) {
     level *= this.loud ?? 1;
     if (level > 0.95) this.snapT = 1.6;
+    if (level > this.ex + 0.3) {
+      this.U.uPre.value = this.ex;
+      this.U.uR.value = 0;
+      this.U.uFrom.value.copy(this.U.uBall.value);
+    }
     this.exT = Math.max(this.exT, level);
     this.hold = Math.max(this.hold || 0, hold);
     this.U.uHome.value = home;
@@ -1164,6 +1236,8 @@ export class Arena {
     if ((this.hold = (this.hold || 0) - dt) < 0) this.exT = lerp(this.exT, this.base ?? 0.22, Math.min(1, dt * 0.8));
     this.ex += (this.exT - this.ex) * Math.min(1, dt * 3.5);
     this.U.uEx.value = this.ex;
+    this.U.uR.value = Math.min(99, this.U.uR.value + dt * 34);
+    this.air.tick(dt, this.spotK || 0);
     this.snapT = Math.max(0, (this.snapT || 0) - dt);
     this.phk = lerp(this.phk || 0, this.phones || 0, Math.min(1, dt * 1.2));
     {
@@ -1187,16 +1261,18 @@ export class Arena {
     const k = this.spotK || 0;
     this.beams.forEach((b, i) => {
       b.visible = k > 0.01;
-      if (!b.visible) return;
+      if (!b.visible) return this.air.pool(i, b.position, 0, 0, false);
       b.material.uniforms.k.value = k;
       const a = this.t * (0.6 + i * 0.13) + i,
         tx = this.spotT ? this.spotT.x : Math.sin(a) * 9,
         tz = this.spotT ? this.spotT.z : Math.cos(a * 1.3) * 5;
       b.lookAt(tx, 0, tz);
       b.rotateX(-PI / 2);
+      this.air.pool(i, b.position, tx, tz, true);
     });
   }
   dispose() {
+    this.floorMat.normalMap?.dispose();
     this.group.removeFromParent();
     this.group.traverse(o => {
       o.geometry?.dispose();
@@ -1240,33 +1316,38 @@ export function makeBall(r = 0.121) {
       x.fill();
     }
     x.strokeStyle = '#17110d';
-    x.lineWidth = 9;
-    x.beginPath();
-    x.moveTo(0, 256);
-    x.lineTo(1024, 256);
-    x.stroke();
-    for (const k of [0, 512, 1024]) {
-      x.beginPath();
-      x.moveTo(k, 0);
-      x.lineTo(k, 512);
-      x.stroke();
-    }
-    for (const k of [256, 768])
-      for (const s of [-1, 1]) {
-        x.beginPath();
-        for (let i = 0; i <= 40; i++) {
-          const v = (i / 40) * 512;
-          x.lineTo(k + s * (150 - 100 * Math.sin((i / 40) * PI) ** 2 * 0.9), v);
-        }
-        x.stroke();
-      }
+    seams(x);
     ballTex = ctex(c);
+    ballTex.wrapS = T.RepeatWrapping;
   }
-  const b = new T.Mesh(
-    new T.SphereGeometry(r, 40, 28),
-    new T.MeshStandardMaterial({ map: ballTex, roughness: 0.62, bumpMap: ballTex, bumpScale: 0.6 }),
-  );
+  const bump = ballSurface(seams),
+    b = new T.Mesh(
+      new T.SphereGeometry(r, 64, 44),
+      new T.MeshStandardMaterial({ map: ballTex, roughness: 0.56, bumpMap: bump, bumpScale: 1.6, envMapIntensity: 0.9 }),
+    );
   b.castShadow = true;
   b.layers.enable(1);
   return b;
+}
+function seams(x) {
+  x.lineWidth = 9;
+  x.beginPath();
+  x.moveTo(0, 256);
+  x.lineTo(1024, 256);
+  x.stroke();
+  for (const k of [0, 512, 1024]) {
+    x.beginPath();
+    x.moveTo(k, 0);
+    x.lineTo(k, 512);
+    x.stroke();
+  }
+  for (const k of [256, 768])
+    for (const s of [-1, 1]) {
+      x.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const v = (i / 40) * 512;
+        x.lineTo(k + s * (150 - 100 * Math.sin((i / 40) * PI) ** 2 * 0.9), v);
+      }
+      x.stroke();
+    }
 }

@@ -120,6 +120,10 @@ Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 - `moves.js`: the dribble moves, who has which signature dunk, and how the stick picks a move.
 - `cords.js`: the net, as a mesh of cords pushed about by the ball. (`net.js` is the online connection.)
 - `comms.js`: play-by-play, analyst and PA lines, spoken by the device's own voices.
+- `surface.js`: planks, ball leather and sweat, and the finer meshes for the ten on the floor (High).
+- `kit.js`: modular arena parts (trusses, catwalk, speakers, rails, tunnels), merged into a few meshes.
+- `air.js`: light shafts, drifting dust, sweat, floor dust and confetti. `Stage.probe` in `render.js`
+  takes the arena's reflections from the arena itself; `dofPass` in `post.js` is the replay lens.
 - `haptics.js`: named vibration patterns for phones and controllers. `audio.js`: every sound is
   synthesized; the `mute` slot silences all of it at once.
 - `net.js`, `link.js`, `pad/`: phones as controllers. `pad/` builds to

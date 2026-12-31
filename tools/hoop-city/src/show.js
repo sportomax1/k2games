@@ -4,6 +4,7 @@ import * as T from 'three';
 import { teams, abbr, hoops } from './data.js';
 import { clamp, lerp } from './anim.js';
 import { HEAT, heat } from './ballfx.js';
+import { confetti } from './air.js';
 
 const V = new T.Vector3();
 
@@ -404,42 +405,18 @@ export const showMixin = {
   },
   party() {
     if (this.confetti) return;
-    const n = this.q === 'low' ? 160 : 520,
-      g = new T.InstancedMesh(new T.PlaneGeometry(0.09, 0.06), new T.MeshBasicMaterial({ side: T.DoubleSide }), n),
-      P = [...Array(n)].map(() => [
-        (Math.random() - 0.5) * 26,
-        9 + Math.random() * 9,
-        (Math.random() - 0.5) * 15,
-        Math.random() * 6,
-        1 + Math.random() * 1.6,
-      ]),
-      M = new T.Matrix4(),
-      E = new T.Euler(),
-      Q = new T.Quaternion(),
-      col = [0xffffff, 0xffd34d, this.match.arena.color];
-    P.forEach((_, i) => g.setColorAt(i, new T.Color(col[i % 3])));
-    g.frustumCulled = false;
-    const grp = this.match.group;
-    grp.add(g);
-    let t = 0;
-    this.confetti = dt => {
-      t += dt;
-      P.forEach((p, i) => {
-        if (p[1] > 0.02) {
-          p[1] -= p[4] * dt;
-          p[0] += Math.sin(t * 2 + p[3]) * dt * 0.6;
-        }
-        E.set(p[1] > 0.03 ? t * 3 + p[3] : Math.PI / 2, p[3] + (p[1] > 0.03 ? t * 2 : 0), 0);
-        Q.setFromEuler(E);
-        M.compose(V.set(p[0], Math.max(0.02, p[1]), p[2]), Q, new T.Vector3(1, 1, 1));
-        g.setMatrixAt(i, M);
-      });
-      g.instanceMatrix.needsUpdate = true;
-      if (t > 26 || this.match?.group !== grp) {
+    const g = confetti([0xffffff, 0xffffff, 0xffc93c, this.match.arena.color], this.q),
+      grp = this.match.group,
+      end = () => {
         g.removeFromParent();
         g.geometry.dispose();
+        g.material.dispose();
         this.confetti = null;
-      }
+      };
+    grp.add(g);
+    this.confetti = dt => {
+      g.material.uniforms.t.value += dt;
+      if (g.material.uniforms.t.value > 45 || this.match?.group !== grp) end();
     };
   },
 };

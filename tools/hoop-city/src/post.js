@@ -32,6 +32,21 @@ export const aoBlur = pass =>
     { t: { value: null }, d: { value: null }, iP: { value: new T.Matrix4() }, px: { value: new T.Vector2() } },
   );
 
+// Depth of field at half size. F: how far away it is sharp. The blur is kept in alpha, so the
+// last pass knows how much of it to use.
+export const dofPass = pass =>
+  pass(
+    HEAD.replace('varying vec2 v;', '') +
+      `uniform sampler2D t;uniform float F;uniform vec2 a;
+    float coc(vec2 u){float z=max(.3,-lin(u));return clamp((abs(1./z-1./F)-.022)*3.6,0.,1.);}
+    void main(){float me=coc(v),far=max(.3,-lin(v)),k=me,w=1.;vec3 s=min(texture2D(t,v).rgb,vec3(9.));
+      for(int i=1;i<30;i++){float f=sqrt(float(i)/30.),g=float(i)*2.39996;vec2 u=v+vec2(cos(g),sin(g))*a*f*.0135;float c=coc(u);
+        // Something sharp behind never bleeds onto what is in front, and the other way about.
+        float q=smoothstep(f-.12,f+.06,-lin(u)>far+.4?min(c,me):c);s+=min(texture2D(t,u).rgb,vec3(9.))*q;k+=c*q;w+=q;}
+      gl_FragColor=vec4(s/w,max(me,k/w));}`,
+    { t: { value: null }, d: { value: null }, iP: { value: new T.Matrix4() }, F: { value: 6 }, a: { value: new T.Vector2(1, 1) } },
+  );
+
 // Give a floor material a mirror image of what stands on it. RU: the uniforms the stage fills in
 // (see Stage.reflect). k0 straight down, k1 more at a grazing angle.
 export const mirrorU = () => ({ uRef: { value: null }, uRM: { value: new T.Matrix4() }, uRk: { value: 0 } });
@@ -46,7 +61,7 @@ export function mirror(m, RU, k0 = 0.24, k1 = 0.55, soft = 1) {
       .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular*=.06;')
       .replace(
         '#include <opaque_fragment>',
-        `if(uRk>0.){vec2 ru=vRf.xy/vRf.w;vec3 rc=vec3(0.);float rw=0.;for(int i=-2;i<=2;i++)for(int j=-1;j<=1;j++){vec2 o=vec2(float(j)*.0016,float(i)*.0034)*${soft.toFixed(2)};vec4 rs=texture2D(uRef,ru+o);rc+=min(rs.rgb,vec3(6.));rw+=1.;}rc/=rw;float fr=${k0.toFixed(3)}+${k1.toFixed(3)}*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight=mix(outgoingLight,rc+outgoingLight*.55,fr*uRk);}\n#include <opaque_fragment>`,
+        `if(uRk>0.){vec2 ru=vRf.xy/vRf.w+(normal-nonPerturbedNormal).xy*vec2(.035,.06);vec3 rc=vec3(0.);float rw=0.;for(int i=-2;i<=2;i++)for(int j=-1;j<=1;j++){vec2 o=vec2(float(j)*.0016,float(i)*.0034)*${soft.toFixed(2)};vec4 rs=texture2D(uRef,ru+o);rc+=min(rs.rgb,vec3(6.));rw+=1.;}rc/=rw;float fr=${k0.toFixed(3)}+${k1.toFixed(3)}*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight=mix(outgoingLight,rc+outgoingLight*.55,fr*uRk);}\n#include <opaque_fragment>`,
       );
   };
   m.customProgramCacheKey = () => `mirror${k0}_${k1}_${soft}`;

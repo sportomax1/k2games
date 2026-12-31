@@ -1520,7 +1520,9 @@ export class Animator {
       side = v > 0.1 ? Math.abs(this.vx) / v : 0,
       def = this.stance === 'def';
     const back = this.vz < -0.3 ? 1 : 0,
-      br = sin(this.t * 1.7);
+      // Out of breath: faster, deeper, from the shoulders.
+      tired = this.tired || 0,
+      br = sin((this.air = (this.air || 0) + dt * (1.7 + tired * 3.4))) * (1 + tired * 2.6);
     // ---- locomotion
     let Tc = lerp(1.08, 0.6, clamp(v / 7)),
       D = lerp(0.64, 0.27, clamp((v - 0.8) / 5.6));
@@ -1571,7 +1573,7 @@ export class Animator {
     p.sx = 0.02 + br * 0.008 + lerp(0, 0.16, run) * Math.max(0, dz) - 0.06 * back;
     p.sy = -c1 * 0.24 * amp * dz;
     p.sz = -dx * 0.1 * run - s1 * 0.03 * act;
-    p.cl = p.cr = br * 0.01;
+    p.cl = p.cr = br * 0.01 + tired * br * 0.012;
     const sw = c1 * lerp(0.42, 0.95, run) * act * clamp(v / 1.2) * (0.35 + 0.65 * Math.abs(dz)) * Math.sign(dz || 1);
     // Weight goes into the push: lean into a start, sit back to brake, bank through a turn.
     const [ax, az] = this.acc,
