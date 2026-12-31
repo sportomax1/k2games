@@ -168,8 +168,9 @@ export class Audio {
   }
   // ---- walking around and handling things
   // hard: a bare floor (court, concourse), else carpet or grass.
-  step(run, hard = 1) {
-    this.burst(hard ? 420 + Math.random() * 160 : 240, 1.1, 0.055, run ? 0.13 : 0.075, { rate: 1.2 });
+  // Left and right foot do not sound the same.
+  step(run, hard = 1, left = 0) {
+    this.burst((hard ? 420 + Math.random() * 160 : 240) * (left ? 0.86 : 1.06), 1.1, 0.055, run ? 0.13 : 0.075, { rate: 1.2 });
     if (hard) this.burst(2600, 1.5, 0.018, 0.03);
   }
   door() {

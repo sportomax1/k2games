@@ -135,6 +135,13 @@ export class Calls extends World {
   }
   done(n) {
     if (!this.f.includes(n)) return;
+    // Right the first time, in good time, and people remember your name.
+    const neat = !n.slips && n.t > 0.6;
+    this.neat = neat ? (this.neat || 0) + 1 : 0;
+    if (this.neat && this.neat % 3 === 0) {
+      this.pts += 12;
+      this.ui.big('Three in a row, first try', 'Word gets around', 1200);
+    }
     this.hit(n.yes || 'Sorted', 10 + Math.round(n.t * 9));
     n.won?.(n);
     n.who.forEach(a => a.play('jumpjoy'));
@@ -247,8 +254,21 @@ export class Calls extends World {
     const me = ringOf(this.x, this.z).u;
     n.dir ??= wr((c.u - me) * SECTIONS) > 0 ? 1 : -1;
     n.ranT = (n.ranT || 0) + (n.seen ? dt : 0);
-    if (n.seen) B.go(place(n.p.lv, n.p.o + Math.sin(this.t * 1.7) * 1.3, c.u * SECTIONS + n.dir * 0.9), Math.max(3.6, 5.6 - n.ranT * 0.1), dt);
+    if (n.seen)
+      B.go(
+        place(n.p.lv, n.p.o + Math.sin(this.t * 1.7) * 1.3, c.u * SECTIONS + n.dir * 0.9),
+        n.slow > 0 ? 1.6 : Math.max(3.6, 5.6 - n.ranT * 0.1),
+        dt,
+      );
     else B.go(B.p, 1, dt);
+    // Close enough and they feel it: a stumble you can use.
+    if (d < 3 && !n.trip && n.ranT > 2.5) {
+      n.trip = 1;
+      n.slow = 1.1;
+      this.ui.toast('They stumble. Now!', 'good');
+      this.au.tone(180, 0.2, { v: 0.12 });
+    }
+    n.slow = (n.slow || 0) - dt;
     if (d < 1.15 && !this.v) {
       this.act('point', 0.8);
       B.a.play('handsup');
@@ -382,8 +402,8 @@ export class Beat extends Calls {
       at: no % 2 ? ['up', UP, this.by(1) + 0.4] : ['hall', 19, this.by(1) + 0.4],
       y: 0.8,
       prop: g => add(g, rbox(0.42, 0.5, 0.26, 0.1), M(0x2f5a8a, 0.9), 0, 0.26, 0.4),
-      label: 'Hold to scan it',
-      hold: { t: 1.7, at: 0.78, w: 0.08, pose: 'wand' },
+      label: 'Scan it',
+      game: { k: 'aim', title: 'Keep the scanner on the bag, slowly', icon: '📟', hold: 1.8, pose: 'wand' },
       yes: 'Just homework. Off to lost and found',
       no: 'The reading was not clear',
     };
@@ -451,8 +471,8 @@ export class AisleRun extends Calls {
         name: 'Phone lost under a seat',
         at: no % 2 ? ['bowl', 4.3, a] : ['up', 18.6, a],
         who: [30 + no],
-        label: 'Hold to shine a light',
-        hold: { t: 1.6, at: 0.82, w: 0.09, pose: 'wand' },
+        label: 'Shine a light',
+        game: { k: 'aim', title: 'Sweep the light until it glints', icon: '🔦', hold: 1.2, pose: 'wand' },
         yes: 'Found it. Barely a scratch',
         no: 'Nothing there',
       };
@@ -498,6 +518,12 @@ const MENU = [
   ['🥜', 'Peanuts', 'popcorn'],
 ];
 export class Vendor extends Calls {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const n = this.next;
+    if (!this.mini && !this.work && !this.v && n && this.tray !== n.food && this.stock[n.food] && P.ready(0.5)) this.ready1();
+    return false;
+  }
   setup() {
     this.start(
       castOf(this.app, 'vendor').a,
@@ -655,6 +681,13 @@ export class Vendor extends Calls {
   sold(f) {
     this.stock[f]--;
     this.cash += [8, 6, 7, 5][f];
+    // One sale next to another: the whole section starts waving.
+    if (this.t - (this.lastS ?? -99) < 14) {
+      this.cash += 2;
+      this.pts += 5;
+      this.ui.toast('That section is hungry: +$2', 'good');
+    }
+    this.lastS = this.t;
     this.act('serve', 0.5);
   }
   want() {
@@ -735,8 +768,8 @@ export class Owner extends Calls {
         icon: '📞',
         name: 'Trade call. Find a quiet spot',
         at: ['up', 28.6, a],
-        label: 'Hold to talk it over',
-        hold: { t: 2.1, at: 0.84, w: 0.07, pose: 'phone' },
+        label: 'Take the call',
+        game: { k: 'aim', title: 'Keep the deal in the sweet spot', icon: '📈', hold: 2.2, pose: 'phone' },
         yes: 'Good talk. The deal stays open',
         no: 'You showed your hand',
       };
@@ -820,8 +853,8 @@ export class MeetGreet extends Calls {
         name: 'Family photo',
         at,
         who: [{ o: 170 + no, x: -0.7, z: 0.9 }, kid(1, 0, 'jumpjoy'), { o: 180 + no, x: 0.7, z: 0.9 }],
-        label: 'Hold the pose',
-        hold: { t: 1.5, at: 0.8, w: 0.1, pose: 'flex', done: (q, ok) => ok && this.au.tone(1300, 0.05, { v: 0.2 }) },
+        label: 'Strike a pose',
+        game: { k: 'time', title: 'A new pose for every flash', label: 'Pose', n: 3, pose: 'flex' },
         yes: 'One for the fridge',
         no: 'Somebody blinked',
       };
@@ -905,8 +938,8 @@ export class Memories extends Calls {
         icon: '🤳',
         name: 'Selfie with the view',
         at: ['up', 22.8, a],
-        label: 'Hold still for a selfie',
-        hold: { t: 1.5, at: 0.82, w: 0.09, pose: 'phone' },
+        label: 'Take a selfie',
+        game: { k: 'aim', title: 'Arm out, keep yourself in the frame', icon: '🤳', hold: 1.5, pose: 'phone' },
         yes: 'New lock screen',
         no: 'Blurry',
         keep: 'Selfie',
@@ -976,7 +1009,19 @@ export class Memories extends Calls {
         keep: 'The song',
       },
     }[k];
-    return { ...c, won: () => this.kept.push(c.keep) };
+    return {
+      ...c,
+      won: () => {
+        this.kept.push(c.keep);
+        // A different one every time makes a full scrapbook.
+        const n = new Set(this.kept).size;
+        if (n === 4 && !this.book) {
+          this.book = 1;
+          this.pts += 20;
+          this.ui.big('Scrapbook full', 'Four different memories', 1400);
+        }
+      },
+    };
   }
   scrap(n) {
     MeetGreet.prototype.scrap.call(this, n);
@@ -1066,7 +1111,7 @@ export class March extends Calls {
         at,
         who,
         label: 'Hold the note',
-        hold: { t: 2.4, at: 0.88, w: 0.07, pose: 'brass' },
+        game: { k: 'aim', title: 'Keep the note steady', icon: '🎵', hold: 2, pose: 'brass' },
         yes: 'Held to the very end',
         no: 'You ran out of breath',
       },

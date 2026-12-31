@@ -365,7 +365,7 @@ export const menusMixin = {
       onclick: () => {
         if (pick) return (pick(k), close());
         if (!day) return this.beginDay(o.control === 'one' ? 'player' : 'team', 'live1', { quick: 1 });
-        k === 'practice' ? this.practice() : this.beginDay(k, 'pre');
+        k === 'practice' ? this.practice() : this.beginDay(k, 'setup');
       },
     });
     // A new matchup needs its clubs and arena built before anyone wears the kit.
@@ -774,6 +774,7 @@ export const menusMixin = {
         h('h3', {}, 'Shooting and control'),
         hoops(this.day?.role) && !this.day.event ? (this.day.role === 'player' ? this.slotRow(o) : null) : this.controlRow(o),
         tg('quick', 'Quick shoot', 'One tap shoots, no timing'),
+        tg('autoD', 'Auto-defense', 'Let go of the stick on defense and your player guards, contests and steals'),
         tg('manualFT', 'Shoot my own free throws'),
         tg('meter', 'Shot meter'),
         row(
@@ -1291,6 +1292,28 @@ export const menusMixin = {
                 SKIP[this.phase] || 'Skip ahead',
                 then(() => this.next()),
               )
+            : null,
+        ]),
+        head('Lend a hand', [
+          this.pilot.can
+            ? item(
+                this.pilot.on ? 'Autopilot: on' : 'Autopilot: off',
+                then(() => this.pilot.toggle()),
+              )
+            : null,
+          s && !this.room && !this.day.two
+            ? item(`Speed: ${this.speed}×`, e => {
+                const b = e.currentTarget;
+                this.fastToggle();
+                b.textContent = `Speed: ${this.speed}×`;
+              })
+            : null,
+          court && s.role !== 'coach'
+            ? item(this.opt.autoD ? 'Auto-defense: on' : 'Auto-defense: off', e => {
+                const b = e.currentTarget;
+                this.autoDToggle();
+                b.textContent = this.opt.autoD ? 'Auto-defense: on' : 'Auto-defense: off';
+              })
             : null,
         ]),
         head('Options', [

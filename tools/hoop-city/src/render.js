@@ -100,6 +100,10 @@ export class Stage {
     return e;
   }
   // The court has broadcast lighting; indoor sets use a softer front key.
+  // How far up the house lights are, 0 to 1.
+  house(v) {
+    this.r.toneMappingExposure = 0.42 + 0.58 * v;
+  }
   venue(on, size = 34) {
     // Shadows as sharp as the place allows: small rooms get the whole map.
     this.room = on ? clamp(size / 2 + 1.5, 7, 17) : 0;

@@ -198,6 +198,13 @@ export class Sim {
     const i = this.idx(p);
     return this.humans.find(c => (c.i ?? (c.t === p.t ? this.S[c.k] : -1)) === i);
   }
+  // Who is really steering this player now. Nobody, while the autopilot plays or while
+  // auto-defense guards for you: it steps in when you let go of the stick without the ball.
+  drives(p) {
+    if (this.autopilot) return null;
+    const c = this.human(p);
+    return c && this.o.autoD && !this.nets && !c.n && this.S.poss !== p.t && this.S.t - (this.inT ?? -9) > 0.45 ? null : c;
+  }
   // Locked to one spot in the lineup: control never moves to a teammate.
   get lock() {
     return this.o.lock != null && !this.p2 ? this.o.lock : null;
@@ -558,7 +565,7 @@ export class Sim {
             !q.act &&
             q.stun <= 0 &&
             q.y < 0.05 &&
-            !this.human(q) &&
+            !this.drives(q) &&
             (q.x - p.x) * D < -0.25 &&
             hyp(q.x - p.x, q.z - p.z) < 3.4 &&
             hyp(q.vx, q.vz) > 2.6 &&
@@ -574,7 +581,7 @@ export class Sim {
     // The two nearest defenders challenge; the rest hold their ground and box out.
     const near = S.pl.filter(q => q.t !== p.t).sort((a, c) => hyp(a.x - p.x, a.z - p.z) - hyp(c.x - p.x, c.z - p.z));
     for (const q of near.slice(0, 2))
-      if (!this.human(q)) {
+      if (!this.drives(q)) {
         const dd = hyp(q.x - p.x, q.z - p.z),
           R = this.R(q);
         if (dd < (q === near[0] ? 2.6 : 1.7) && !q.act && q.y < 0.05)
@@ -1224,6 +1231,24 @@ export class Sim {
       b = S.ball;
     S.t += dt;
     S.ph += dt;
+    if (hyp(this.inp.x, this.inp.z) > 0.2) this.inT = S.t;
+    // Running the whole team, auto-defense keeps you on whoever is nearest the ball.
+    else if (
+      this.o.autoD &&
+      !this.nets &&
+      !this.autopilot &&
+      this.lock == null &&
+      this.user.on &&
+      S.phase === 'live' &&
+      S.poss === 1 &&
+      S.t - (this.swT || 0) > 1.2
+    ) {
+      this.swT = S.t;
+      const c = this.humans[0],
+        D = q => hyp(q.x - b.x, q.z - b.z),
+        q = S.pl.filter(q => !q.t && (S.pl[S.active] === q || !this.human(q))).sort((x, y) => D(x) - D(y))[0];
+      if (c && q && D(q) + 1 < D(S.pl[S.active])) this.take(c, this.idx(q));
+    }
     for (const p of S.pl) {
       p.at += dt;
       p.cd = Math.max(0, p.cd - dt);
@@ -1741,7 +1766,7 @@ export class Sim {
             m = v;
             best = p;
           }
-        } else if (d < 1.7 && b.y < 3.5 && b.y > 1.9 && b.vy < 0.5 && !p.act && p.y < 0.02 && b.shotMiss && !this.human(p)) {
+        } else if (d < 1.7 && b.y < 3.5 && b.y > 1.9 && b.vy < 0.5 && !p.act && p.y < 0.02 && b.shotMiss && !this.drives(p)) {
           this.act(p, 'rebound');
           p.vy = mix(2.2, 3.4, this.R(p).vertical / 100);
         }
@@ -1779,7 +1804,7 @@ export class Sim {
       const i = this.idx(p),
         R = this.R(p),
         rec = this.rec(p),
-        user = S.phase === 'live' && !this.autopilot ? this.human(p) : null,
+        user = S.phase === 'live' ? this.drives(p) : null,
         inp = user?.inp,
         top = this.topSpeed(p);
       let wx, wz, face;
@@ -1892,7 +1917,9 @@ export class Sim {
         p.vx = p.vz = 0;
         continue;
       }
-      const ac = (p.y > 0.03 ? 2 : mix(16, 28, R.acceleration / 100)) * dt,
+      // Planting a foot to change direction bites harder than speeding up does.
+      const cut = user && p.y < 0.03 && wx * p.vx + wz * p.vz < -4 ? 1.3 : 1,
+        ac = (p.y > 0.03 ? 2 : mix(16, 28, R.acceleration / 100) * cut) * dt,
         ax = wx - p.vx,
         az = wz - p.vz,
         al = hyp(ax, az);
@@ -1989,7 +2016,7 @@ export class Sim {
       }
     }
     for (const p of mine) {
-      const u = S.phase === 'live' && !this.autopilot && this.human(p);
+      const u = S.phase === 'live' && this.drives(p);
       p.cut = Math.max(0, (p.cut || 0) - dt);
       p.scr = Math.max(0, (p.scr || 0) - dt);
       const inPaint = Math.abs(p.z) < C.KEY && p.x * this.dir(T) > C.FT;
@@ -2087,7 +2114,7 @@ export class Sim {
     let bh = o || (b.mode === 'pass' ? S.pl[b.ps.to] : null);
     const taken = {};
     for (const p of foe) {
-      const u = S.phase === 'live' && !this.autopilot && this.human(p);
+      const u = S.phase === 'live' && this.drives(p);
       if (u) continue;
       const m = mine[p.s],
         zone = ZONES[def];

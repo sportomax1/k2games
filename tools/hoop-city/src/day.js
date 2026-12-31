@@ -39,11 +39,11 @@ export const dayMixin = {
       this.ui.root.classList.remove('home');
       this.zoom = this.opt.zoom;
       const i = PHASES.indexOf(at);
-      if (i > 1 && !extra.room) {
+      if (i > 2 && !extra.room) {
         this.day.started = 1;
         this.sim.start();
         this.skipSim('live1');
-        if (i > 3) {
+        if (i > 4) {
           this.sim.nextPeriod();
           this.skipSim('live2');
         }
@@ -68,11 +68,13 @@ export const dayMixin = {
   },
   // Arrive in a phase: brief the shift, or explain the gap and offer something useful.
   enter(k) {
+    // Not every job has something to set up.
+    if (k === 'setup' && !roles[this.day.role]?.phases.setup) k = 'pre';
     this.clearShift();
     this.phase = k;
     this.day.live = false;
     this.vibe.enter(k);
-    this.match.arena.setFill(this.day.fill * (k === 'pre' ? 0.7 : k === 'post' ? 0.8 * this.day.here : this.day.here));
+    this.match.arena.setFill(this.day.fill * (k === 'setup' ? 0 : k === 'pre' ? 0.7 : k === 'post' ? 0.8 * this.day.here : this.day.here));
     this.match.buzz = clamp((this.day.crowd || 0) * 0.3, -0.1, 0.2);
     this.lookReset();
     this.zoom = this.opt.zoom;
@@ -89,7 +91,7 @@ export const dayMixin = {
       setTimeout(() => this.ui.toast(`Attendance ${n.toLocaleString('en-US')}: ${crowdWord(this.day.fill).toLowerCase()}`), 400);
     }
     if (k === 'pre') this.poseWarmup();
-    else if (k === 'half') this.poseIdle();
+    else if (k === 'half' || k === 'setup') this.poseIdle();
     const R = roles[this.day.role];
     if (k === 'half' && this.opt.halftime === 'off' && R.phases.half && ['player', 'team', 'coach', 'referee'].includes(this.day.role))
       return this.next();
@@ -143,7 +145,9 @@ export const dayMixin = {
     const next = PHASES.slice(PHASES.indexOf(k) + 1).find(p => R.phases[p]);
     const { home, away } = this.sel;
     const score =
-      k === 'pre' ? `${city(away)} at ${city(home)}` : `${abbr(home)} ${S.score[this.match.homeT]} – ${S.score[1 - this.match.homeT]} ${abbr(away)}`;
+      k === 'pre' || k === 'setup'
+        ? `${city(away)} at ${city(home)}`
+        : `${abbr(home)} ${S.score[this.match.homeT]} – ${S.score[1 - this.match.homeT]} ${abbr(away)}`;
     const btn = (label, onclick, cls = '') => h('button.btn' + cls, { type: 'button', onclick }, label);
     const advance = () => {
       this.ui.clear();
@@ -158,6 +162,7 @@ export const dayMixin = {
           btn(next ? `Skip to ${PHASE_NAME[next].toLowerCase()}` : 'Finish the day', advance, '.cta'),
         ];
     const when = {
+      setup: 'before the doors open',
       pre: 'before the game',
       live1: 'during the first half',
       half: 'at halftime',
@@ -166,7 +171,12 @@ export const dayMixin = {
     }[k];
     let body;
     if (on) {
-      const text = BRIEF[role]?.[k] || BRIEF[role]?.[live ? 'live' : 'all'] || R.goal;
+      const text =
+        (k === 'setup' &&
+          'Nobody is here yet. The lights are half up and your side of the building is still in boxes. Put it all in place by hand; when you finish, the doors open.') ||
+        BRIEF[role]?.[k] ||
+        BRIEF[role]?.[live ? 'live' : 'all'] ||
+        R.goal;
       const goals = objectives(
         role === 'player' && k === 'half' ? 'interview' : role,
         k,
@@ -253,7 +263,7 @@ export const dayMixin = {
     if (this.arrives(role)) {
       return this.fade(() => {
         this.poseClear();
-        if (k !== 'half') this.poseWarmup();
+        if (k !== 'half' && k !== 'setup') this.poseWarmup();
         this.beginShift(new Arrive(this, role), role);
       });
     }
@@ -359,6 +369,7 @@ export const dayMixin = {
     }
     if (r?.lines && s.team) r.lines.push(['Done by coworkers', s.team]);
     if (this.room) return this.room.done(s, r);
+    const auto = this.autoShare(s, r);
     const role = s.role;
     const k = this.phase;
     const live = k.startsWith('live');
@@ -388,9 +399,9 @@ export const dayMixin = {
     const c = (this.career[role] ??= { best: 0, shifts: 0 }),
       // Nobody is good at a job the first time. A rough first go gets advice, not an F.
       learning = c.shifts < 1 && r.grade < 58,
-      dly = this.day.daily && role === this.day.role && k === 'live1' ? this.dailyDone(r.grade) : null;
-    const pb = r.grade > c.best && c.shifts > 0 && r.grade >= 58;
-    c.best = Math.max(c.best, r.grade);
+      dly = this.day.daily && role === this.day.role && k === 'live1' && !auto ? this.dailyDone(r.grade) : null;
+    const pb = !auto && r.grade > c.best && c.shifts > 0 && r.grade >= 58;
+    if (!auto) c.best = Math.max(c.best, r.grade);
     const goals =
       role === 'watch'
         ? []
@@ -408,7 +419,7 @@ export const dayMixin = {
     fresh.forEach(g => (paid[k + role + g.t] = 1));
     let paidOut = 0;
     if (fresh.length && !practice) {
-      this.setCredits(this.credits() + (paidOut = Math.round(fresh.length * 25 * (rank?.pay || 1))));
+      this.setCredits(this.credits() + (paidOut = Math.round(fresh.length * 25 * (rank?.pay || 1) * (auto ? 0.5 : 1))));
       this.totals({ objectives: fresh.length });
     }
     if (rank?.up) {
@@ -421,6 +432,8 @@ export const dayMixin = {
     if (jobs >= Object.keys(roles).length - 1) this.trophy('roles14');
     this.audio.pad(r.grade > 75 ? 2 : 0);
     if (!live && k !== 'pre') this.poseIdle();
+    // A building that is ready on time makes the first shift easier.
+    if (k === 'setup') this.day.ready = Math.round(r.grade / 20);
     if (k === 'pre') this.day.fill = clamp((this.day.turnout || 0.9) * (0.88 + (r.grade / 100) * 0.16));
     const btn = (label, onclick, cls = '', disabled = false) => h('button.btn' + cls, { type: 'button', onclick, disabled }, label);
     const again = () => {
@@ -467,6 +480,7 @@ export const dayMixin = {
             (r.lines || []).map(([a, b]) => h('div.kv', {}, h('span', {}, a), h('span', {}, String(b)))),
           ),
         ),
+        auto ? h('p', {}, 'The autopilot did most of this one: B is as high as it goes, objectives pay half, and it is not a personal best.') : null,
         learning ? h('p', {}, 'First time on this job, so no grade yet. Have another go.') : null,
         dly
           ? h(

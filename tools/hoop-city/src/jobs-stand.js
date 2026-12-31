@@ -451,6 +451,13 @@ export class Concessions extends Walk {
     if (c.o.some(q => !q[1])) return this.ui.toast('Part of the order is there');
     const v = c.o.reduce((a, q) => a + this.price[q[0]], 0);
     this.rev += v;
+    // Two tables of orders from one trip: that is how a rush gets beaten.
+    if (this.t - (this.lastS ?? -9) < 4) {
+      this.pts += 12;
+      this.rev += 2;
+      this.ui.toast('Two orders, one trip', 'good');
+    }
+    this.lastS = this.t;
     this.hit(`Order up, $${v}`, 8 + c.o.length * 3 + Math.round(c.p * 8));
     this.au.cash();
     this.leave(s, 'wave');

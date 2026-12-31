@@ -43,6 +43,20 @@ const TESTS = [
   ],
 ];
 export class Scout extends World {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const c = this.show1,
+      p = this.pro?.[this.k];
+    if (!this.live || this.sub) return false;
+    if (c) return (c.t < 3.8 && P.ready(0.6) && this.choice(c.opts.indexOf(c.k)), true);
+    if (p.n > 2 && p.filed == null && P.ready(1)) return (this.down('skill'), true);
+    // Somebody on the floor is worth more than somebody on the bench.
+    if ((p.filed != null || !this.spotOf()) && P.ready(1.5)) {
+      const i = this.pro.findIndex(q => q.filed == null && this.spotOf(q));
+      if (i >= 0 && i !== this.k) this.choice(i);
+    }
+    return false;
+  }
   setup() {
     if (!this.live) this.app.poseIdle();
     this.title = { pre: 'Pre-game workout', half: 'Work the hallway', post: 'File the report' }[this.key] || 'Watch the prospects';
@@ -188,6 +202,7 @@ export class Scout extends World {
           ['Scale', 'A 86+, B 77+, C 68+'],
         ],
         opts: GRADE,
+        best: grade4(v),
       },
       (_, i) => {
         if (i == null) return;
@@ -226,6 +241,11 @@ export class Scout extends World {
         k = c.opts[i];
       if (!k) return;
       this.show1 = null;
+      // Written down before the rival has found a pen.
+      if (k === c.k && c.t > 3.4) {
+        this.pts += 6;
+        this.ui.toast('Ahead of the other scout', 'good');
+      }
       return k === c.k ? this.jot(k, 'Noted') : this.miss(`That was ${SKILL[c.k][0].toLowerCase()}`);
     }
     if (super.choice(i) || !this.live || !this.pro[i]) return;

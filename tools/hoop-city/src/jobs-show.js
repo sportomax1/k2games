@@ -64,15 +64,14 @@ export class FanPre extends Floor {
       job('sig' + i, x, 8.55, 2.3, `Autograph: ${p.name.split(' ').pop()}`, '✍️', {
         fz: -1,
         label: () => (todo['sig' + i].ok ? null : 'Hold the pen steady'),
-        hold: () => ({
-          t: 1.5,
-          green: 1,
-          pose: 'serve',
-          tick: () => a.play('serve', {}, true),
-          stop: () => a.play('talk'),
-          done: (p2, ok) =>
-            ok ? this.done1('sig' + i, 'Signed!') : this.ui.toast(p2 > 0.9 ? 'Smudged. Try again' : 'Half a signature. Try again', 'bad'),
-        }),
+        tap: () => {
+          a.play('serve', {}, true);
+          this.quiz({ k: 'steer', title: 'Hold the card still while they sign', hold: 2 }, ok => {
+            a.a.stop();
+            a.play('talk');
+            ok ? this.done1('sig' + i, 'Signed!') : this.ui.toast('Smudged. Ask nicely for another', 'bad');
+          });
+        },
       });
     });
     const mc = mascot(K.court, K.accent || K.alt, { ...K, team: abbr(this.app.sel.home) }, this.app.sel.home);
@@ -259,8 +258,10 @@ export function halfCourt(Drill) {
       const q = this.S4[this.i];
       if (!q) return;
       if (ok) {
-        this.cash += q[3];
-        this.hit(`${q[2]}! $${q[3]}`, 20);
+        // One and done pays double, except for the big one.
+        const x2 = !this.miss1 && this.i < 3 ? 2 : 1;
+        this.cash += q[3] * x2;
+        this.hit(`${q[2]}! $${q[3] * x2}${x2 > 1 ? ', first try pays double' : ''}`, 20);
         this.m.arena.cheer(this.i === 3 ? 1.1 : 0.7, 2.5);
         if (this.i === 3) this.ui.big('FROM HALF COURT!', 'The building loses its mind');
         this.i++;
@@ -398,6 +399,9 @@ export class DJLive extends Walk {
   }
   drop() {
     const i = this.rec,
+      // Letting the old record run out makes a hole. Dropping on its beat hides the join.
+      b = this.beatT > 0 ? this.au.beat % 1 : 0.5,
+      mix = this.beatT > 0 && Math.min(b, 1 - b) < 0.2,
       [k, n, c, st, bpm] = CRATE[i],
       q = this.cue(),
       ok = k === q || (k === 'lift' && q === 'play');
@@ -409,6 +413,10 @@ export class DJLive extends Walk {
     this.au.loop(st, bpm);
     this.beatT = 5;
     if (ok) {
+      if (mix) {
+        this.pts += 8;
+        this.ui.big('In the mix', 'Dropped on the beat', 900);
+      }
       this.m.arena.cheer(0.95, 2.8);
       this.sim.shift(this.m.homeT, 0.025);
       this.hit({ defense: 'The whole bowl is chanting', celebrate: 'Perfect drop', lift: 'You can feel it lift', break: 'Smooth break' }[k]);
@@ -587,6 +595,8 @@ export class MascotLive extends Floor {
     this.ui.pinSet([{ pos: new T.Vector3(x, 2.7, z), node: this.tg.node }]);
   }
   step1() {
+    // Past two in a row on the beat, the section copies you.
+    if (this.job.n > 1) this.crowd?.forEach(a => a.play('dance1'));
     const b = (this.t * 2) % 1,
       on = Math.min(b, 1 - b) < [0.5, 0.22, 0.18][this.app.opt.level] + 0.001;
     this.act(['dance1', 'dance2', 'dance3', 'spin'][this.job.n % 4], 0.6);
@@ -600,7 +610,15 @@ export class MascotLive extends Floor {
     const J = this.job,
       a = this.me.root.rotation.y;
     this.shoot(this.x, this.z, a, 6 + p * 6);
-    if (ok) return this.win('Right into the seats');
+    if (ok) {
+      // Straight into somebody's hands, now and then all the way upstairs.
+      if (Math.abs(p - 0.8) < 0.035) {
+        this.pts += 10;
+        this.shoot(this.x, this.z, a, 14, 1);
+        return this.win('Upper deck! They cannot believe it');
+      }
+      return this.win('Right into the seats');
+    }
     this.miss(p > 0.9 ? 'Over their heads' : 'Fell short');
     if (++J.n > 1) this.next();
   }
@@ -710,7 +728,7 @@ export class Trampoline extends Walk {
     this.q = 0;
     this.m.cutTo = 1;
     this.a.a.stop();
-    this.task(`Dunk ${this.n} of 4`, 'Tap Run as fast as you can');
+    this.task(`Dunk ${this.n} of 4`, 'Tap Run in an even stride, about three a second');
   }
   controls() {
     const s = { run: { shoot: this.px > this.tx - 2.2 ? 'JUMP!' : 'Run' }, air: { shoot: 'Slam', pass: 'Flip', skill: 'Spin' } }[this.st];
@@ -723,14 +741,22 @@ export class Trampoline extends Walk {
         this.q = clamp(1 - Math.abs(d - 0.15) / 1.4);
         this.pop();
       } else {
-        this.v = Math.min(8.4, this.v + 1.25);
-        this.au.tone(90 + this.v * 14, 0.04, { v: 0.12 });
+        // A stride has a rhythm: even steps carry you further than hammering the button.
+        const gap = this.t - (this.lastS ?? -1),
+          good = gap > 0.2 && gap < 0.42;
+        this.lastS = this.t;
+        this.v = Math.min(8.4, this.v + (good ? 1.9 : 0.75));
+        this.au.tone((good ? 150 : 80) + this.v * 14, 0.05, { v: good ? 0.16 : 0.08 });
+        this.app.input.feel(good ? 'good' : 'tick');
       }
       return;
     }
     if (this.st !== 'air') return;
-    if (s === 'pass') this.fl = Math.min(2, this.fl + 1);
-    if (s === 'skill') this.sp = Math.min(2, this.sp + 1);
+    // What you can fit in depends on how well you hit the bed.
+    const room = (this.q > 0.75 ? 3 : 2) - this.fl - this.sp;
+    if (s !== 'shoot' && room <= 0) return this.ui.toast('No height for another one');
+    if (s === 'pass') this.fl++;
+    if (s === 'skill') this.sp++;
     if (s !== 'shoot') return this.au.tone(400 + (this.fl + this.sp) * 120, 0.08, { v: 0.12 });
     // u is how far through the flight: the slam window opens at the top of it
     const e = Math.abs(this.u - 0.62);
@@ -776,7 +802,7 @@ export class Trampoline extends Walk {
       ry = 0,
       vz = 0;
     if (this.st === 'run') {
-      this.v = Math.max(1.2, this.v - dt * 2.6);
+      this.v = Math.max(1.2, this.v - dt * 3.4);
       this.px += this.v * dt;
       vz = this.v;
       if (this.px > this.tx) {
@@ -874,6 +900,14 @@ export class Trampoline extends Walk {
 // ================= CAMERA: broadcast crew and scouting ================================
 // Walk the floor with a lens. The viewfinder shows exactly what you are pointing at.
 export class CamOp extends Floor {
+  // How the autopilot plays this one.
+  pilot(P) {
+    if (this.ok1 || !this.aim) return false;
+    if (this.rec) this.rec = false;
+    if (Math.hypot(this.aim.x - this.x, this.aim.z - this.z) > 0.9) return false;
+    if (this.zoom1 < 1.5 && P.ready(0.6)) this.second2();
+    return true;
+  }
   setup() {
     this.scout = this.role === 'gm';
     this.title = this.scout ? 'Courtside scouting' : 'Camera crew';
@@ -973,7 +1007,7 @@ export class CamOp extends Floor {
       to = Math.atan2(dx, dz),
       off = wrap(to - y),
       D = Math.hypot(dx, dz);
-    if (Math.hypot(this.vx, this.vz) < 0.6 && Math.abs(off) < 1.5) this.me.yaw = to;
+    if (Math.hypot(this.vx, this.vz) < 0.6) this.me.yaw = to;
     const aim = y + clamp(off, -0.35, 0.35);
     this.ay = (this.ay ?? aim) + wrap(aim - (this.ay ?? aim)) * Math.min(1, dt * 7);
     const ty = Math.atan2(H.y - 0.35 - 1.65, D);
@@ -992,12 +1026,23 @@ export class CamOp extends Floor {
     this.app.finderNote(ok ? (this.rec ? '● REC' : 'IN FRAME') : cen > 0.55 ? 'TURN TO SUBJECT' : 'GET CLOSER', ok, this.rec);
     if (this.red) this.red.visible = !!this.rec;
     this.got ??= 0;
-    if (this.rec && ok) this.got += dt / 1.7;
+    // Tight framing gets there sooner, and whoever has the ball is always worth more tape.
+    const tight = this.zoom1 > 1 && this.fr > 0.85,
+      hot = this.sj.i != null && this.S.ball.owner === this.sj.i;
+    if (this.rec && ok) {
+      this.got += (dt / 1.7) * (tight ? 1.35 : 1);
+      if (hot) this.hotT = (this.hotT || 0) + dt;
+    }
     this.left -= (dt / 17) * this.rush;
     this.gauge(this.tg.bar, this.rec && ok ? this.got : this.left);
     if (this.got >= 1) {
       this.got = 0;
-      this.hit(this.scout ? 'Report filed' : 'Great shot', 10 + Math.round(this.left * 9));
+      const act = this.hotT > 0.4;
+      this.hotT = 0;
+      this.hit(
+        this.scout ? 'Report filed' : act ? 'Caught them with the ball' : tight ? 'Tight shot' : 'Great shot',
+        10 + Math.round(this.left * 9) + (act ? 8 : 0) + (tight ? 4 : 0),
+      );
       if (this.scout) this.app.day.scouted = (this.app.day.scouted || 0) + 1;
       this.next();
     } else if (this.left < 0) {
@@ -1067,6 +1112,9 @@ export class Studio extends Board {
     this.pen.reset();
     this.pen.guide = ring.map(([a, b]) => ({ u: a, v: b, on: 0 }));
     this.task(`Circle number ${pl.number}`);
+    // Still looking after a while: the ring shows itself faintly.
+    this.pen.guideColor = 'rgba(0,0,0,0)';
+    this.after(6, () => !done && (this.pen.guideColor = 'rgba(255,170,40,.55)'));
     L.forEach((p, i) => this.put(p.number, this.m.kits[t].court, ...COURT_SPOTS[i]));
     let done = false;
     this.hands.board(this.v.b.m, (k, a, b) => {
@@ -1154,13 +1202,21 @@ export class Studio extends Board {
     return c;
   }
   reel() {
-    const L = this.clips().map(c => ({ i: c.i, l1: c.txt.slice(0, 9).trim(), l2: c.txt.slice(9).trim() || 'Big play' }));
+    // The clock on the card gave the answer away. Past Rookie you go by the quarter and by memory.
+    const easy = !this.app.opt.level,
+      L = this.clips().map(c => ({
+        i: c.i,
+        q: c.e.q,
+        l1: easy ? c.txt.slice(0, 9).trim() : c.txt.slice(0, 2),
+        l2: c.txt.slice(9).trim() || 'Big play',
+      }));
     this.task('Drag the clips into the order they happened');
     this.cards(
       L,
       [0.14, 0.38, 0.62, 0.86].map(u => [u, 0.62]),
       'HIGHLIGHT REEL',
-      (d, i) => (d.i === i ? this.hit('Clip in place', 12) : this.miss(`That one goes ${d.i < i ? 'earlier' : 'later'}`)),
+      (d, i) =>
+        d.i === i || (!easy && L[i].q === d.q) ? this.hit('Clip in place', 12) : this.miss(`That one goes ${d.i < i ? 'earlier' : 'later'}`),
     );
   }
 }
@@ -1307,6 +1363,22 @@ export class Rounds extends Floor {
           cls: q.met ? 'hot' : 'area',
         })),
     );
+  }
+  // Everybody asks for a bit more than they need.
+  second() {
+    const q = this.people1.find(z => z.s === this.at);
+    return q && q.met && !q.ok && !q.hag ? 'Haggle' : null;
+  }
+  second2() {
+    const q = this.people1.find(z => z.s === this.at);
+    if (!q || q.hag || !q.met || q.ok) return;
+    q.hag = 1;
+    this.quiz({ k: 'time', title: `“$${q.ask}k is the best I can do”`, label: 'Counter', n: 2, t: 8, pose: 'talk' }, ok => {
+      q.ask = Math.max(5, Math.round((q.ask * (ok ? 0.75 : 1.1)) / 5) * 5);
+      q.a.play(ok ? 'fistpump' : 'fold');
+      this.ui.toast(ok ? `Deal: $${q.ask}k` : `You annoyed them: $${q.ask}k now`, ok ? 'good' : 'bad');
+      this.pins();
+    });
   }
   tick() {
     const L = this.people1.filter(q => !q.ok && (q.ask <= this.app.day.budget || !q.met)).sort((a, b) => this.dist(a.s) - this.dist(b.s));

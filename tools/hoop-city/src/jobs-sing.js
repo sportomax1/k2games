@@ -51,6 +51,10 @@ const SHOW = {
 };
 
 export class Sing extends Floor {
+  // The song keeps its own time once you have the mic, whatever the fast-forward says.
+  get clocked() {
+    return !!this.on;
+  }
   get dur() {
     return 0;
   }
@@ -277,7 +281,8 @@ export class Sing extends Floor {
       R = this.hi - this.lo;
     let my = this.lo + this.u * R;
     if (n) {
-      const tol = [2.4, 1.8, 1.3][this.app.opt.level],
+      // Two great lines in a row and the crowd carries the tune with you.
+      const tol = [2.4, 1.8, 1.3][this.app.opt.level] + (this.along ? 0.5 : 0),
         d = my - n[0];
       // A trained voice settles onto a note it is close to.
       if (this.singing && Math.abs(d) < tol) {
@@ -292,6 +297,7 @@ export class Sing extends Floor {
     } else this.good1 = false;
     if (this.trail3.length > 260) this.trail3.shift();
     au.sing(261.63 * Math.pow(2, my / 12), this.singing && n ? (this.belt ? 1.25 : 0.9) : 0);
+    if (this.along && this.singing && n) this.m.arena.cheer(0.45, 0.4);
     if (n && n !== this.ln) {
       // Soft organ chords under the melody.
       if (!this.half && (n === p.n[0] || n[1] >= 1.5))
@@ -318,6 +324,9 @@ export class Sing extends Floor {
     else if (q < 0.4) this.miss(q < 0.05 ? 'You missed your line' : 'Off the melody');
     else this.ui.toast('A little shaky');
     if (q > 0.72) this.m.arena.cheer(0.5 + this.streak * 0.06, 1.6);
+    const with1 = q > 0.72 && this.streak > 1;
+    if (with1 && !this.along) this.ui.big('They are singing with you', '', 1400);
+    this.along = with1;
     this.i++;
     if (this.i >= this.L.length) {
       this.end1 = this.t;

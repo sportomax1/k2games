@@ -205,6 +205,12 @@ export class PlazaGig extends Shift {
       () => this.au.tone(900, 0.05, { type: 'square', v: 0.12 }),
       () => this.au.pad(2),
     ][l]();
+    // A long run stops people in their tracks.
+    if (this.R.combo && this.R.combo % 16 === 0) {
+      this.ui.big(`${this.R.combo} in a row`, 'A crowd is gathering', 900);
+      this.v.actors?.forEach((a, k) => k % 2 && a.play('handsup', { hold: 1.4 }));
+      this.app.input.feel('good');
+    }
     if (this.R.combo && this.R.combo % 8 === 0) {
       this.tip(1 + Math.floor(Math.random() * 4) + Math.floor(this.R.combo / 16));
       const k = Math.min(1, (this.tipJar || 0) / 60);

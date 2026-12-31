@@ -56,6 +56,7 @@ export class ParkingIn extends Walk {
         const q = this.q.shift();
         q.lead = true;
         this.trail.list.push(q);
+        if (this.trail.list.length === 3) this.led3 = 1;
         this.act('traffic', 0.8);
         this.au.whistle();
         this.pins();
@@ -162,6 +163,16 @@ export class ParkingIn extends Walk {
           ];
     this.moves.push({ c: q.c, path, s, k });
     this.hit('Parked', 10 + Math.round(q.p * 8));
+    // The last few feet are yours: stop them on the line.
+    this.quiz({ k: 'time', title: 'Back, back… and stop!', label: 'Stop!', n: 1, t: 5, pose: 'traffic' }, ok => {
+      if (ok) {
+        this.pts += 6;
+        this.au.whistle();
+        this.ui.toast('Dead center in the bay', 'good');
+      } else this.ui.toast('Crooked, but it is in');
+      if (!this.trail.list.length && this.led3) this.hit('Three cars, one trip', 12);
+      if (!this.trail.list.length) this.led3 = 0;
+    });
     this.pins();
   }
   run(dt) {
@@ -283,13 +294,14 @@ export class ParkingOut extends Walk {
         y: 1.9,
         label: () => (this.stall === i ? 'Push it!' : i < 3 ? 'Hold to wave out' : 'Hold for the crossing'),
         tap: () => {
-          this.act('serve', 0.3);
-          this.au.boom();
-          if (--this.push <= 0) {
+          this.quiz({ k: 'mash', title: 'Rock it, then push!', label: 'Rock back', other: 'Push', n: 12, pose: 'lift' }, ok => {
+            if (this.stall !== i) return;
+            if (!ok) return this.ui.toast('It rolled back. Again!', 'bad');
             this.stall = null;
             this.flag?.removeFromParent();
+            this.au.boom();
             this.hit('Running again', 12);
-          }
+          });
         },
         hold: () =>
           this.stall === i
@@ -384,6 +396,12 @@ export class ParkingOut extends Walk {
           this.streak++;
           this.best = Math.max(this.best, this.streak);
           this.pts += 5;
+          // Nobody left waiting while you wave: the whole lot starts to flow.
+          if (this.streak % 6 === 0) {
+            this.pts += 10;
+            this.ui.toast(`${this.streak} cars without a jam`, 'good');
+            this.w = this.w.map(v => Math.max(0, v - 0.15));
+          }
         }
         this.w[i] = Math.max(0, this.w[i] - 0.3);
       }
@@ -578,6 +596,20 @@ export class GateShift extends Walk {
     this.v.light(l.i, c.k === 1 ? 2 : 1);
     this.au.tone(330, 0.16, { v: 0.12 });
     this.pins();
+    if (c.k !== 1) return;
+    // It beeped. Sweep slowly until you have found what set it off.
+    c.seen = false;
+    c.by = 'You';
+    this.quiz({ k: 'aim', title: 'It beeped! Hold the wand over it', icon: '📟', hold: 1.1, pose: 'wand' }, ok => {
+      if (l.g !== c) return;
+      c.seen = true;
+      if (ok) this.hit(`Found it: ${c.e}`, 6);
+      else {
+        this.miss(`${c.e} got past you`);
+        this.enter(l);
+      }
+      this.pins();
+    });
   }
   deal(l) {
     const c = l.g;
@@ -864,21 +896,22 @@ export class Patrol extends Floor {
       y: k === 'lost' && !post ? 1.5 : 2,
       n,
       label: () => (n.need && this.tool !== n.need ? null : !n.need && this.tool ? null : D[2]),
-      hold: () =>
-        k === 'lost'
-          ? null
-          : k === 'spill'
-            ? { t: 1.3, pose: 'broom', tick: (dt, p) => n.m.scale.set(1 - p, 0.7 * (1 - p), 1), done: () => this.fixed(n, 'Dry floor') }
-            : {
-                t: 1.4,
-                green: 1,
-                pose: k === 'faint' ? 'crouchwork' : 'talk',
-                done: (p, ok) =>
-                  ok
-                    ? this.fixed(n, k === 'faint' ? 'Feeling better' : 'Peace restored')
-                    : this.ui.toast(k === 'faint' ? 'Steady, try again' : 'They are still arguing', 'bad'),
-              },
       tap: () => {
+        // Each kind of trouble is its own piece of work.
+        const g = {
+          spill: { k: 'mash', title: 'Mop it dry, left and right', label: 'Left', other: 'Right', n: 12, pose: 'broom' },
+          faint: { k: 'fill', title: 'Sips of water. Slowly', label: 'Hold to pour', n: 2, pose: 'crouchwork' },
+          row: { k: 'steer', title: 'Keep both of them calm', hold: 2.4, pose: 'talk' },
+        }[k];
+        if (g) {
+          const won = { spill: 'Dry floor', faint: 'Feeling better', row: 'Peace restored' }[k];
+          n.by = 'You';
+          return this.quiz(g, ok => {
+            n.by = null;
+            if (!this.inc.includes(n)) return;
+            ok ? this.fixed(n, won) : this.ui.toast({ spill: 'Still slippery', faint: 'Steady, try again', row: 'They are still arguing' }[k], 'bad');
+          });
+        }
         const a = n.a.pop();
         a.a.stop();
         this.trail.list.push(a);
@@ -911,7 +944,7 @@ export class Patrol extends Floor {
   pins() {
     this.ui.pinSet(
       this.inc.map(n => {
-        n.tag = this.tag(h('span', {}, n.name), n.by ? h('small', {}, n.by + ' has it') : null);
+        n.tag = this.tag(h('span', {}, n.name), n.by && n.by !== 'You' ? h('small', {}, n.by + ' has it') : null);
         return { pos: new T.Vector3(n.x, 2.4, n.z), node: n.tag.node };
       }),
     );
@@ -929,6 +962,8 @@ export class Patrol extends Floor {
         this.end1(n);
       }
     }
+    const wet = this.qm && this.inc.find(n => n.k === 'spill' && n.by === 'You');
+    if (wet) wet.m.scale.set(1 - this.qm.p * 0.9, 0.7 * (1 - this.qm.p * 0.9), 1);
     this.cur = this.inc.includes(this.cur) && !this.cur.by ? this.cur : this.inc.filter(n => !n.by).sort((a, b) => a.t - b.t)[0];
     const n = this.cur,
       led = this.trail.list.length;
@@ -1091,13 +1126,40 @@ export class Usher extends Floor {
         label: () => (this.trail.list.length < 6 ? 'Check their ticket' : null),
         tap: () => {
           this.act('point', 0.7);
-          this.unspot(s);
-          this.bad1 = null;
-          this.mT = 16;
-          a.a.stop();
-          this.trail.list.push(a);
-          this.hit(`Their seats are in ${a.sec}`, 8);
-          this.pins();
+          // Read it before you move anybody: now and then they are right and the complaint was wrong.
+          const fine = Math.random() < 0.35,
+            row = 2 + Math.floor(Math.random() * 7);
+          if (this.qm) return;
+          this.quiz(
+            {
+              k: 'pick',
+              title: 'Right seat or wrong seat?',
+              card: [
+                ['Ticket', `Section ${fine ? at.n : a.sec}, row ${row}`],
+                ['They are in', `Section ${at.n}, row ${row}`],
+              ],
+              opts: ['Leave them be', 'Move them'],
+              ans: fine ? 0 : 1,
+            },
+            ok => {
+              if (this.bad1?.a !== a) return;
+              this.unspot(s);
+              this.bad1 = null;
+              this.mT = 16;
+              a.a.stop();
+              if (fine) {
+                this.after(1.5, () => this.part(a));
+                ok ? this.hit('Right seat all along. Sorry to bother you', 12) : this.miss('That was their seat');
+              } else if (ok) {
+                this.trail.list.push(a);
+                this.hit(`Their seats are in ${a.sec}`, 8);
+              } else {
+                this.miss('The people who paid for that seat complained');
+                this.part(a);
+              }
+              this.pins();
+            },
+          );
         },
       });
       this.bad1 = { s, a, p: 1 };
@@ -1256,7 +1318,11 @@ export class BoxOffice extends Station {
   }
   pins() {
     this.ui.pinSet([
-      ...this.Z.map((z, i) => ({ pos: z.p.clone().add(new T.Vector3(0, 1.6, 0)), label: `${z.n}  $${z.c}`, cls: this.left[i] ? 'area' : '' })),
+      ...this.Z.map((z, i) => ({
+        pos: z.p.clone().add(new T.Vector3(0, 1.6, 0)),
+        label: `${z.n}  $${z.c * this.p.n} for ${this.p.n}, ${this.left[i]} left`,
+        cls: this.left[i] >= this.p.n && z.c * this.p.n <= this.p.b ? 'area' : '',
+      })),
       // Across the legs: clear of the price tags behind and of the bottom of the screen.
       { pos: () => V.copy(this.g.position).add(new T.Vector3(0, 0.55, 0)), node: this.tg.node },
     ]);
@@ -1276,6 +1342,8 @@ export class BoxOffice extends Station {
     this.left[i] -= q.n;
     this.seated = (this.seated || 0) + 1;
     this.rev += c;
+    // Emptying a row in one go is worth something to the building.
+    if (q.n === 4) this.pts += 4;
     this.au.cash();
     this.m.arena.highlight(z.s);
     this.after(0.9, () => this.m.arena.highlight(null));
@@ -1425,20 +1493,42 @@ export class ControlRoom extends Walk {
           const n = this.f.find(q => q.k === k);
           if (!n || (n.need && this.tool !== n.need) || (!n.need && this.tool)) return null;
           return {
-            power: 'Flip a breaker',
+            power: 'Reset the breakers',
             air: 'Hold to set the dial',
-            sound: 'Reset an amp',
+            sound: 'Restart the amp',
             water: 'Hold to turn the valve',
             light: 'Hold to raise the lights',
-            radio: 'Answer',
+            radio: 'Answer the radio',
           }[k];
         },
         tap: () => {
-          const n = this.f.find(q => q.k === k);
-          this.act('serve', 0.25);
-          this.au.tone(300 + n.n * 70, 0.06, { v: 0.1 });
-          if (k === 'power') v.sw[6 - n.n].rotation.x = -0.5;
-          if (--n.n <= 0) this.fixed(n);
+          const n = this.f.find(q => q.k === k),
+            g = {
+              power: { k: 'seq', title: 'Reset them in the order they tripped', moves: ['Court', 'Stands', 'Kitchen', 'Signs'], n: 4 },
+              sound: { k: 'time', title: 'Bring the amp back on the beat', label: 'Reset', n: 2 },
+              radio: {
+                k: 'sort',
+                title: 'Who do you send?',
+                moves: ['Electrician', 'Plumber', 'Cleaners'],
+                n: 3,
+                items: [
+                  ['“Lights are out in 112”', 0],
+                  ['“The scoreboard is dark”', 0],
+                  ['“Sink is overflowing”', 1],
+                  ['“No water at the bar”', 1],
+                  ['“Nachos all over the stairs”', 2],
+                  ['“Bins are full at gate B”', 2],
+                ],
+              },
+            }[k];
+          n.by = 'You';
+          return this.quiz(g, ok => {
+            n.by = null;
+            if (!this.f.includes(n)) return;
+            if (!ok) return this.ui.toast('Not fixed yet', 'bad');
+            if (k === 'power') v.sw.forEach(q => (q.rotation.x = -0.5));
+            this.fixed(n);
+          });
         },
         hold: () => {
           const n = this.f.find(q => q.k === k);
@@ -1517,7 +1607,7 @@ export class ControlRoom extends Walk {
     this.ui.pinSet(
       this.f.map(n => {
         const s = this.v.st[n.k];
-        n.tag = this.tag(h('span', {}, '⚠️ ' + FAULT[n.k][0]), n.by ? h('small', {}, n.by + ' has it') : null);
+        n.tag = this.tag(h('span', {}, '⚠️ ' + FAULT[n.k][0]), n.by && n.by !== 'You' ? h('small', {}, n.by + ' has it') : null);
         return { pos: new T.Vector3(s.x, s.hh + 0.95, s.z), node: n.tag.node };
       }),
     );
@@ -1604,6 +1694,7 @@ export class FloorCrew extends Floor {
       first: 0.2,
       label: () => (this.held.length ? (post ? 'Empty the bag' : 'Rack it') : null),
       tap: () => {
+        if (this.held.length > (post ? 5 : 2)) this.ui.big(post ? 'Full bag' : 'All three!', 'One trip', 900);
         this.held.forEach((o, i) => {
           this.hit(post ? 'Binned' : 'Racked', 6);
           if (!post) {
@@ -1701,14 +1792,15 @@ export class FloorCrew extends Floor {
       z,
       r: 1.1,
       y: 0.9,
-      label: () => (this.held.length ? null : 'Pick up'),
+      label: () => (this.held.length < 3 ? 'Pick up' : null),
       tap: () => {
         this.unspot(s);
-        b.position.set(0, 0.1, 0);
-        const g = new T.Group();
+        // Up to three in your arms at once.
+        const g = this.held.length ? this.load : new T.Group();
+        b.position.set([0, -0.14, 0.14][this.held.length], this.held.length ? 0.02 : 0.2, 0);
         g.add(b);
-        this.carry(g);
-        this.held = [b];
+        if (this.load !== g) this.carry(g);
+        this.held.push(b);
         this.bits = this.bits.filter(q => q !== s);
         this.au.bounce(0.3);
       },
@@ -1734,7 +1826,7 @@ export class FloorCrew extends Floor {
       g,
       r: 0.95,
       y: 0.7,
-      label: () => (this.held.length < 5 ? 'Pick up' : null),
+      label: () => (this.held.length < 8 ? 'Pick up' : null),
       tap: () => {
         this.unspot(s);
         this.bits = this.bits.filter(q => q !== s);
@@ -1748,12 +1840,23 @@ export class FloorCrew extends Floor {
           this.carry(b);
         }
         this.sack.scale.set(1 + this.held.length * 0.1, 1.15 + this.held.length * 0.12, 1 + this.held.length * 0.08);
-        if (this.held.length === 5) this.ui.toast('Bag is full');
+        if (this.held.length === 8) this.ui.toast('Bag is full');
+        // Keep moving and the pieces come faster and faster.
+        this.run3 = this.t - (this.lastB ?? -9) < 1.6 ? (this.run3 || 1) + 1 : 1;
+        this.lastB = this.t;
+        this.au.tone(420 + Math.min(8, this.run3) * 70, 0.06, { v: 0.1 });
+        if (this.run3 > 2) {
+          this.pts += this.run3;
+          this.ui.toast(`Sweep x${this.run3}`, 'good');
+        }
       },
     });
     this.bits.push(s);
   }
   tick(dt) {
+    // Litter goes in the bag as you run over it: no stopping for every cup.
+    if (this.post && this.held.length < 8 && Math.hypot(this.vx, this.vz) > 1.5)
+      for (const s of [...this.bits]) if (!s.by && this.dist(s) < 0.55) s.tap();
     // The mop works wherever you push it.
     if (!this.post && !this.held.length) {
       const y = this.me.root.rotation.y,
@@ -1777,8 +1880,8 @@ export class FloorCrew extends Floor {
       this.fillUp();
     }
     const near = L => [...L].sort((a, b) => Math.hypot(a.x - this.x, a.z - this.z) - Math.hypot(b.x - this.x, b.z - this.z))[0];
-    if (this.post) this.aim = this.held.length > 4 || (this.held.length && !this.bits.length) ? this.sRack : near(this.bits);
-    else this.aim = this.held.length ? this.sRack : near(this.wet)?.s || near(this.bits);
+    if (this.post) this.aim = this.held.length > 7 || (this.held.length && !this.bits.length) ? this.sRack : near(this.bits);
+    else this.aim = this.held.length ? (this.held.length < 3 && near(this.bits)) || this.sRack : near(this.wet)?.s || near(this.bits);
     this.task(
       this.post
         ? this.aim === this.sRack

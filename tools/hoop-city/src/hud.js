@@ -18,6 +18,9 @@ const ICON = {
   on: 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
   off: 'M4 9h4l5-4v14l-5-4H4zM16.5 9.5l5 5M21.5 9.5l-5 5',
   skip: 'M5 5l8 7-8 7zM17 5v14',
+  shield: 'M12 3l7 3v5c0 5-3 8-7 10c-4-2-7-5-7-10V6zM9 12l2 2l4-4',
+  auto: 'M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4.5 10.5L10 12M19.5 10.5L14 12M12 14v6',
+  fast: 'M4 6l7 6l-7 6zM12 6l7 6l-7 6z',
   tactics: 'M5 5l5 5M10 5l-5 5M17 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M9 18c4 0 2-8 8-8',
 };
 const svg = d => h('i', { html: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>` });
@@ -58,6 +61,7 @@ export const hudMixin = {
     u.root.insertBefore(this.plate2, u.touch);
     u.root.append(...this.meters.map(e => e.node));
     u.root.insertBefore(this.tools, u.toasts);
+    u.root.insertBefore(this.autoHud(B, ICON), u.toasts);
     u.root.append(u.toasts, u.layer, this.bMute);
     this.tagE = [...Array(10)].map(() => {
       const e = h('span', { style: 'display:none' });
@@ -176,6 +180,7 @@ export const hudMixin = {
         );
       }
     }
+    this.autoHudTick();
     const live = !this.venue && this.day.live;
     this.bSkip.style.display = s && !this.day.live && (this.mode === 'practice' || (this.mode === 'day' && s.role !== 'press')) ? '' : 'none';
     this.bWalk.style.display = s && (this.roving || s.internOf || this.canRove()) ? '' : 'none';

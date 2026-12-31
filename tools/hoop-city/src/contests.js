@@ -169,7 +169,7 @@ export class ThreeContest extends Contest {
         g.add(rail, leg, foot);
       }
       const balls = [...Array(5)].map((_, i) => {
-        const b = new T.Mesh(m.ball.geometry, i === 4 ? this.gold : ballM);
+        const b = new T.Mesh(m.ball.geometry, i === 4 || (x === RACKS[4][0] && z === RACKS[4][1]) ? this.gold : ballM);
         b.position.set(0, 0.99, -0.56 + i * 0.28);
         b.rotation.set(i, i * 2, 0);
         b.castShadow = true;
@@ -209,7 +209,7 @@ export class ThreeContest extends Contest {
       f.total = 0;
       f.shown = f.me ? undefined : false;
     });
-    this.table(this.round === 1 ? 'Round one' : 'Final', 'Gold balls count double');
+    this.table(this.round === 1 ? 'Round one' : 'Final', 'Gold counts double, and the last rack is all gold');
   }
 
   arm() {
@@ -218,7 +218,8 @@ export class ThreeContest extends Contest {
     if (!rack) return;
     rack[k].visible = false;
     this.d.fx.paint(this.m.ball, 0);
-    this.m.ball.material = k === 4 ? this.gold : this.plain;
+    // The last rack is all gold, so nobody is out of it until the end.
+    this.m.ball.material = k === 4 || this.n > 19 ? this.gold : this.plain;
     for (const key of ['own', 'base', 'level']) delete this.m.ball.userData[key];
   }
 
@@ -237,7 +238,7 @@ export class ThreeContest extends Contest {
   }
 
   shot(q, early) {
-    this.d.last.money = this.n % 5 === 4;
+    this.d.last.money = this.n % 5 === 4 || this.n > 19;
     this.n++;
     if (q >= 1) this.app.input.rumble(0.4, 80);
     else this.ui.toast(early ? 'Early' : 'Late');
@@ -280,7 +281,7 @@ export class ThreeContest extends Contest {
     this.field.slice(1).forEach(f => {
       f.shown = false;
       const p = clamp(0.5 + (f.r.threePointer - 80) * 0.009 + [-0.09, 0, 0.07][this.app.opt.level], 0.3, 0.82);
-      f.total = [...Array(25)].reduce((a, _, i) => a + (Math.random() < p ? (i % 5 === 4 ? 2 : 1) : 0), 0);
+      f.total = [...Array(25)].reduce((a, _, i) => a + (Math.random() < p ? (i % 5 === 4 || i > 19 ? 2 : 1) : 0), 0);
     });
     this.field.slice(1).forEach((f, i) =>
       setTimeout(
@@ -409,12 +410,14 @@ export class DunkContest extends Contest {
     if (s !== 'shoot') return;
     if (this.st === 'run' && this.gauge > 0.3) this.jump();
     else if (this.st === 'air' && this.q2 == null) {
+      this.e2 = this.u - 0.78;
       this.q2 = this.quality(this.u, this.dk.win * 1.25);
       this.au.click();
     } else if (this.st === 'score' && this.wait > 1.1) this.next();
   }
 
   jump() {
+    this.e1 = this.gauge - 0.78;
     this.q1 = this.quality(this.gauge, this.dk.win);
     this.st = 'air';
     this.u = 0;
@@ -465,6 +468,10 @@ export class DunkContest extends Contest {
       this.marks.map((m, i) => h('b', { style: `animation-delay:${i * 0.13}s` }, String(m))),
       h('span', {}, `${this.dk.name}: ${sum}`),
     );
+    // The judges tell you what cost you, so the next one can be better.
+    const say = (q, e, a, b) => (q == null ? 'You never finished it' : q >= 1 ? null : e < 0 ? a : b),
+      why = say(this.q1, this.e1, 'You took off too soon', 'You ran under the rim') || say(this.q2, this.e2, 'Slammed too early', 'Slammed too late');
+    this.ui.toast(why || 'Perfect takeoff, perfect finish', why ? '' : 'good');
     this.ui.root.insertBefore(this.cards, this.ui.touch);
     this.m.arena.board({ big: String(sum), line: this.ok ? this.dk.name.toUpperCase() : 'MISSED' });
     this.table(`After dunk ${this.round + 1}`);

@@ -84,6 +84,21 @@ export class FanShow extends Floor {
     if (this.st === 'ring') this.sitNow();
     else if (this.st === 'run' && this.near()) this.layup();
   }
+  // How the autopilot plays this one.
+  pilot(P) {
+    if (!this.kind) return (P.ready(1.5) && this.choice(1 + Math.floor(Math.random() * (FANS.length - 1))), true);
+    if (this.st === 'ring') {
+      if (this.halt && !this.satMe && this.t - this.halt > 0.42) this.sitNow();
+      return true;
+    }
+    if (this.st !== 'run' || !this.aim) return true;
+    if (this.near()) return (P.ready(0.4) && this.layup(), true);
+    const dx = this.aim.x - this.x,
+      dz = this.aim.z - this.z - Math.sin(this.t * 2.2) * this.giddy * 0.9,
+      d = Math.max(0.6, Math.hypot(dx, dz));
+    P.push(this, dx / d, dz / d, 1);
+    return true;
+  }
   helpTick() {}
   // ---- dizzy bat race: best of three -------------------------------------------------------
   dizzy() {
@@ -254,6 +269,10 @@ export class FanShow extends Floor {
       return;
     }
     this.react = this.t - this.halt;
+    if (this.react < 0.4) {
+      this.pts += 10;
+      this.ui.toast(`${this.react.toFixed(2)}s. Cat-like`, 'good');
+    }
     this.seat(null);
   }
   // Nearest free chair to whoever got there.
@@ -355,7 +374,7 @@ export class FanShow extends Floor {
     this.no++;
     this.st = 'floor';
     this.rival.play('clap');
-    this.task(`Round ${this.no} of 3`, 'Hit the moves, and hit them quickly');
+    this.task(`Round ${this.no} of 3`, this.no > 2 ? 'Final round: scores count double' : 'Hit the moves, and hit them quickly');
     const t = 9.5 - this.no * 0.6,
       t0 = this.t;
     this.quiz(
@@ -369,7 +388,9 @@ export class FanShow extends Floor {
       },
       ok => {
         const mine = Math.round(ok ? clamp(66 + 34 * (1 - (this.t - t0) / t) + 6, 60, 100) : 34 + Math.random() * 12);
-        this.sum[0] += mine;
+        // The last round is worth double, so nobody is out of it early.
+        const x2 = this.no > 2 ? 2 : 1;
+        this.sum[0] += mine * x2;
         if (ok) this.hit(`The crowd gives you ${mine}`, 15);
         else this.miss(`Lost the beat: ${mine}`);
         this.m.arena.cheer(ok ? 0.95 : 0.4, 2);
@@ -383,7 +404,7 @@ export class FanShow extends Floor {
         });
         this.after(4, () => {
           const s = Math.round(clamp(58 + Math.random() * 26 + this.rush * 6, 40, 98));
-          this.sum[1] += s;
+          this.sum[1] += s * x2;
           this.m.arena.cheer(s / 110, 1.6);
           this.ui.toast(`The crowd gives them ${s}`);
           this.rows.push([`Round ${this.no}`, `${mine} to ${s}`]);
@@ -536,7 +557,7 @@ export class FanShow extends Floor {
     super.close();
   }
   result() {
-    const part = { dizzy: this.wins / 2, chairs: this.wins / 5, dance: this.sum ? this.sum[0] / 300 : 0, legends: this.wins / 5 }[this.kind] || 0;
+    const part = { dizzy: this.wins / 2, chairs: this.wins / 5, dance: this.sum ? this.sum[0] / 400 : 0, legends: this.wins / 5 }[this.kind] || 0;
     return {
       grade: clamp(Math.round((this.won ? 84 : 38) + part * (this.won ? 16 : 34) - (this.slips || 0) * 3), 0, 100),
       place: this.won ? 1 : 2,

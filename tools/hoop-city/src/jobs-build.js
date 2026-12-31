@@ -164,6 +164,7 @@ export class Maintenance extends World {
       i = FRONTS[SHOPS.findIndex(q => q.to === 'arcade')];
     }
     let p = place(lv, o, i, d);
+    if (k === 'rim') lv = 'bowl';
     if (k === 'rim') p = { lv: 'bowl', x: this.x > 0 ? 12.2 : -12.2, y: 0, z: 0.6 };
     if (!n.room && this.f.some(q => q.p.lv === p.lv && Math.hypot(q.p.x - p.x, q.p.z - p.z) < 3)) {
       if (n.esc) n.esc.on = true;
@@ -189,12 +190,13 @@ export class Maintenance extends World {
             ? null
             : this.tl !== tl
               ? null
-              : { turn: ['Hold to loosen', 'Hold to tighten'][n.n], wipe: 'Hold to mop', screw: 'Hold to screw it in', test: 'Test a wire' }[how],
+              : { turn: ['Hold to loosen', 'Hold to tighten'][n.n], wipe: 'Hold to mop', screw: 'Hold to screw it in', test: 'Trace the fault' }[how],
         tap: () => {
-          n.n++;
-          this.au.tone(320 + n.n * 110, 0.08, { v: 0.1 });
-          this.act('serve', 0.3);
-          if (n.n >= 5) this.fixed(n);
+          // Probe along the wires until the meter jumps, then hold it there.
+          this.ask({ k: 'aim', title: 'Follow the short: hold the probe on it', icon: '⚡', hold: 1.4, pose: 'serve' }, ok => {
+            if (!this.f.includes(n)) return;
+            ok ? this.fixed(n) : this.ui.toast('Lost the signal. Try again', 'bad');
+          });
         },
         hold: () => {
           if (how === 'test') return null;
@@ -234,7 +236,12 @@ export class Maintenance extends World {
   fixed(n, pal) {
     if (!this.f.includes(n)) return;
     if (pal) this.team = (this.team || 0) + 1;
-    else this.hit(n.k === 'esc' ? 'Escalator running again' : 'Fixed', 11 + Math.round(n.t * 8));
+    else {
+      // Fixed before anybody noticed is the best kind of fixed.
+      const early = n.t > 0.8;
+      if (early) this.pts += 6;
+      this.hit(n.k === 'esc' ? 'Escalator running again' : early ? 'Fixed before anyone noticed' : 'Fixed', 11 + Math.round(n.t * 8));
+    }
     this.drop(n);
   }
   // A machine in the arcade is running again (arcade.js).
@@ -497,6 +504,11 @@ export class Intern extends World {
       // Popping in and straight out again is not trying it.
       const real = s.t > 12 || s.fin;
       if (real) this.log.push({ r: s.role, g });
+      // A department you have not seen yet teaches you the most.
+      if (real && this.log.filter(l => roles[l.r].group === roles[s.role].group).length === 1) {
+        this.pts += 15;
+        this.ui.big('New department', `${roles[s.role].group}`, 1400);
+      }
       this.show(true);
       this.frozen = 0;
       this.note && (this.note.style.display = '');
@@ -694,7 +706,10 @@ export class CFO extends Walk {
       d.good = Math.abs(d.off) < 0.13 && !out ? (d.good || 0) + dt : 0;
       if (d.good > 1.6 && !d.paid) {
         d.paid = 1;
-        this.hit(`${d.n}: right price`, 12);
+        // Reading the news before the line forms is the real skill.
+        const fast = d.newsAt != null && this.t - d.newsAt < 7;
+        d.newsAt = null;
+        this.hit(fast ? `${d.n}: ahead of the market` : `${d.n}: right price`, fast ? 20 : 12);
         this.au.cash();
       }
     }
@@ -710,6 +725,7 @@ export class CFO extends Walk {
         d.mul = m;
         d.paid = 0;
         d.news = t;
+        d.newsAt = this.t;
         this.ui.toast(t);
         this.au.tone(m > 1 ? 740 : 420, 0.14, { v: 0.12 });
         this.after(20, () => {

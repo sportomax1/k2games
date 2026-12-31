@@ -153,7 +153,14 @@ export class YardToss {
             ? o.kind === 'towels'
               ? 'In the cart!'
               : `${pt} on the board`
-            : 'Off target',
+            : // A miss tells you what to change.
+              f.who
+              ? 'Off target'
+              : Math.abs(dx) > Math.abs(dz)
+                ? `Too far ${dx > 0 ? 'right' : 'left'}`
+                : dz > 0
+                  ? 'Too short: hold a little longer'
+                  : 'Too long: let go sooner',
       pt && !f.who ? 'good' : '',
     );
     if (o.kind === 'bags') this.turn = f.who ? 0 : 1;
@@ -289,6 +296,7 @@ export class Fitting {
   }
   controls() {
     return {
+      stick: true,
       eye: true,
       slots: { shoot: `Buy it, $${this.L[this.i][2]}`, pass: 'Leave it', steal: 'Next size', skill: 'Next item' },
       choices: this.known ? [] : [{ icon: '📏', label: 'Measure me' }],
@@ -322,7 +330,13 @@ export class Fitting {
     if (this.off) w.ui.toast(`Sold. ${this.off > 0 ? 'It will keep the rain off' : 'Try not to breathe in'}`);
     else w.happy(`${name}: a perfect fit`);
   }
-  tick() {}
+  // Turn round and check the back, like anybody would.
+  tick(dt) {
+    const me = this.w.me,
+      m = this.w.app.input.move.x;
+    me.yaw = Math.abs(m) > 0.15 ? me.yaw + m * dt * 2.6 : me.yaw * Math.exp(-dt * 1.2);
+    me.root.rotation.y = me.yaw;
+  }
   camera(dt) {
     const [x, z] = this.at;
     this.w.v.cam = { p: [x + 0.35, 1.55, z + 2.5], l: [x, 1.12, z], f: 44 };

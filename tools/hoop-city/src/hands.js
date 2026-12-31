@@ -340,6 +340,7 @@ export class Pen {
     this.reset();
   }
   reset(guide = null) {
+    this.guideColor = null;
     this.guide = guide?.map(([u, v]) => ({ u, v, on: 0 })) || null;
     this.ink = 0;
     this.off = 0;

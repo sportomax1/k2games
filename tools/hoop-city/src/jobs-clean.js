@@ -149,7 +149,7 @@ export class Custodian extends World {
         n.by || n.bits.length
           ? null
           : {
-              spill: n.sign ? 'Hold to mop' : 'Put the wet floor sign out',
+              spill: n.sign ? 'Mop it up' : 'Put the wet floor sign out',
               bin: 'Hold to change the bag',
               loo: 'Check the restroom',
               row: null,
@@ -167,6 +167,11 @@ export class Custodian extends World {
           this.act('crouchwork', 0.5);
           return this.au.tone(420, 0.07, { v: 0.1 });
         }
+        if (k === 'spill')
+          return this.ask({ k: 'mash', title: 'Mop side to side', label: 'Left', other: 'Right', n: 12, pose: 'broom' }, ok => {
+            if (!this.f.includes(n)) return;
+            ok ? this.done1(n, 'Dry and safe') : this.ui.toast('Still sticky. Go again', 'bad');
+          });
         if (k === 'loo')
           this.ask(
             {
@@ -185,14 +190,6 @@ export class Custodian extends World {
           );
       },
       hold: () => {
-        if (k === 'spill' && n.sign)
-          return {
-            t: 1.8,
-            pose: 'crouchwork',
-            tick: (dt, q) => n.wet.scale.set(1.25 * (1 - q), 0.8 * (1 - q), 1),
-            stop: () => n.wet.scale.set(1.25, 0.8, 1),
-            done: () => this.done1(n, 'Dry and safe'),
-          };
         if (k === 'bin')
           return {
             t: 1,
@@ -200,15 +197,15 @@ export class Custodian extends World {
             done: () => {
               n.top.visible = false;
               this.carry(bag(), 0.02);
-              const [what, to] = SORT[(this.sortN = (this.sortN ?? Math.floor(Math.random() * 6)) + 1) % 6];
+              // The whole bag, piece by piece, not one question about the top of it.
               this.ask(
                 {
-                  k: 'pick',
-                  t: 8,
-                  title: `${what} is on top. Which cart?`,
-                  card: [['Tip', 'Food scraps make compost']],
-                  opts: ['Recycling', 'Compost', 'Trash'],
-                  ans: to,
+                  k: 'sort',
+                  t: 11,
+                  title: 'Sort it as you go',
+                  moves: ['Recycling', 'Compost', 'Trash'],
+                  n: 4,
+                  items: SORT,
                 },
                 ok => {
                   this.carry(this.broom);
@@ -276,7 +273,13 @@ export class Custodian extends World {
             b.o.removeFromParent();
             this.au.tone(520 + (6 - n.bits.length) * 60, 0.05, { v: 0.09 });
             this.pts += 1;
-            if (!n.bits.length) this.done1(n, n.k === 'row' ? 'Row is clean' : 'Swept up');
+            // One pass without stopping is how the good ones do it.
+            n.t0 ??= this.t;
+            if (!n.bits.length) {
+              const one = this.t - n.t0 < 5;
+              if (one) this.pts += 6;
+              this.done1(n, one ? 'One clean pass' : n.k === 'row' ? 'Row is clean' : 'Swept up');
+            }
           }
       if (n.t < 0 && this.f.includes(n)) {
         this.miss(n.k === 'spill' ? 'Somebody slipped' : 'A guest noticed the mess');

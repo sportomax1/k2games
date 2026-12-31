@@ -242,6 +242,26 @@ export class Runner extends Floor {
     this.asks.push(a);
     this.pin1();
   }
+  // Close enough to throw it? Feet still, or it goes over their head.
+  far1() {
+    return this.asks.find(a => a.k === this.held && a.a && this.dist(a) > 1.6 && this.dist(a) < 6.5);
+  }
+  second() {
+    return this.held && this.far1() ? 'Toss it' : null;
+  }
+  second2() {
+    const a = this.far1();
+    if (!a) return;
+    const ok = Math.hypot(this.vx, this.vz) < 2.2,
+      k = this.held;
+    this.held = null;
+    this.lob(make(k, this.col), a.x, ok ? 1.3 : 2.6, a.z, () => {
+      if (!this.asks.includes(a)) return;
+      if (!ok) return this.miss('Over their head. Set your feet first');
+      this.hit('Nice throw, right in the hands', 13 + Math.round(a.p * 8));
+      this.done1(a);
+    });
+  }
   pin1() {
     this.ui.pinSet(this.asks.map(a => ({ pos: new T.Vector3(a.x, 2.25, a.z), node: a.tag.node })));
   }
@@ -445,6 +465,26 @@ export class Assist extends Floor {
     });
     this.needs.push(n);
     this.pin1();
+  }
+  far1() {
+    return this.needs.find(n => n.k === this.held && this.dist(n.s) > 1.4 && this.dist(n.s) < 6);
+  }
+  second() {
+    return this.held && this.far1() ? 'Toss it' : null;
+  }
+  second2() {
+    const n = this.far1();
+    if (!n) return;
+    const ok = Math.hypot(this.vx, this.vz) < 2,
+      k = this.held;
+    this.held = null;
+    this.lob(make(k, this.m.kits[0].court), this.sx(n.s), ok ? 1.1 : 2.4, this.sz(n.s), () => {
+      if (!this.needs.includes(n)) return;
+      if (!ok) return this.miss('Sailed over the bench. Set your feet first');
+      this.hit(`${n.name} catches it one-handed`, 13 + Math.round(n.p * 8));
+      this.gave++;
+      this.treat(n);
+    });
   }
   pin1() {
     this.ui.pinSet(
@@ -675,7 +715,16 @@ export class Hype extends MascotLive {
       this.tee3 = 0;
       return this.win('Tees for three! The building goes up');
     }
-    if (ok) return this.win(`Straight into the ${J.row}`);
+    if (ok) {
+      // Lower, middle and upper in one shift: nobody was left out.
+      const R = (this.lv3 ??= new Set()).add(J.row);
+      if (R.size === 3) {
+        R.clear();
+        this.pts += 15;
+        return this.win('Every level has a shirt now!');
+      }
+      return this.win(`Straight into the ${J.row}`);
+    }
     this.tee3 = 0;
     this.miss(p > at ? 'Over their heads' : 'Dropped short');
     if (++J.n > 1) this.next();

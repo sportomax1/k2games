@@ -111,7 +111,8 @@ export class ClockTest extends Floor {
         t: 5,
         green: 1,
         at: 1 - j.stop / 10,
-        w: 0.045,
+        // Each one is held to a tighter mark than the last.
+        w: 0.055 - (5 - this.list.length) * 0.004,
         pose: 'point',
         tick: (dt, p) => {
           this.m.shotOver = Math.max(0, 10 * (1 - p)).toFixed(1);
@@ -122,7 +123,11 @@ export class ClockTest extends Floor {
         done: (p, ok) => {
           const off = Math.abs(10 * (1 - p) - j.stop);
           this.au.horn();
-          ok ? this.hit(off < 0.15 ? 'Dead on' : `${off.toFixed(1)}s off, that passes`, 12) : this.miss(`${off.toFixed(1)}s off the mark`);
+          this.dead = ok && off < 0.15 ? (this.dead || 0) + 1 : 0;
+          if (this.dead > 1) this.pts += 8;
+          ok
+            ? this.hit(off < 0.15 ? (this.dead > 1 ? `Dead on, ${this.dead} in a row` : 'Dead on') : `${off.toFixed(1)}s off, that passes`, 12)
+            : this.miss(`${off.toFixed(1)}s off the mark`);
           this.after(0.9, () => this.next());
           this.unspot(this.sp);
         },
@@ -254,6 +259,12 @@ export class ClockLive extends Table {
   }
   react(t, what) {
     this.rx.push(t);
+    // Quick hands, call after call.
+    this.fast = t < 0.45 ? (this.fast || 0) + 1 : 0;
+    if (this.fast > 2) {
+      this.pts += this.fast * 2;
+      this.ui.big(`Quick hands x${this.fast}`, '', 700);
+    }
     this.act('desk', 0.35);
     this.hit(t < 0.35 ? `${what} instantly` : `${what} in ${t.toFixed(1)}s`, 10 + Math.round(Math.max(0, 1 - t) * 8));
   }
@@ -502,6 +513,13 @@ export class StatsLive extends Table {
     this.act('desk', 0.5);
     const a = this.who === e.slot,
       b = String(k) === e.k;
+    // Half right is a correction, not a disaster: fix the other half.
+    if (a !== b && !e.fix) {
+      e.fix = 1;
+      if (!a) this.who = null;
+      this.au.tone(200, 0.12, { v: 0.12 });
+      return this.ui.toast(a ? 'Right player, wrong play. Fix it' : 'Right play, wrong player. Fix it', 'bad');
+    }
     a && b ? this.hit(`${e.num}, ${LOG[e.k].toLowerCase()}`, 10 + Math.round(e.left * 8)) : this.miss(`That was ${e.num}, ${LOG[e.k].toLowerCase()}`);
     this.q = this.q.filter(x => x !== e);
     this.who = null;

@@ -177,10 +177,12 @@ export class FanCam {
         c.won = ok;
         c.end = Math.min(c.end ?? 99, c.t + 1.6);
         if (ok) {
-          a.setCredits(a.credits() + 10);
+          // Win again tonight and the prize grows.
+          const pay = 10 + Math.min(3, a.day.joined || 0) * 5;
+          a.setCredits(a.credits() + pay);
           f.hit(
             { dance: 'The whole building is dancing with you', flex: 'Gun show', twin: 'The place loses it', noise: 'Off the charts' }[k] +
-              ': 10 credits',
+              `: ${pay} credits`,
             20,
           );
           f.lines.push(['On the jumbotron', G.name.toLowerCase()]);

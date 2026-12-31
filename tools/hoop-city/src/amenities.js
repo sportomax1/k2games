@@ -208,7 +208,7 @@ export function outside(w) {
       r: 1.15,
       y: 1.9,
       star: k,
-      label: () => (w.busy || w.sub ? null : w.app.day['met' + q.i] ? `${q.name} waves` : `Ask ${q.name} for a selfie`),
+      label: () => (w.busy || w.sub || w.empty ? null : w.app.day['met' + q.i] ? `${q.name} waves` : `Ask ${q.name} for a selfie`),
       tap: () => {
         q.a.play('wave');
         q.say = 1.4;
@@ -356,10 +356,14 @@ export class Ride {
       const u = Math.min(1, this.t / this.T),
         f = Math.round(this.at + (this.to - this.at) * u);
       w.v.show(FLOORS[f][0] + (u < 1 && this.to !== this.at ? (this.to > this.at ? ' ▲' : ' ▼') : ''), this.to);
-      w.m.arena && (w.lean = Math.sin(this.t * 22) * 0.004);
+      // You feel it set off, hum along and settle.
+      w.lean =
+        w.app.opt.calm || this.to === this.at ? 0 : Math.sin(this.t * 22) * 0.004 - Math.sin(u * Math.PI * 2) * 0.07 * Math.sign(this.to - this.at);
       if (u >= 1) {
         this.at = this.to;
         this.go = 0;
+        w.lean = 0;
+        w.app.input.feel('tick');
         this.k = 0.01;
         w.au.tone(880, 0.14, { v: 0.14 });
         w.ui.toast(FLOORS[this.at][1]);

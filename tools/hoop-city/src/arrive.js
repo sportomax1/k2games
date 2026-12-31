@@ -296,7 +296,9 @@ export class Arrive extends World {
                 ? 'Through the scanners, onto the concourse'
                 : 'Head back out'
             : s.label.replace(/^Hold to (.)/, (_, c) => c.toUpperCase()).replace(/^Hold for a (.)/, (_, c) => c.toUpperCase()),
-      s ? `Getting ready: ${this.i + 1} of ${this.steps.length}` : '',
+      s
+        ? `Getting ready: ${this.i + 1} of ${this.steps.length}  ·  ${this.t < 130 ? `clock in within ${Math.ceil(130 - this.t)}s` : 'a little late'}`
+        : '',
     );
   }
   floor1() {

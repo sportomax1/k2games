@@ -365,7 +365,14 @@ export class Store extends Walk {
               c.p -= 0.05;
               return this.ui.toast('It did not read, scan again', 'bad');
             }
-            this.au.tone(1250, 0.07, { v: 0.14 });
+            // Clean first reads in a row speed the whole line up.
+            this.run1 = Math.abs(p - 0.7) < 0.08 ? (this.run1 || 0) + 1 : 0;
+            if (this.run1 > 2) {
+              this.pts += 3;
+              this.line.forEach(q => (q.p = Math.min(1, q.p + 0.05)));
+              this.ui.toast(`Fast hands x${this.run1}`, 'good');
+            }
+            this.au.tone(1250 + Math.min(6, this.run1) * 60, 0.07, { v: 0.14 });
             o.position.set(6.6 + (c.scan % 2) * 0.24, 1.08, 1 + Math.floor(c.scan / 2) * 0.2);
             c.scan++;
             c.sum = (c.sum || 0) + this.cost(k);
@@ -392,18 +399,42 @@ export class Store extends Walk {
           },
         ];
       return [
-        `Count the change from $${Math.ceil((c.sum + 1) / 20) * 20}`,
-        {
-          t: 1.25,
-          green: 1,
-          at: 0.8,
-          w: 0.12,
-          pose: 'desk',
-          done: (p, ok) => {
-            if (ok) return pay();
-            c.p -= 0.06;
-            this.ui.toast(p > 0.8 ? 'That is too much change' : 'You are short, count again', 'bad');
-          },
+        `Give change from $${Math.ceil((c.sum + 1) / 20) * 20}`,
+        null,
+        () => {
+          // Real change: pick the right bills out of the drawer.
+          const due = Math.ceil((c.sum + 1) / 20) * 20 - c.sum,
+            near = shuffle([due + 5, due - 5, due + 1, due - 1, due + 10].filter(q => q > 0 && q < 21)).slice(0, 2),
+            bills = q => {
+              const L = [];
+              for (const b of [10, 5, 1]) while (q >= b) (L.push(b), (q -= b));
+              return Object.entries(L.reduce((o, b) => ((o[b] = (o[b] || 0) + 1), o), {}))
+                .sort((a, b) => b[0] - a[0])
+                .map(([b, n]) => (n > 1 ? `${n} × $${b}` : `$${b}`))
+                .join(' + ');
+            };
+          this.quiz(
+            {
+              k: 'pick',
+              t: 12,
+              title: 'Which pile is the right change?',
+              card: [
+                ['Total', '$' + c.sum],
+                ['They gave you', '$' + (c.sum + due)],
+              ],
+              opts: [due, ...near].map(bills),
+              ans: 0,
+            },
+            ok => {
+              if (!this.L.includes(c) || c.paid) return;
+              if (ok) {
+                this.pts += 4;
+                return pay();
+              }
+              c.p -= 0.1;
+              this.ui.toast('That is not right. They are waiting', 'bad');
+            },
+          );
         },
       ];
     }
@@ -670,4 +701,5 @@ export class Store extends Walk {
     };
   }
 }
+const shuffle = L => [...L].sort(() => Math.random() - 0.5);
 const shuffleSome = n => [...RACK].sort(() => Math.random() - 0.5).slice(0, n);

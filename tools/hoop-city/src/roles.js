@@ -18,6 +18,7 @@ import { Rhythm } from './rhythm.js';
 import { Custodian } from './jobs-clean.js';
 import { Scout } from './jobs-scout.js';
 import { Moments } from './life.js';
+import { SetUp } from './setup.js';
 import { Mini } from './mini.js';
 import { PRESS, objectives } from './content.js';
 import { FilmRoom, TeamPhoto } from './film.js';
@@ -424,10 +425,22 @@ class PlayerPre extends Shift {
   shot(q, e) {
     this.ui.toast(q >= 1 ? 'Perfect release' : e ? 'Early' : 'Late', q >= 1 ? 'good' : '');
     this.i = (this.i + 1) % this.sp.length;
-    setTimeout(() => this.d?.spot(...this.sp[this.i]), 600);
+    setTimeout(() => this.d?.spot(...(this.deep === 1 ? [4.6, 0] : this.sp[this.i])), 600);
   }
   landed(ok) {
     ok ? this.good++ : this.bad++;
+    // Three straight earns one from way out. Make it and it counts twice.
+    if (this.deep === 1) {
+      this.deep = 0;
+      if (ok) {
+        this.good++;
+        this.ui.big('From downtown', 'Counts twice', 1000);
+        this.m.arena.cheer(0.7, 1.5);
+      }
+    } else if (ok && this.d.run && this.d.run % 3 === 0) {
+      this.deep = 1;
+      this.ui.toast('Three straight. Try one from deep', 'good');
+    }
     this.best = Math.max(this.best, this.d.run);
   }
   update(dt) {
@@ -511,6 +524,8 @@ class CoachLive extends Shift {
         } else this.fuss = (this.fuss || 0) + 1;
         this.au.click();
         this.c.play('point', { hold: 0.6 });
+        // Every new defense gets a verdict twenty seconds later, so you learn what works.
+        if (k === 'defense') this.trial = { t: this.t + 20, s: this.S.score[1], n: o.defense };
       };
     [
       () => cyc('defense', ['man', '2-3', '3-2', '1-3-1']),
@@ -558,7 +573,13 @@ class CoachLive extends Shift {
   }
   update(dt) {
     this.cd -= dt;
-    const c = this.c;
+    const c = this.c,
+      tr = this.trial;
+    if (tr && this.t > tr.t) {
+      const n = this.S.score[1] - tr.s;
+      this.trial = null;
+      n < 4 ? this.hit(`That defense gave up ${n}. It is working`, 8) : this.ui.toast(`They scored ${n} on that look. Change it`, 'bad');
+    }
     c.tw = (c.tw || 0) - dt;
     // The camera looks out from behind the bench, so right on the stick is -x.
     const I = this.app.input,
@@ -653,6 +674,14 @@ class CoachLive extends Shift {
 }
 // Card decisions in a 3D setting: coach's plan, halftime adjustments, GM desk, interviews.
 class Cards extends Shift {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const c = this.deck[this.i];
+    if (!c || this.lock || this.t - this.t0 < 1.6 || !P.ready(0.5)) return true;
+    const L = c.a.map((a, i) => [a.v, i, this.budget != null && a.cost > this.budget]).filter(q => !q[2]);
+    if (L.length) this.choice(L.sort((a, b) => b[0] - a[0])[0][1]);
+    return true;
+  }
   constructor(app, key, o) {
     super(app, key);
     Object.assign(this, o);
@@ -698,6 +727,14 @@ class Cards extends Shift {
     const cl = a.v >= 8 ? 'good' : a.v < 4 ? 'bad' : '';
     this.ui.toast(a.r || (a.v >= 8 ? 'Sharp call' : a.v >= 5 ? 'Solid' : 'That may cost you'), cl);
     a.v >= 5 ? (this.good++, this.au.ok()) : (this.bad++, this.au.bad());
+    // Say enough of the right things and the room is on your side.
+    this.warm = a.v >= 8 ? (this.warm || 0) + 1 : 0;
+    if (this.warm === 3) {
+      this.pts += 4;
+      this.au.roar(0.3);
+      this.ui.big('They are with you', 'Three strong answers', 1000);
+    }
+    if (/^“/.test(a.t) && (!this.quote || Math.abs(a.v - 6) > Math.abs(this.quote.v - 6))) this.quote = a;
     this.lock = 1;
     setTimeout(() => {
       this.lock = 0;
@@ -719,6 +756,7 @@ class Cards extends Shift {
       lines: [
         ['Strong calls', `${this.good}/${this.deck.length}`],
         ...(this.budget != null ? [['Budget left', `$${this.budget}k`]] : []),
+        ...(this.quote ? [['Tomorrow’s headline', this.quote.t]] : []),
         ...this.lines,
       ],
     };
@@ -792,6 +830,18 @@ function interview(app, key, coach) {
   });
 }
 class RefLive extends Shift {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const f = this.S.inf,
+      b = this.m.ball.position,
+      p = this.r.root.position,
+      x = clamp(b.x - Math.sign(b.x) * 1.5, -13, 13) - p.x,
+      z = clamp(b.z > 0 ? b.z - 5 : b.z + 5, -7.5, 7.5) - p.z;
+    if (Math.hypot(x, z) > 1.6) P.lean(x, z, clamp(Math.hypot(x, z) / 3, 0.4, 1));
+    if (f && this.S.t - f.t > 0.7 && !(this.cd > 0) && P.ready(0.5)) P.tap({ foul: 'shoot', travel: 'pass', '3sec': 'skill' }[f.type]);
+    else if (this.beef && !f && P.ready(1.2)) P.tap('timeout');
+    return true;
+  }
   setup() {
     this.title = 'Officiate';
     this.goal = 'Stay near the play. Call the violation you see, fast.';
@@ -813,6 +863,9 @@ class RefLive extends Shift {
     if (s === 'timeout' && this.beef) return this.talk();
     const type = { shoot: 'foul', pass: 'travel', skill: '3sec' }[s];
     if (!type || this.cd > 0) return;
+    const f = this.S.inf,
+      q = f && this.S.pl[f.by],
+      near = q && Math.hypot(q.x - this.r.root.position.x, q.z - this.r.root.position.z) < 5;
     const r = this.sim.refCall(type);
     if (!r) return;
     this.cd = 1.6;
@@ -821,6 +874,11 @@ class RefLive extends Shift {
     this.sig = 1.7;
     if (r.ok) {
       this.rx.push(r.react);
+      // Being in the right place is what makes a call believable.
+      if (near) {
+        this.pts += 6;
+        this.beefT = Math.max(this.beefT || 0, this.t + 12);
+      }
       this.hit(`Good call: ${{ foul: 'foul', travel: 'traveling', '3sec': 'three in the key' }[type]} · ${r.react.toFixed(1)}s`, 14 - r.react * 3);
     } else
       this.miss(r.was ? `Wrong call, that was ${{ foul: 'a foul', travel: 'a travel', '3sec': 'three seconds' }[r.was]}` : 'Inadvertent whistle');
@@ -922,6 +980,23 @@ class RefLive extends Shift {
   }
 }
 class Practice extends Shift {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const d = this.d,
+      m = P.app.input.auto;
+    if (!d) return true;
+    if (this.di === 1) return (this.open != null && !this.fly && P.ready(0.45) && this.choice(this.open), true);
+    if (this.di !== 2) return false;
+    const ux = C.RX - this.ax,
+      L = Math.hypot(ux, this.az),
+      x = this.ax + (ux / L) * 1.25,
+      z = this.az - (this.az / L) * 1.25;
+    m.y = clamp((x - d.x) * 2.5, -1, 1);
+    m.x = clamp((d.z - z) * 2.5, -1, 1);
+    m.run = Math.hypot(x - d.x, z - d.z) > 1;
+    if (this.aS > 0 && this.aS < 0.75 && !this.jump && P.ready(0.3)) P.tap('shoot');
+    return true;
+  }
   constructor(app, key, drill = 0) {
     super(app, key);
     this.di = drill;
@@ -1044,7 +1119,10 @@ class Practice extends Shift {
         if (this.aS > 0 && Math.hypot(this.d.x - this.ax, this.d.z - this.az) < 1.9) {
           this.ok++;
           this.n++;
-          this.hit('Clean contest');
+          // Go up late, right at the release, and it is a block.
+          const blk = this.aS < 0.42;
+          if (blk) this.pts += 8;
+          this.hit(blk ? 'Blocked at the release!' : 'Clean contest');
           this.shootAt(false);
         }
       }
@@ -1112,7 +1190,9 @@ class Practice extends Shift {
     this.n++;
     if (i === this.open) {
       this.ok++;
-      this.hit('On target');
+      const fast = this.dt - (this.opAt ?? -9) < 0.6;
+      if (fast) this.pts += 5;
+      this.hit(fast ? 'Saw it before they did' : 'On target');
     } else this.miss('Covered');
     this.open = null;
   }
@@ -1125,6 +1205,7 @@ class Practice extends Shift {
       this.openT -= dt;
       if (this.open == null && this.openT < 0 && !this.fly) {
         this.open = Math.floor(Math.random() * 3);
+        this.opAt = this.dt;
         this.openT = 1.7 - Math.min(0.7, this.ok * 0.05);
         this.mates.forEach((m, i) => (i === this.open ? m.play('call4ball') : m.play('guard')));
         this.ui.pinSet([{ pos: V.clone().copy(this.mates[this.open].root.position).setY(2.5), label: 'OPEN', cls: 'hot' }]);
@@ -1275,6 +1356,21 @@ class Practice extends Shift {
 
 // ================= CROWD & SHOW ======================================================
 class FanLive extends Shift {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const f = this.shirt,
+      c = this.cue();
+    if (this.ph.open && !f) return (P.ready(0.5) && P.tap('pass'), true);
+    if (f) {
+      P.app.input.auto.x = clamp((f.x - this.pos[0]) * 2, -1, 1);
+      if (f.t / f.T > 0.88 && P.ready(0.4)) P.tap('shoot');
+    } else if (!(this.cd > 0) && P.ready(0.5)) {
+      if (c === 'celebrate' || c === 'lift') P.tap('shoot');
+      else if (c === 'defense') P.tap('pass');
+      else if (this.t % 40 < 1) P.tap('skill');
+    }
+    return true;
+  }
   setup() {
     this.title = 'In the stands';
     this.goal = 'Match the moment: chant on defense, cheer the makes.';
@@ -1389,7 +1485,19 @@ class FanLive extends Shift {
       A.cheer(0.7, 1.3);
       this.react('clap');
       this.cd = 1.2;
-      c === 'defense' ? this.hit('DE-FENSE!') : this.miss('We have the ball!');
+      if (c === 'defense') {
+        // Keep it going in rhythm and the section takes over from you.
+        this.chain = this.t - (this.chT ?? -9) < 2.6 ? (this.chain || 0) + 1 : 1;
+        this.chT = this.t;
+        if (this.chain % 3 === 0) {
+          this.pts += 12;
+          this.sim.shift(this.m.homeT, 0.02);
+          A.cheer(1, 2.4);
+          this.ui.big('DE-FENSE! DE-FENSE!', 'The whole section', 1100);
+          this.app.input.feel('good');
+        }
+        this.hit('DE-FENSE!');
+      } else this.miss('We have the ball!');
       this.sim.shift(this.m.homeT, 0.01);
     }
     if (s === 'skill') {
@@ -1647,6 +1755,13 @@ class RhythmShow extends Shift {
     if (q > 0) {
       this.good++;
       A.cheer(0.5 + Math.min(0.6, this.R.combo * 0.03), 1.2);
+      // Every twelve in a row the whole building goes with you.
+      if (this.R.combo && this.R.combo % 12 === 0) {
+        A.wave();
+        A.exT = 1;
+        this.ui.big(`${this.R.combo} in a row`, 'The building is moving', 900);
+        this.app.input.feel('good');
+      }
       if (this.who !== 'dj' && this.who !== 'fan') {
         const mv = ['wave', 'dance1', 'highfive', 'flex'][l];
         this.act.play(mv, {});
@@ -1808,6 +1923,7 @@ export function makeShift(app, role, key) {
   if (role === 'player' && app.day.room) return new NetPlayer(app, key);
   const live = key.startsWith('live');
   app.lockTo(role);
+  if (key === 'setup') return new SetUp(app, key);
   switch (role) {
     case 'team':
       return live ? new PlayerLive(app, key) : new (key === 'post' ? TeamPhoto : FilmRoom)(app, key);

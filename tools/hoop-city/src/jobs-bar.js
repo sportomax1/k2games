@@ -1,6 +1,7 @@
 // Behind the bar at The Baseline. Nobody gets a draft without a wristband: read the ID,
 // give the right band, pour with a steady hand, and know when it is time for water.
 import * as T from 'three';
+import { clamp } from './anim.js';
 import { h } from './ui.js';
 import { Actor, npc, npcSpec } from './people.js';
 import { M, add, cyl } from './venues.js';
@@ -42,17 +43,17 @@ export const card = () => {
 };
 const CHORES = {
   pre: [
-    [-5.4, -1, 'Hold to polish the glasses', 'Spotless'],
-    [-2.4, -1, 'Hold to stock the shelves', 'Labels forward'],
-    [0.6, 1, 'Hold to slice the limes', 'Enough for the night'],
-    [-3.8, 1, 'Hold to wipe the counter', 'You can see your face in it'],
-    [-0.9, -1, 'Hold to run the taps', 'Clear and cold'],
+    [-5.4, -1, 'Polish the glasses', 'Spotless'],
+    [-2.4, -1, 'Stock the shelves', 'Labels forward'],
+    [0.6, 1, 'Slice the limes', 'Enough for the night'],
+    [-3.8, 1, 'Wipe the counter', 'You can see your face in it'],
+    [-0.9, -1, 'Run the taps', 'Clear and cold'],
   ],
   post: [
-    [-5, 1, 'Hold to wipe the counter', 'Clean'],
-    [-1, 1, 'Hold to wipe the counter', 'Clean'],
-    [-3, -1, 'Hold to rinse the taps', 'Done for the night'],
-    [0.6, -1, 'Hold to lock the shelves', 'Locked'],
+    [-5, 1, 'Wipe the counter', 'Clean'],
+    [-1, 1, 'Wipe the counter', 'Clean'],
+    [-3, -1, 'Rinse the taps', 'Done for the night'],
+    [0.6, -1, 'Lock the shelves', 'Locked'],
   ],
 };
 export class Bartender extends Walk {
@@ -110,6 +111,20 @@ export class Bartender extends Walk {
                 at: 0.8,
                 w: 0.12,
                 pose: 'serve',
+                // Watch the glass, not the meter: it fills in front of you, and it can run over.
+                tick: (dt, p) => {
+                  if (!this.pour) {
+                    this.pour = glass(DRINK[k][2]);
+                    this.pour.position.set(x, 1.06, -7.02);
+                    this.v.group.add(this.pour);
+                  }
+                  this.pour.scale.set(1.25 + (p > 0.95 ? 0.2 : 0), 1.25 * clamp(p / 0.8, 0.06, 1.12), 1.25 + (p > 0.95 ? 0.2 : 0));
+                  this.au.tone(260 + p * 340, 0.03, { v: 0.025 });
+                },
+                stop: () => {
+                  this.pour?.removeFromParent();
+                  this.pour = null;
+                },
                 done: (p, ok) => {
                   if (!ok) {
                     this.au.tone(170, 0.14, { v: 0.12 });
@@ -131,14 +146,22 @@ export class Bartender extends Walk {
           y: 1.8,
           first: -0.1,
           label: () => (c.did ? null : label),
-          hold: () => ({
-            t: 1.3,
-            pose: 'desk',
-            done: () => {
-              c.did = 1;
-              this.hit(yes, 8);
-            },
-          }),
+          // Each chore is its own bit of handwork.
+          tap: () =>
+            this.quiz(
+              /glasses|Wipe/.test(label)
+                ? { k: 'mash', title: 'Round and round', label: 'Left', other: 'Right', n: 10, pose: 'desk' }
+                : /limes/.test(label)
+                  ? { k: 'time', title: 'Even slices', label: 'Slice', n: 4, pose: 'desk' }
+                  : /taps/.test(label)
+                    ? { k: 'fill', title: 'Run each tap to the line', label: 'Hold to run it', n: 2, pose: 'serve' }
+                    : { k: 'seq', title: 'Everything in its place', moves: ['Top', 'Middle', 'Bottom', 'Turn'], n: 4, pose: 'serve' },
+              ok => {
+                if (!ok) return this.ui.toast('Not good enough for opening night', 'bad');
+                c.did = 1;
+                this.hit(yes, 10);
+              },
+            ),
         }),
       };
       return c;

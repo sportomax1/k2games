@@ -393,10 +393,21 @@ export class Cheer extends Floor {
     }
     this.all(floor ? ['vee', 'kick', 'pump', 'dance2'][J.n % 4] : i ? 'pump' : 'vee', 0.6);
     this.au.tone(on ? 440 + J.n * 60 : 200, 0.12, { type: 'square', v: 0.1 });
-    if (!on) return this.ui.toast('Off the beat');
+    if (!on) {
+      J.off = 1;
+      return this.ui.toast('Off the beat');
+    }
     this.m.arena.cheer(0.6 + J.n * 0.08, 1.2);
     this.ui.big((i ? YELL.def : YELL.go)[J.n % 4], '', 420);
-    if (++J.n >= (floor ? 8 : 4)) this.win(floor ? 'They brought the house down' : 'The whole section joins in', floor ? 24 : 12);
+    if (++J.n >= (floor ? 8 : 4) && !J.off) {
+      // Not a word out of place, and the crowd gives it back to you.
+      this.pts += 10;
+      this.after(0.5, () => {
+        this.ui.big((i ? YELL.def : YELL.go).join(' '), 'The crowd answers', 1200);
+        this.m.arena.cheer(1, 2);
+      });
+    }
+    if (J.n >= (floor ? 8 : 4)) this.win(floor ? 'They brought the house down' : 'The whole section joins in', floor ? 24 : 12);
   }
   all(k, s) {
     this.act(k, s);
@@ -462,7 +473,10 @@ export class Cheer extends Floor {
       if (Q.on) {
         if (Math.abs(this.vx) > 2) this.all('vee', 0.2);
         this.m.arena.cheer(0.7, 0.3);
-        if ((this.x + Q.x0) * d < 1.2) this.win('The wave goes all the way round', 14);
+        Q.w = (Q.w || 0) + dt;
+        // Hold your speed and the wave keeps up with you.
+        if ((this.x + Q.x0) * d < 1.2)
+          this.win(Q.w < 4.6 ? 'Twice round! You never slowed down' : 'The wave goes all the way round', Q.w < 4.6 ? 22 : 14);
       }
     }
     this.tg.node.style.visibility = this.toss.st === 'idle' ? '' : 'hidden';
@@ -645,7 +659,12 @@ export class BandLive extends Walk {
     [523, 659, 784, 1047].forEach((f, i) =>
       [1, 0.75].forEach(q => this.au.tone(f * q, i > 2 ? 0.6 : 0.13, { type: 'sawtooth', v: 0.07, at: i * 0.12, rev: 1 })),
     );
-    const c = this.cue();
+    const c = this.cue(),
+      q = this.au.beat % 1;
+    if (Math.min(q, 1 - q) < 0.2) {
+      this.pts += 5;
+      this.ui.toast('Right on the downbeat', 'good');
+    }
     if (c === 'celebrate' || c === 'break') {
       this.pts += 10;
       this.m.arena.cheer(0.9, 2);
@@ -706,6 +725,10 @@ export class BandLive extends Walk {
       if (!this.done && (this.done = 1)) {
         this.sim.shift(this.m.homeT, 0.02);
         this.m.arena.cheer(0.95, 2.4);
+        if (this.late < 3.5) {
+          this.pts += 8;
+          this.ui.big('Tight change', '', 700);
+        }
         this.hit(
           {
             defense: 'You can feel that drumbeat',
