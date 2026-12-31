@@ -17,6 +17,7 @@ export function sfx(n, k = 1) {
     case 'throw': noise(t, .2, 900, 1.2, .3, 'bandpass', 2600); break;
     case 'catch': noise(t, .07, 1300, 1, .7); osc(t, .08, 240, .25, 'triangle', 110); break;
     case 'kick': osc(t, .16, 170, .6, 'sine', 50); noise(t, .08, 800, .8, .7); break;
+    case 'doink': for (const [f, g] of [[410, .4], [663, .28], [1090, .18], [1710, .1]]) osc(t, .9, f, g, 'sine', f * .99); noise(t, .04, 2400, 1, .7); break;
     case 'move': noise(t, .13, 600, .9, .3, 'bandpass', 1500); break;
     case 'ui': osc(t, .05, 620, .06, 'triangle', 760); break; case 'ok': osc(t, .06, 520, .08, 'triangle'); osc(t + .06, .1, 780, .08, 'triangle'); break;
     case 'cheer': noise(t, 1.8 * k, 700, .4, .5 * k, 'bandpass', 1100); break; case 'groan': noise(t, 1.2, 420, .7, .55, 'bandpass', 230); break;
