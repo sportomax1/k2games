@@ -2,6 +2,7 @@
 import { Leavers, twinkles } from './vibe.js';
 import { mirror, mirrorU } from './post.js';
 import * as T from 'three';
+import { Net } from './cords.js';
 import { pack } from './assets.js';
 import { Human, shade } from './human.js';
 import { Animator, clamp, lerp } from './anim.js';
@@ -246,13 +247,14 @@ export class Hoop {
       false,
     );
     glass.renderOrder = 2;
+    this.glass = [glass];
     for (const [y, z, h, w] of [
       [2.87, 0, 0.06, 1.86],
       [3.97, 0, 0.035, 1.86],
       [3.42, 0.93, 1.1, 0.035],
       [3.42, -0.93, 1.1, 0.035],
     ])
-      add(new T.BoxGeometry(0.05, h, w), y < 3 ? pad : chrome, COURT.BOARD, y, z);
+      this.glass.push(add(new T.BoxGeometry(0.05, h, w), y < 3 ? pad : chrome, COURT.BOARD, y, z));
     this.light = add(
       new T.BoxGeometry(0.02, 1.1, 1.88),
       new T.MeshBasicMaterial({ color: 0xff2020, wireframe: false, transparent: true, opacity: 0.0, depthWrite: false }),
@@ -282,7 +284,7 @@ export class Hoop {
       b.position.set(0.26, -0.02, z);
       this.rim.add(b);
     }
-    // net: 13 x 9 lattice of a tapered cylinder with a string texture
+    // net: see cords.js, with the cords drawn on a texture
     const [n, q] = cv(256, 256);
     q.strokeStyle = '#fff';
     q.lineWidth = 9;
@@ -294,12 +296,8 @@ export class Hoop {
       }
     const nt = ctex(n, true);
     nt.repeat.set(1.5, 1);
-    this.netG = new T.CylinderGeometry(0.225, 0.15, 0.45, 32, 10, true);
-    this.net0 = this.netG.attributes.position.array.slice();
-    const net = new T.Mesh(this.netG, new T.MeshStandardMaterial({ map: nt, alphaTest: 0.4, side: T.DoubleSide, roughness: 0.9, color: 0xffffff }));
-    net.position.y = -0.225;
-    net.castShadow = true;
-    this.rim.add(net);
+    this.net = new Net(new T.MeshStandardMaterial({ map: nt, alphaTest: 0.4, side: T.DoubleSide, roughness: 0.9, color: 0xffffff }));
+    this.rim.add(this.net.mesh);
     // shot clock on top of the board
     [this.sc, this.sx] = cv(256, 160);
     this.st = ctex(this.sc);
@@ -311,9 +309,8 @@ export class Hoop {
     }
     add(new T.BoxGeometry(0.24, 0.5, 0.78), steel, COURT.BOARD + 0.45, 4.38, 0);
     if (d < 0) g.rotation.y = PI;
-    this.sw = 0;
-    this.sh = 0;
-    this.v = 0;
+    this.sh = this.v = this.pull = 0;
+    this.vib = this.vt = this.gl = 0;
     this.clock('24', '12:00');
     g.traverse(o => o.layers.enable(1));
   }
@@ -334,37 +331,43 @@ export class Hoop {
     this.st.needsUpdate = true;
     this.light.material.opacity = lit ? 0.35 : 0;
   }
-  swish(k = 1) {
-    this.sw = 1;
-    this.pow = k;
-    this.t = 0;
+  // The ball goes through. vx, vz: which way it was going, along the court and across it.
+  swish(k = 1, vx = 0, vz = 0) {
+    this.net.drop(k, vx * this.d, vz * this.d);
   }
+  // Iron: a slow flex of the whole ring, and a quick shiver on top.
   rattle(k = 1) {
     this.v -= 3.2 * k;
+    this.vib = Math.min(1.6, this.vib + k);
+    this.net.kick(k);
+    if (k > 1) this.thud(k * 0.6);
+  }
+  // Glass and its frame.
+  thud(k = 1) {
+    this.gl = Math.min(1.4, this.gl + k);
+    this.vib = Math.min(1.6, this.vib + k * 0.2);
+  }
+  // Somebody hanging on the ring, for s seconds.
+  hang(s = 0.5) {
+    this.pull = s;
   }
   update(dt) {
-    this.v += (-this.sh * 260 - this.v * 9) * dt;
+    dt = Math.min(dt, 0.04);
+    this.pull = Math.max(0, this.pull - dt);
+    this.v += (-(this.sh + (this.pull > 0 ? 0.42 : 0)) * 260 - this.v * 9) * dt;
     this.sh += this.v * dt;
-    this.rim.rotation.z = -this.sh * 0.12;
-    if (this.sw > 0 || this._dirty) {
-      this.t += dt;
-      this.sw = Math.max(0, 1 - this.t / 1.1);
-      const p = this.netG.attributes.position.array,
-        q = this.net0,
-        t = this.t,
-        k = this.sw * this.pow;
-      for (let i = 0; i < p.length; i += 3) {
-        const u = 0.5 - q[i + 1] / 0.45,
-          w = Math.sin(u * 7 - t * 24) * k,
-          a = Math.atan2(q[i + 2], q[i]),
-          r = Math.hypot(q[i], q[i + 2]) * (1 + w * 0.34 * u);
-        p[i] = Math.cos(a) * r + Math.sin(t * 13) * 0.03 * u * k;
-        p[i + 2] = Math.sin(a) * r;
-        p[i + 1] = q[i + 1] + u * k * (0.17 * Math.sin(t * 19 + 1.2));
-      }
-      this.netG.attributes.position.needsUpdate = true;
-      this._dirty = this.sw > 0;
+    this.vt += dt;
+    this.vib *= Math.exp(-dt * 5.5);
+    this.gl *= Math.exp(-dt * 4.2);
+    const w = this.vib > 0.004 ? this.vib * Math.sin(this.vt * 96) : 0;
+    this.rim.rotation.z = -this.sh * 0.24 + w * 0.02;
+    this.rim.position.y = COURT.RIMY + w * 0.004;
+    const g = this.gl > 0.004 ? this.gl * Math.sin(this.vt * 61) * 0.012 : 0;
+    if (g || this.gz) {
+      for (const o of this.glass) o.position.x = COURT.BOARD + g;
+      this.gz = g;
     }
+    this.net.update(dt);
   }
 }
 
@@ -1180,7 +1183,7 @@ export class Arena {
       }
     }
     this.ledT.offset.x = (this.t * -0.02) % 1;
-    for (const h of this.hoops) h.update(dt);
+    for (const h of this.hoops) h.update(dt * (this.slow || 1));
     const k = this.spotK || 0;
     this.beams.forEach((b, i) => {
       b.visible = k > 0.01;

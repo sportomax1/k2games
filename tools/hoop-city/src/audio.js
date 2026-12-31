@@ -81,6 +81,18 @@ export class Audio {
     this.bed.forEach((b, i) => b.a.gain.setTargetAtTime(this.crowdV * b.g * (i ? Math.pow(v, 1.4) : 0.12 + v * 0.8), t, 0.12));
     this.bed[1].fl.frequency.setTargetAtTime(800 + v * 500, t, 0.2);
   }
+  // Where a sound goes: o.at3 = [left to right, how loud] places it on the court.
+  to(o) {
+    const out = o.bus || this.out;
+    if (!o.at3 || !this.c.createStereoPanner) return out;
+    const p = this.c.createStereoPanner(),
+      g = this.c.createGain();
+    p.pan.value = o.at3[0];
+    g.gain.value = o.at3[1];
+    p.connect(g);
+    g.connect(out);
+    return p;
+  }
   tone(f, d, o = {}) {
     if (!this.c) return;
     const c = this.c,
@@ -94,7 +106,7 @@ export class Audio {
     g.gain.linearRampToValueAtTime(o.v ?? 0.2, t + (o.a ?? 0.004));
     g.gain.exponentialRampToValueAtTime(0.0008, t + d);
     s.connect(g);
-    g.connect(o.bus || this.out);
+    g.connect(this.to(o));
     if (o.rev) g.connect(this.rev);
     s.start(t);
     s.stop(t + d + 0.02);
@@ -117,26 +129,56 @@ export class Audio {
     g.gain.exponentialRampToValueAtTime(0.0008, t + d);
     s.connect(fl);
     fl.connect(g);
-    g.connect(o.bus || this.out);
+    g.connect(this.to(o));
     if (o.rev) g.connect(this.rev);
     s.start(t, Math.random() * 2);
     s.stop(t + d + 0.02);
   }
-  bounce(v = 0.6) {
-    this.tone(105, 0.13, { to: 62, v: 0.34 * v, rev: 1 });
-    this.burst(900, 0.8, 0.035, 0.16 * v, { rev: 1 });
+  // Leather on hardwood: the slap, the hollow air inside, and the floor answering.
+  bounce(v = 0.6, at3) {
+    const k = 0.94 + Math.random() * 0.12;
+    this.tone(112 * k, 0.12, { to: 60, v: 0.36 * v, rev: 1, at3 });
+    this.tone(232 * k, 0.07, { to: 170, v: 0.09 * v, at3 });
+    this.tone(905 * k, 0.045, { v: 0.018 * v, type: 'triangle', rev: 1, at3 });
+    this.burst(760 + 500 * v, 0.8, 0.028, 0.17 * v, { rev: 1, at3 });
   }
-  swish() {
-    this.burst(3800, 0.9, 0.26, 0.5, { to: 1500, a: 0.02, rev: 1 });
+  // Nothing but net is a crisp snap; one that touched iron first drops through softer.
+  swish(clean = 1, at3) {
+    const k = clean ? 1 : 0.55;
+    this.burst(5200, 0.8, 0.07, 0.42 * k, { to: 3000, a: 0.004, rev: 1, at3 });
+    this.burst(3300, 0.9, 0.24, 0.46 * k, { to: 1200, a: 0.03, at: 0.03, rev: 1, at3 });
+    for (let i = 0; i < 3; i++) this.burst(2600 + Math.random() * 1800, 2, 0.03, 0.12 * k, { at: 0.09 + i * 0.035, at3 });
   }
-  rim() {
-    for (const [f, v] of [
-      [430, 0.16],
-      [1130, 0.1],
-      [1870, 0.05],
+  // The ring: partials of a steel hoop, ringing longer the harder it is hit, and the bolts rattling after.
+  rim(v = 0.7, at3) {
+    const k = 0.97 + Math.random() * 0.06,
+      d = 0.22 + v * 0.42;
+    for (const [f, g] of [
+      [418, 0.17],
+      [742, 0.08],
+      [1135, 0.1],
+      [1893, 0.055],
+      [2710, 0.03],
     ])
-      this.tone(f, 0.42, { v, type: 'triangle', rev: 1 });
-    this.tone(120, 0.1, { v: 0.2 });
+      this.tone(f * k, d * (f > 1000 ? 0.7 : 1), { v: g * (0.3 + v), type: 'triangle', a: 0.002, rev: 1, at3 });
+    this.tone(128, 0.09, { v: 0.24 * v, to: 90, at3 });
+    this.burst(2200, 1.2, 0.03, 0.2 * v, { at3 });
+    if (v > 0.45)
+      for (let i = 1; i < 5; i++)
+        this.burst(1500 + Math.random() * 900, 4, 0.025, 0.11 * v * (1 - i / 6), { at: i * 0.042 + Math.random() * 0.012, at3 });
+  }
+  // The glass: a dull, heavy knock.
+  board(v = 0.6, at3) {
+    this.tone(152, 0.16, { to: 104, v: 0.4 * v, rev: 1, at3 });
+    this.tone(318, 0.1, { v: 0.11 * v, type: 'triangle', at3 });
+    this.burst(620, 0.9, 0.05, 0.24 * v, { rev: 1, at3 });
+  }
+  // The whole basket taking a dunk.
+  jam(v = 1, at3) {
+    this.rim(1, at3);
+    this.board(0.9 * v, at3);
+    this.tone(62, 0.34, { to: 40, v: 0.5 * v });
+    for (let i = 1; i < 8; i++) this.burst(1100 + Math.random() * 1500, 3, 0.03, 0.16 * v * (1 - i / 9), { at: i * 0.055, at3 });
   }
   whistle(n = 1) {
     for (let i = 0; i < n; i++)
@@ -146,8 +188,47 @@ export class Audio {
   horn() {
     for (const f of [185, 233, 277]) this.tone(f, 1.25, { type: 'sawtooth', v: 0.12, a: 0.02, rev: 1 });
   }
-  squeak() {
-    this.tone(1500 + Math.random() * 900, 0.07, { to: 2600, v: 0.022, rev: 1 });
+  // Rubber gripping and letting go of polished maple: a fast chirp that is never the same twice.
+  squeak(v = 0.6, at3) {
+    const f = 1750 + Math.random() * 1500,
+      d = 0.045 + Math.random() * 0.075,
+      up = Math.random() < 0.6 ? 1.28 : 0.8,
+      g = 0.03 * (0.5 + v);
+    this.tone(f, d, { to: f * up, v: g, a: 0.008, rev: 1, at3 });
+    this.tone(f * 2.02, d * 0.8, { to: f * 2.02 * up, v: g * 0.4, a: 0.006, at3 });
+    this.burst(f * 1.5, 7, d, g * 2.2, { to: f * 1.5 * up, a: 0.006, at3 });
+    // A second, shorter chirp from the other foot.
+    if (v > 0.6 && Math.random() < 0.5) this.tone(f * 1.12, 0.04, { to: f * 1.3, v: g * 0.7, at: d + 0.05, a: 0.006, rev: 1, at3 });
+  }
+  foot(v, at3, left) {
+    this.burst((230 + Math.random() * 90) * (left ? 0.9 : 1.06), 1, 0.04, 0.05 + 0.07 * v, { rate: 1.1, at3 });
+  }
+  land(at3, v = 0.8) {
+    this.tone(84, 0.12, { to: 52, v: 0.2 * v, at3 });
+    this.burst(300, 0.8, 0.07, 0.2 * v, { rev: 1, at3 });
+  }
+  // The building holding its breath, and thousands of people seeing the same thing at once.
+  hush(v = 1) {
+    this.burst(520, 1.6, 1.15, 0.16 * v, { a: 0.7, to: 900, rate: 0.8 });
+  }
+  // The bench losing it: a handful of voices, close together, each shouting its own thing.
+  bench(v = 1, at3) {
+    for (let i = 0; i < 5; i++) {
+      const f = 150 + Math.random() * 130,
+        at = 0.08 + Math.random() * 0.3,
+        d = 0.3 + Math.random() * 0.4;
+      this.tone(f, d, { to: f * (0.75 + Math.random() * 0.2), type: 'sawtooth', v: 0.014 * v, a: 0.05, at, rev: 1, at3 });
+      this.burst(f * 4.2, 5, d, 0.12 * v, { to: f * 3.2, a: 0.05, at, rev: 1, at3 });
+    }
+    for (let i = 0; i < 9; i++) this.burst(1300 + Math.random() * 900, 1.4, 0.03, 0.09 * v, { at: 0.35 + i * 0.11 + Math.random() * 0.05, at3 });
+  }
+  gasp(v = 1) {
+    for (const [f, q, g] of [
+      [560, 2.4, 0.5],
+      [1050, 3, 0.36],
+      [2500, 3, 0.1],
+    ])
+      this.burst(f, q, 1.3, g * v, { a: 0.09, to: f * 0.72, rate: 0.85, rev: 1 });
   }
   click() {
     this.tone(720, 0.05, { type: 'triangle', v: 0.09 });

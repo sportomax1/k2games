@@ -35,15 +35,23 @@ export class Post {
 }
 
 export class Sound {
-  constructor() { this.on = localStorage.getItem('k2-hockey-mute') !== '1'; this.pa = localStorage.getItem('k2-hockey-pa') !== 'false'; this.live = []; this.hornK = 1; this.booth = new Booth((role) => this.on && (role === 'pa' ? this.pa : this.booth.enabled)); }
+  constructor() { this.on = localStorage.getItem('k2-hockey-mute') !== '1'; this.pa = localStorage.getItem('k2-hockey-pa') !== 'false'; this.live = []; this.hornK = 1; this.booth = new Booth(this, (role) => this.on && (role === 'pa' ? this.pa : this.booth.enabled)); }
   start() {
     if (this.c) { if (this.on && this.c.state === 'suspended') this.c.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC || !this.on) return; const c = this.c = new AC(); this.out = c.createGain(); const cp = c.createDynamicsCompressor(); this.out.connect(cp); cp.connect(c.destination); this.out.gain.value = .7;
     const b = this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = l * .82 + w * .18; d[i] = l * 1.6; }
     const loop = (f, q, type = 'bandpass') => { const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.out); s.start(0, Math.random() * 2); return g; }; this.crowd = loop(620, .6); this.roar = loop(1150, .8); this.skate = loop(3800, 1.1);
   }
   toggle() { this.on = !this.on; localStorage.setItem('k2-hockey-mute', this.on ? '0' : '1'); if (this.on) this.start(); else this.c?.suspend(); return this.on; }
-  /** Public-address voice, using whatever speech the browser offers. */
-say(text, delay = 0) { this.booth.say('pa', text, 3, .3, delay); }
+  /** PA announcement from recorded clip ids (see commentary.js). */
+  say(clips, delay = 0) { this.booth.say('pa', clips, 3, delay); }
+  /** Voice channels: the booth is close and dry, the PA rings around the building. */
+  mic(role) {
+    if (this.mics) return role === 'pa' ? this.mics.pa : this.mics.tv; const c = this.c, tv = c.createGain(), pa = c.createBiquadFilter(), dry = c.createGain(), wet = c.createGain(), cv = c.createConvolver(), n = c.sampleRate * 1.7 | 0, ir = c.createBuffer(2, n, c.sampleRate);
+    for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let l = 0; for (let i = 0; i < n; i++) { l += (Math.random() * 2 - 1 - l) * .35; d[i] = i < c.sampleRate * .03 ? 0 : l * Math.exp(-i / c.sampleRate * 3.6); } }
+    cv.buffer = ir; tv.gain.value = 1.15; pa.type = 'highpass'; pa.frequency.value = 210; dry.gain.value = .85; wet.gain.value = .5; tv.connect(c.destination); pa.connect(dry); pa.connect(cv); cv.connect(wet); dry.connect(c.destination); wet.connect(c.destination); this.mics = { tv, pa }; return role === 'pa' ? pa : tv;
+  }
+  /** Pull the building down a little while someone is talking. */
+  duck(on) { if (this.c) this.out.gain.setTargetAtTime(on ? .42 : .7, this.c.currentTime, on ? .08 : .35); }
   hush() { this.booth.hush(); for (const n of this.live) { try { n.stop(); } catch { /* already ended */ } } this.live = []; }
   /** Brass-and-organ arrangement of a melody: [[startSeconds, 'G4 .75,E4 .25'], ...]. */
   anthem(lines, spb) {

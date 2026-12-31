@@ -24,7 +24,7 @@ export class Crew {
     if (this.sig && (this.sig.t -= dt) <= 0) this.sig = null; const b = sim.ball, live = sim.phase === 'live' || sim.phase === 'dead', los = sim.g.yard, kick = sim.kick && sim.phase.startsWith('kick'), fg = kick && sim.kick.fg, flip = world.flipped, first = sim.kind === 'scrimmage' && sim.g.marker < 100 ? sim.g.marker : null;
     this.poles = [];
     for (const m of this.list) {
-      const p = m.p; let vis = show, anim = 'idle', x = 0, z = 0, top = 7.5, look = b;
+      const p = m.p; let vis = show && !this.hide?.(m), anim = 'idle', x = 0, z = 0, top = 7.5, look = b;
       if (m.off) {
         const o = m.off, side = Math.abs(o.x) > 20; x = o.x; z = los + o.z + (live ? (b.z - los) * o.f : 0); if (live && !side) x += b.x * .35;
         if (fg) { if (o.k === 'line') { x = Math.sign(o.x) * 3.9; z = 111.6; look = { x: b.x, z: b.z - 1 }; } else if (o.k === 'back') { z = los + 8; x = 12; } } else if (kick) z = los + o.z * 1.5 + (o.k === 'back' ? 22 : 0);

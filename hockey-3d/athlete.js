@@ -211,12 +211,13 @@ export function buildBody(goalie, q, hand = 1) {
   if (!goalie) {
     out.push([mesh(glove, [.38, .8, -.1, .8, 1.16, .1], h(.0078)), P.glove, gloveW, 'both']);
     out.push([mesh(helmet, [-.13, 1.65, -.17, .13, 1.91, .15], h(.0068)), P.helmet, rigid(HEAD)]);
+    out.push([mesh(ponytail, [-.11, 1.45, -.23, .11, 1.83, .03], h(.0068)), 19, rigid(HEAD)]); // shown only where uFem is set
     out.push([tube([[.088, 1.74, .0], [.07, 1.67, .03], [0, 1.618, .066], [-.07, 1.67, .03], [-.088, 1.74, .0]], .0045), P.strap, rigid(HEAD)]);
   } else {
     out.push([mesh(legPad, [-.06, .02, -.06, .29, .86, .24], h(.0125)), P.pad, (p) => { const k = ss(.62, .5, p[1]), f = ss(.12, .04, p[1]) * .3; return [[TH, (1 - k) * .35], [SHN, 1 - (1 - k) * .35 - f], [FT, f]]; }, 'both']);
     const bs = hand > 0 ? 'left' : 'right', cs = hand > 0 ? 'right' : 'left';
     out.push([mesh(blocker, [.3, .65, -.15, .85, 1.3, .15], h(.011)), P.pad, gloveW, bs]); out.push([mesh(catcher, [.3, .62, -.17, .85, 1.25, .18], h(.011)), P.pad, gloveW, cs]);
-    out.push([mesh(mask, [-.14, 1.59, -.17, .14, 1.92, .17], h(.0072)), P.helmet, rigid(HEAD)]);
+    out.push([mesh(ponytail, [-.11, 1.45, -.23, .11, 1.83, .03], h(.0068)), 19, rigid(HEAD)]); out.push([mesh(mask, [-.14, 1.59, -.17, .14, 1.92, .17], h(.0072)), P.helmet, rigid(HEAD)]);
     for (const y of [1.695, 1.725, 1.755, 1.783]) out.push([tube([[-.072, y, .092], [-.04, y - .004, .135], [0, y - .006, .15], [.04, y - .004, .135], [.072, y, .092]], .0032), P.cage, rigid(HEAD)]);
     for (const x of [-.036, 0, .036]) out.push([tube([[x, 1.8, .118], [x, 1.755, .146 - Math.abs(x) * .4], [x, 1.7, .144 - Math.abs(x) * .4], [x, 1.668, .115]], .0032), P.cage, rigid(HEAD)]);
   }
@@ -259,7 +260,7 @@ else if (part == 0) {
   if (N0.z < -.12) { vec2 q = vec2(.5-P.x/.36,(P.y-1.235)/.4+.5); if (all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))) { vec4 t = texture2D(uBack,q); col = mix(col,t.rgb,t.a); } }
   vec2 k = vec2(atan(P.x,P.z)*150.,P.y*420.); float w = 1.-smoothstep(.15,.6,max(fwidth(k.x),fwidth(k.y))); col *= 1. - w*.16*(.5+.5*sin(k.x)*sin(k.y));
 } else if (part == 1) { col = uPants; col = mix(col,uStripe,step(.185,ax)*B(.6,.98,P.y)*step(abs(P.z+.005),.022)); kRough = .7; }
-else if (part == 13) { col = uHair*(.8+.35*sin(P.x*420.+P.y*30.)); kRough = .5; }
+else if (part == 13 || part == 19) { col = uHair*(.8+.35*sin(P.x*420.+P.y*30.)); kRough = .5; }
 else if (part == 14) { col = uFur*(.86+.14*sin(P.x*310.)*sin(P.y*290.+P.z*270.)); kRough = .95; }
 else if (part == 15) { col = vec3(.9,.88,.84); kRough = .6; }
 else if (part == 16) { col = vec3(.95,.66,.16); kRough = .4; }
@@ -288,13 +289,13 @@ export function uniformMaterial(team, info, { white, goalie, crest, kind, fur })
   const C = (v) => new THREE.Color(v), c1 = C(team.c1), c2 = C(team.c2), c3 = C(team.c3), W = C('#eceef0'), lum = c1.r * .3 + c1.g * .59 + c1.b * .11;
   const U = { uBase: { value: white ? W : c1 }, uStripe: { value: white ? c1 : c2 }, uAccent: { value: white ? c2 : (lum > .5 ? C('#16181d') : c3) }, uTeam: { value: c1 }, uTeam2: { value: c2 }, uPants: { value: c1.clone().multiplyScalar(white ? .8 : .42) },
     uSock: { value: white ? W : c1 }, uGlove: { value: white ? c1 : c1.clone().multiplyScalar(.55) }, uHelmet: { value: white ? W : c1 }, uSkin: { value: C(SKINS[info.skin]) }, uHair: { value: C(HAIRS[info.hair]) }, uIris: { value: C(['#3b2a1a', '#2f5d7a', '#3f5a34'][info.num % 3]) },
-    uBeard: { value: info.beard }, uStyle: { value: team.style }, uGoalie: { value: goalie ? 1 : kind === 'crew' ? 2 : kind === 'ref' ? 3 : 0 }, uFur: { value: C(fur || '#888888') }, uCrest: { value: crest }, uBack: { value: backTexture(info, team, white) } };
+    uBeard: { value: info.beard || 0 }, uFem: { value: info.f ? 1 : 0 }, uStyle: { value: team.style }, uGoalie: { value: goalie ? 1 : kind === 'crew' ? 2 : kind === 'ref' ? 3 : 0 }, uFur: { value: C(fur || '#888888') }, uCrest: { value: crest }, uBack: { value: backTexture(info, team, white) } };
   if (kind === 'ref') { U.uStyle.value = 4; for (const k of ['uPants', 'uGlove', 'uHelmet', 'uStripe']) U[k].value = C('#0e0f12'); } if (kind === 'linesman') { U.uStyle.value = 4; for (const k of ['uPants', 'uGlove', 'uHelmet', 'uStripe']) U[k].value = C('#0e0f12'); }
   if (kind === 'crew') { U.uPants.value = C('#14161b'); U.uGlove.value = C('#14161b'); U.uStyle.value = 0; }
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: .75 }); m.userData.U = U;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPart; \n#ifdef BAKED\nattribute vec3 aRest,aRN;\n#endif\n varying float vPart; varying vec3 vRest; varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=aPart; \n#ifdef BAKED\nvRest=aRest; vRN=aRN;\n#else\nvRest=position; vRN=normal;\n#endif');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPart; uniform float uFem;\n#ifdef BAKED\nattribute vec3 aRest,aRN;\n#endif\n varying float vPart; varying vec3 vRest; varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart=aPart; \n#ifdef BAKED\nvRest=aRest; vRN=aRN;\n#else\nvRest=position; vRN=normal;\n#endif\nif (aPart > 18.5 && uFem < .5) transformed = vec3(0.,1.55,-.02);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vPart; varying vec3 vRest; varying vec3 vRN; uniform vec3 uBase,uStripe,uAccent,uTeam,uTeam2,uPants,uSock,uGlove,uHelmet,uSkin,uHair,uIris,uFur; uniform float uBeard; uniform int uStyle,uGoalie; uniform sampler2D uCrest,uBack;
       float kRough,kMetal,kGlow; float B(float a,float b,float v){float w=max(fwidth(v),.0004);return smoothstep(a-w,a+w,v)*(1.-smoothstep(b-w,b+w,v));}`)
@@ -327,13 +328,13 @@ function solve(root, target, l1, l2, pole, mid) { // two-bone IK, writes the mid
   const d = t1.subVectors(target, root), L = clamp(d.length(), Math.abs(l1 - l2) + .02, (l1 + l2) * .999); d.normalize(); target.copy(root).addScaledVector(d, L);
   const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)); t2.copy(pole).addScaledVector(d, -pole.dot(d)); if (t2.lengthSq() < 1e-7) t2.set(0, 0, 1); t2.normalize(); return mid.copy(root).addScaledVector(d, a).addScaledVector(t2, h);
 }
-export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask', 'walk', 'sit', 'bump', 'edge', 'brake', 'sx', 'sz', 'sk', 'snag'];
+export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask', 'walk', 'sit', 'bump', 'edge', 'brake', 'tap', 'sx', 'sz', 'sk', 'snag'];
 export const newAnim = () => Object.fromEntries(ANIM_KEYS.map((k) => [k, 0]));
 
 const D0 = new THREE.Vector3();
 export class Athlete {
   constructor(bodies, team, info, { white, goalie, crest, detail, kind = null, fur }) {
-    this.kind = kind; this.goalie = goalie; this.hand = info.hand; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.root.scale.setScalar(SCALE * (goalie ? 1.02 : .97 + (info.num % 7) * .01));
+    this.kind = kind; this.goalie = goalie; this.hand = info.hand; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.root.scale.setScalar(SCALE * (info.f ? .955 : 1) * (goalie ? 1.02 : .97 + (info.num % 7) * .01));
     this.bones = JOINTS.map((j) => { const b = new THREE.Bone(); b.position.set(...j); this.body.add(b); return b; });
     const sk = new THREE.Skeleton(this.bones, JOINTS.map((j) => new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2]))); this.skeleton = sk;
     this.mat = uniformMaterial(team, info, { white, goalie, crest, kind, fur });
@@ -408,7 +409,7 @@ export class Athlete {
     if (FI) {
       for (const s of [1, -1]) { const i = s > 0 ? UA : UA + 3, pu = s > 0 ? a.pl : a.pr; let x = s * .3, y = .92 + sw * s * .05 * run, z = .14 + sw * s * .16 * run; const M = (ax, ay, az, k) => { x = mix(x, ax, k); y = mix(y, ay, k); z = mix(z, az, k); };
         if (a.fight > 0) { const e = Math.sin(Math.min(1, pu * 1.15) * Math.PI); M(s * .17, 1.36 + Math.sin(time * 6 + s) * .02, .34, a.fight); M(s * .1, 1.55, .3, a.guard); M(-s * .02, 1.5, .74, e); if (pu > .75) M(s * .32, 1.3, .02, (pu - .75) * 2); }
-        if (sit > 0) M(s * .24, .72, .3, sit); if (a.sig > 0 && s === 1) M(.2, 2.05, .06, a.sig); if (a.celeb > 0) M(s * .4, 1.75 + Math.sin(time * 8 + s) * .12, .2, a.celeb); if (a.dance > 0) { const w = Math.sin(time * 5.2 + s); M(s * .46, 1.45 + w * .38, .22 + w * .1, a.dance); } this.limb(i, T[6].set(x, y, z), .29, .26, new THREE.Vector3(s * .75, -.6, -.35), s > 0 ? REST.armL : REST.armR); }
+        if (sit > 0) M(s * .24, .72, .3, sit); if (a.sig > 0 && s === 1) M(.2, 2.05, .06, a.sig); if (a.tap > 0 && s === 1) M(.06, 1.3, .62, a.tap); if (a.celeb > 0) M(s * .4, 1.75 + Math.sin(time * 8 + s) * .12, .2, a.celeb); if (a.dance > 0) { const w = Math.sin(time * 5.2 + s); M(s * .46, 1.45 + w * .38, .22 + w * .1, a.dance); } this.limb(i, T[6].set(x, y, z), .29, .26, new THREE.Vector3(s * .75, -.6, -.35), s > 0 ? REST.armL : REST.armR); }
     } else if (this.kind === 'crew') { grip(ti, 1.3, -h); grip(bi, .85, h); if (a.celeb > .5) free(bi, h * .42, 1.7 + Math.sin(time * 9) * .1, .2, h); }
     else if (a.stand > .5) { if (G) grip(bi, .66, h); else grip(ti, 1.12, -h); const f = G ? ti : bi, o = G ? -h : h; free(f, o * .02, 1.27, .235, o); }
     else if (knee > .5) { grip(ti, L * .5, -h); free(bi, h * .3, 1.35 + Math.sin(time * 7) * .22, .36, h); } else if (ride > .5) { grip(ti, L - .2, -h); free(bi, h * .5, 1.66 + Math.sin(time * 8) * .12, .0, h); }
@@ -416,7 +417,8 @@ export class Athlete {
     else if (wk > .5) { grip(bi, L * .56, h); if (a.bump > .02) free(ti, -h * mix(.34, .52, a.bump), mix(.9, 1.42, a.bump), mix(.1, .46, a.bump), -h); else free(ti, -h * .34, .9 + Math.abs(sw) * .03, .08 + sw * .2 * h, -h); }
     else if (G) { const r = a.reach * h, up = clamp(a.reachY, .3, 1.5) / SCALE; grip(bi, .66, h); const c = Math.max(0, -r); const sn = Math.sin(clamp(a.snag, 0, 1) * Math.PI * .5), up2 = Math.max(up, 1.12); free(ti, -h * mix(mix(.46, .72, c), .6, sn), mix(mix(mix(.86, .72, B), up, c), up2 + .22 * Math.max(0, a.snag - .7), sn) + a.celeb * .7, mix(mix(.34, .3, c), .4, sn), -h); } else {
       grip(ti, mix(L - .07, L * .5, a.celeb), -h); if (a.celeb > .5) free(bi, h * .34, 1.5 + a.celeb * .42, .16, h); else grip(bi, mix(L * .62, L * .5, wind), h);
-      if (a.celeb > .5) { grip(bi, L * .5, h); free(ti, -h * .42, 1.62 + Math.sin(time * 9) * .06, .22, -h); }
+      if (Math.abs(a.tap) > .05) { const sd = Math.sign(a.tap), e = Math.abs(a.tap), i = sd > 0 ? UA : UA + 3; grip(i === bi ? ti : bi, L * .6, -sd); free(i, sd * mix(.36, .74, e), mix(1, 1.42, e), .2, sd); } // glove out to the bench
+      else if (a.celeb > .5) { grip(bi, L * .5, h); free(ti, -h * .42, 1.62 + Math.sin(time * 9) * .06, .22, -h); }
     }
     // whole-body transform: carve lean, dive and falls
     this.root.position.set(a.x, a.hop + a.dance * Math.max(0, Math.sin(time * 10.4)) * .05, a.z); this.root.rotation.y = a.rot; const fall = a.down > .55 ? 1 : ss(0, .55, a.down);
@@ -430,7 +432,7 @@ export function animate(a, p, k, dt) {
   const f = (r) => 1 - Math.exp(-dt * r), sp = Math.hypot(p.vx, p.vz), s = Math.sin(p.rot), c = Math.cos(p.rot), fw = p.vx * s + p.vz * c, sd = p.vx * c - p.vz * s;
   a.x = p.x; a.z = p.z; let d = (p.rot - a.rot) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; a.rot += d * f(20);
   const pushing = Math.hypot(p.wx, p.wz) > .15 && p.down < .05 ? 1 : .25; a.speed += (sp * pushing - a.speed) * f(5); a.stride += dt * (3.6 + a.speed * .55) * (a.speed > .5 ? 1 : .1); a.fwd += (clamp(fw / 5, -1, 1) - a.fwd) * f(6); a.side += (clamp(sd / 5, -1, 1) - a.side) * f(6);
-  a.edge += ((p.edge || 0) - a.edge) * f(12); a.brake += ((p.brake || 0) - a.brake) * f(14); p.snag = Math.max(0, (p.snag || 0) - dt * .7); a.snag += (p.snag - a.snag) * f(24);
+  a.edge += ((p.edge || 0) - a.edge) * f(12); a.brake += ((p.brake || 0) - a.brake) * f(14); p.snag = Math.max(0, (p.snag || 0) - dt * .7); a.snag += (p.snag - a.snag) * f(24); a.tap += ((p.tap || 0) - a.tap) * f(16);
   a.roll += (clamp(-d * 4 * Math.min(1, sp / 7) - sd * .02 - a.edge * .34, -.52, .52) - a.roll) * f(9);
   { const dx = k.x - p.x, dz = k.z - p.z, S = Math.sin(a.rot), C = Math.cos(a.rot), lx = (dx * C - dz * S) / SCALE, lz = (dx * S + dz * C) / SCALE, on = p.role && !(k.y > .5) && !k.caught && p.charge < .1 && !(p.shotT > 0) && !(p.passT > 0) && lz > .25 && Math.hypot(lx, lz) < 1.75; a.sk += ((on ? 1 : 0) - a.sk) * f(on ? 14 : 7); if (on) { a.sx += (clamp(lx, -.95, .95) - a.sx) * f(k.owner === p ? 40 : 16); a.sz += (clamp(lz, .55, 1.4) - a.sz) * f(k.owner === p ? 40 : 16); } }
   a.charge += (p.charge - a.charge) * f(p.charge ? 14 : 30); a.shot = clamp(p.shotT / .5, 0, 1); a.pass = clamp(p.passT / .3, 0, 1); a.check += ((p.checkT > .05 ? 1 : 0) - a.check) * f(16); a.down = p.down > .55 ? Math.min(1, a.down + dt * 5) : Math.min(a.down, p.down);

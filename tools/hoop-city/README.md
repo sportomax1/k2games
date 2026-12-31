@@ -116,6 +116,10 @@ the files in `src/`, then rebuild:
 
 Tests: `node --test tests/hoop-city-sim.test.cjs` (simulation, streaks, season).
 
+- `physics.js`: the ball against the ring, glass and bracket. A shot is solved for a real flight that goes in or misses, then flown step by step.
+- `moves.js`: the dribble moves, who has which signature dunk, and how the stick picks a move.
+- `cords.js`: the net, as a mesh of cords pushed about by the ball. (`net.js` is the online connection.)
+- `comms.js`: play-by-play, analyst and PA lines, spoken by the device's own voices.
 - `haptics.js`: named vibration patterns for phones and controllers. `audio.js`: every sound is
   synthesized; the `mute` slot silences all of it at once.
 - `net.js`, `link.js`, `pad/`: phones as controllers. `pad/` builds to

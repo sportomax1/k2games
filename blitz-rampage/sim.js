@@ -119,7 +119,7 @@ export class Sim {
     const g = this.g;
     if (this.practice) { g.pos = this.lesson === 'Defense' ? 1 : 0; this.begin(g.pos, this.spot); g.clock = this.quarterLen; }
     this.phase = 'call'; this.t = 0; this.kind = 'scrimmage';
-    for (const s of [0, 1]) this.call[s] = { play: this.aiCall(s), flip: this.rnd() < .5, ready: !this.human(s) || this.auto };
+    for (const s of [0, 1]) this.call[s] = { play: this.aiCall(s), flip: this.rnd() < .5, ready: (!this.human(s) || this.auto) && s !== this.coach };
     for (const s of [0, 1]) if (this.human(s) && !this.auto) this.call[s].flip = false;
     this.lineUp(); this.emit('call');
     if (this.call[0].ready && this.call[1].ready) this.toLine();
@@ -705,7 +705,7 @@ export class Sim {
         if (first) { g.down = 1; g.marker = Math.min(100, g.yard + this.toGo); this.stat(o, null, 'first'); this.say('FIRST DOWN', this.team[o].abbr); this.emit('first'); } else if (++g.down > 4) { this.stat(o, null, 'turnovers'); this.say('TURNOVER ON DOWNS', this.team[1 - o].abbr + ' ball', true); this.begin(1 - o, 100 - g.yard); }
       }
     }
-    this.quarterCheck(() => { if (g.down === 4 && !this.human(g.pos)) this.fourth(); else this.nextPlay(); });
+    this.quarterCheck(() => { if (g.down === 4 && !this.human(g.pos) && g.pos !== this.coach) this.fourth(); else this.nextPlay(); });
   }
   quarterCheck(next) {
     const g = this.g; if (g.clock > 0 || g.q === 5) { next(); return; }
