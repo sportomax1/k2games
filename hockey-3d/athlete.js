@@ -188,6 +188,7 @@ export function buildExtra(kind, q) {
   }
   return assemble(out);
 }
+export const helmetGeometry = () => { const m = mesh(helmet, [-.13, 1.65, -.17, .13, 1.91, .15], .012), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3)); g.setIndex(m.idx); return g.translate(0, .24, 0).scale(1.18, 1.18, 1.18); };
 /** Freeze a posed low mesh so whole benches draw as one instanced call. */
 export function bakeGeometry(ath) {
   const m = ath.lo, g = m.geometry.clone(), p = g.attributes.position, n = g.attributes.normal, r = p.clone(), rn = n.clone(), a = new THREE.Vector3(), b = new THREE.Vector3(); ath.root.position.set(0, 0, 0); ath.root.rotation.set(0, 0, 0); ath.root.updateMatrixWorld(true); ath.skeleton.update(); const inv = ath.root.matrixWorld.clone().invert(); m.bindMatrixInverse.copy(m.matrixWorld).invert();
@@ -304,7 +305,7 @@ export function uniformMaterial(team, info, { white, goalie, crest, kind, fur })
 }
 
 /* ---------- stick ---------- */
-function stickMesh(goalie, col) {
+export function stickMesh(goalie, col) {
   const g = new THREE.Group(), L = goalie ? 1.18 : 1.42, mk = (geo, c, r = .45, m = 0) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m })); o.castShadow = true; o.layers.enable(1); g.add(o); return o; };
   mk(new THREE.BoxGeometry(.021, L, .031).translate(0, L / 2, 0), '#17191e', .3); mk(new THREE.BoxGeometry(.0225, L * .3, .0325).translate(0, L * .52, 0), col, .3); mk(new THREE.BoxGeometry(.026, .17, .036).translate(0, L - .08, 0), '#e9e9e9', .9); mk(new THREE.SphereGeometry(.022, 10, 8).translate(0, L, 0), '#e9e9e9', .9);
   if (goalie) mk(new THREE.BoxGeometry(.024, .62, .088).translate(0, .33, 0), '#f2f2f2', .5);
@@ -326,9 +327,10 @@ function solve(root, target, l1, l2, pole, mid) { // two-bone IK, writes the mid
   const d = t1.subVectors(target, root), L = clamp(d.length(), Math.abs(l1 - l2) + .02, (l1 + l2) * .999); d.normalize(); target.copy(root).addScaledVector(d, L);
   const a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)); t2.copy(pole).addScaledVector(d, -pole.dot(d)); if (t2.lengthSq() < 1e-7) t2.set(0, 0, 1); t2.normalize(); return mid.copy(root).addScaledVector(d, a).addScaledVector(t2, h);
 }
-export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask'];
+export const ANIM_KEYS = ['x', 'z', 'rot', 'speed', 'stride', 'fwd', 'side', 'roll', 'charge', 'shot', 'pass', 'check', 'down', 'celeb', 'bfly', 'reach', 'reachY', 'dangle', 'look', 'ready', 'hop', 'fight', 'pl', 'pr', 'hurt', 'guard', 'celly', 'stand', 'sig', 'dance', 'mask', 'walk', 'sit', 'bump', 'edge', 'brake', 'sx', 'sz', 'sk', 'snag'];
 export const newAnim = () => Object.fromEntries(ANIM_KEYS.map((k) => [k, 0]));
 
+const D0 = new THREE.Vector3();
 export class Athlete {
   constructor(bodies, team, info, { white, goalie, crest, detail, kind = null, fur }) {
     this.kind = kind; this.goalie = goalie; this.hand = info.hand; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.root.scale.setScalar(SCALE * (goalie ? 1.02 : .97 + (info.num % 7) * .01));
@@ -351,12 +353,12 @@ export class Athlete {
   }
   /** Build the full pose from a small animation state (so replays only store that state). */
   pose(a, time) {
-    const J = this.J, T = this.T, h = this.hand, G = this.goalie, run = clamp(a.speed / 9, 0, 1), st = a.stride, B = a.bfly, knee = a.celeb * (a.celly > .5 && a.celly < 1.5 && !G ? 1 : 0), ride = a.celeb * (a.celly > 1.5 && !G ? 1 : 0), live = 1 - Math.max(a.celeb, a.stand), breathe = Math.sin(time * 2.2 + h) * .006;
+    const J = this.J, T = this.T, h = this.hand, G = this.goalie, wk = a.walk, sit = a.sit, run = clamp(a.speed / 9, 0, 1) * (1 - wk) * (1 - sit), st = a.stride, B = a.bfly, knee = a.celeb * (a.celly > .5 && a.celly < 1.5 && !G ? 1 : 0), ride = a.celeb * (a.celly > 1.5 && !G ? 1 : 0), live = 1 - Math.max(a.celeb, a.stand, wk, sit), breathe = Math.sin(time * 2.2 + h) * .006;
     const wind = a.charge * (1 - a.shot), rel = a.shot, chk = a.check, sw = Math.sin(st);
     // hips and spine
-    let hipY = G ? mix(.79, .6, B) : mix(.88, .795, run) - chk * .05 - wind * .04; hipY += Math.abs(Math.cos(st)) * .025 * run + breathe; hipY = mix(hipY, G ? .92 : .9, a.celeb * .8); hipY = mix(hipY, .93, a.stand); hipY = mix(hipY, .56, knee); hipY += a.dance * Math.abs(Math.sin(time * 5.2)) * .05 - a.hurt * .04;
-    let lean = G ? mix(.62, .34, B) : mix(.42, .74, run) + chk * .25 - wind * .1 + rel * .12; lean = mix(lean, .06, a.celeb); lean = mix(lean, .03, a.stand); lean = mix(lean, .2 - a.hurt * .55, a.fight); lean = mix(lean, -.12, knee);
-    const twist = (h * (wind * .75 - rel * .55) + sw * .16 * run) * live + a.fight * (a.pr - a.pl) * .7 + a.dance * Math.sin(time * 5.2) * .3, hz = -Math.sin(lean) * .2;
+    let hipY = G ? mix(.79, .6, B) : mix(.88, .795, run) - chk * .05 - wind * .04; hipY += Math.abs(Math.cos(st)) * .025 * run + breathe; hipY = mix(hipY, G ? .92 : .9, a.celeb * .8); hipY = mix(hipY, .93, a.stand); hipY = mix(hipY, .92 + Math.abs(Math.cos(st)) * .025, wk); hipY = mix(hipY, .6 + breathe, sit); hipY = mix(hipY, .56, knee); hipY += a.dance * Math.abs(Math.sin(time * 5.2)) * .05 - a.hurt * .04;
+    let lean = G ? mix(.62, .34, B) : mix(.42, .74, run) + chk * .25 - wind * .1 + rel * .12; lean = mix(lean, .06, a.celeb); lean = mix(lean, .03, a.stand); lean = mix(lean, .1, wk); lean = mix(lean, .3 + Math.sin(time * .6 + h) * .05, sit); lean = mix(lean, .2 - a.hurt * .55, a.fight); lean = mix(lean, -.12, knee); lean -= a.brake * .22 * live; hipY -= (a.brake * .09 + Math.abs(a.edge) * .045) * live;
+    const twist = (h * (wind * .75 - rel * .55) + sw * .16 * run) * live + a.fight * (a.pr - a.pl) * .7 + a.dance * Math.sin(time * 5.2) * .3 + wk * sw * .1, hz = -Math.sin(lean) * .2;
     J[HIPS].set(sw * .035 * run + a.dance * Math.sin(time * 5.2) * .07, hipY, hz);
     qA.setFromEuler(eul.set(lean * .45, twist * .25, -sw * .05 * run)); this.set(HIPS, qA); const at = (i, from, q) => J[i].set(JOINTS[i][0] - JOINTS[from][0], JOINTS[i][1] - JOINTS[from][1], JOINTS[i][2] - JOINTS[from][2]).applyQuaternion(q).add(J[from]);
     at(TH, HIPS, qA); at(TH + 3, HIPS, qA); at(SPINE, HIPS, qA);
@@ -369,6 +371,11 @@ export class Athlete {
       const w = G ? .3 : mix(.2, .15, run) + chk * .06; f.set(s * (w + push * .36) + a.side * push * .1, .13 + lift * .085, mix(.02, .1, run) - push * .46 * a.fwd - (G ? .04 : 0)); let yaw = s * (.12 + push * .75), pit = push * .32 * a.fwd;
       if (wind + rel > 0) { f.z += (s === h ? -.22 : .16) * Math.max(wind, rel); f.y += s === h && rel > .3 ? (rel - .3) * .22 : 0; }
       k.set(s * .28, 0, 1); if (B > 0) { f.set(mix(f.x, s * .56, B), mix(f.y, .15, B), mix(f.z, -.12, B)); k.set(s * mix(.28, -.12, B), -.4 * B, 1); yaw = mix(yaw, s * 1.25, B); pit = B * .4; }
+      if (run > 0 && !G) { // crossovers: the outside skate steps over, the inside one drives under
+        const e = a.edge * run * live; if (s * e < 0) { const o = Math.max(0, -c); f.x += e * .42 * o; f.y += Math.abs(e) * .1 * o; f.z += Math.abs(e) * .12 * o; } else f.x -= e * .2 * Math.max(0, ph); }
+      if (a.brake > .01) { const b = a.brake * live, r = 1.15 * h * b, cr = Math.cos(r), sr = Math.sin(r), x = s * .19 * b + f.x * (1 - b), z = (s * h > 0 ? .06 : -.06) * b + f.z * (1 - b); f.set(x * cr + z * sr, mix(f.y, .125, b), z * cr - x * sr + .2 * b); k.set(k.x * cr + k.z * sr, 0, k.z * cr - k.x * sr); yaw = mix(yaw, 0, b) + r; pit *= 1 - b; }
+      if (wk > 0) { f.lerp(D0.set(s * .12, .13 + Math.max(0, -ph) * .11, .02 + c * .25), wk); k.lerp(D0.set(s * .12, 0, 1), wk); yaw = mix(yaw, s * .14, wk); pit = mix(pit, -c * .14 * Math.max(0, -ph), wk); }
+      if (sit > 0) { f.lerp(D0.set(s * .2, .13, .36 + (s === h ? .06 : 0)), sit); k.lerp(D0.set(s * .3, .5, 1), sit); yaw = mix(yaw, s * .3, sit); pit *= 1 - sit; }
       if (knee > 0) { if (s === h) f.lerp(k.set(s * .16, .13, .34), knee); else f.lerp(k.set(s * .13, .17, -.5), knee); k.set(s * .2, s === h ? .4 : -.8, 1); pit = s === h ? 0 : knee * 1.2; yaw *= 1 - knee; }
       if (a.fight > 0) { f.x = mix(f.x, s * .23, a.fight); f.z = mix(f.z, s * .14, a.fight); }
       if (a.dance > 0) f.y += a.dance * Math.max(0, Math.sin(time * 5.2 + (s > 0 ? 0 : Math.PI))) * .16;
@@ -379,12 +386,15 @@ export class Athlete {
     const Bd = T[2], Tp = T[3], D = T[4];
     if (this.kind === 'crew') { Bd.set(0, .02, 1.0); Tp.set(0, 1.0, .2); if (a.celeb > 0) { Bd.lerp(D.set(0, .02, .5), a.celeb); Tp.lerp(D.set(0, 1.4, .4), a.celeb); } } else if (G) { Bd.set(h * .2, .01, mix(.5, .46, B)); Tp.set(h * .5, .95, .16); if (a.celeb > 0) { Bd.lerp(D.set(h * .5, 1.7, .5), a.celeb); Tp.lerp(D.set(h * .5, 2.5, .3), a.celeb); } } else {
       Bd.set(h * .3 + a.dangle * .16, .008, .9); Tp.set(-h * .16 + a.dangle * .05, .985, .28);
+      if (a.sk > .01) { const w = a.sk * live, bx = a.sx - h * .1, bz = a.sz - .1; Tp.x += (bx - Bd.x) * .28 * w; Tp.z += (bz - Bd.z) * .18 * w; Bd.x = mix(Bd.x, bx, w); Bd.z = mix(Bd.z, bz, w); }
       const wx = wind * wind * (3 - 2 * wind); Bd.lerp(D.set(h * .95, .35 + wx * .95, -.62), wx * live); Tp.lerp(D.set(-h * .08, 1.02, .42), wx);
       const r = rel > .7 ? 0 : Math.sin(Math.min(1, (.7 - rel) / .7) * Math.PI); if (rel > 0) { Bd.lerp(D.set(-h * .42, .28 + .75 * r, 1.05), r); Tp.lerp(D.set(h * .02, 1.0, .5), r); }
       if (a.pass > 0) Bd.x -= h * Math.sin(a.pass * Math.PI) * .3; if (chk > 0) { Bd.lerp(D.set(h * .6, .8, .55), chk); Tp.lerp(D.set(-h * .5, 1.12, .42), chk); }
       if (a.stand > 0) { Bd.lerp(D.set(-h * .34, .01, .3), a.stand); Tp.lerp(D.set(-h * .3, 1.42, .12), a.stand); }
       if (ride > 0) { Bd.lerp(D.set(0, .5, -.75), ride); Tp.lerp(D.set(0, .98, .5), ride); } else if (a.celeb > 0) { Bd.lerp(D.set(h * .62, 2.55 + Math.sin(time * 5) * .05, .5), a.celeb); Tp.lerp(D.set(h * .42, 1.45, .12), a.celeb); }
     }
+    if (wk > 0 && this.kind !== 'crew') { Bd.lerp(D.set(h * .36, .3 + sw * .02, .82), wk); Tp.lerp(D.set(h * .34, .92, -.4), wk); }
+    if (sit > 0 && this.kind !== 'crew') { Bd.lerp(D.set(h * .05, .012, .74), sit); Tp.lerp(D.set(0, 1.3, .36), sit); }
     const L = G ? 1.18 : 1.42; D.subVectors(Tp, Bd).normalize(); // D = up the shaft
     const out = T[5].copy(D).negate().setY(0); if (out.lengthSq() < .02) out.set(0, 0, 1); basisQ(D, out, qA); this.stick.position.copy(Bd); this.stick.quaternion.copy(qA);
     const grip = (i, dist, side) => { // put a hand on the shaft
@@ -398,11 +408,13 @@ export class Athlete {
     if (FI) {
       for (const s of [1, -1]) { const i = s > 0 ? UA : UA + 3, pu = s > 0 ? a.pl : a.pr; let x = s * .3, y = .92 + sw * s * .05 * run, z = .14 + sw * s * .16 * run; const M = (ax, ay, az, k) => { x = mix(x, ax, k); y = mix(y, ay, k); z = mix(z, az, k); };
         if (a.fight > 0) { const e = Math.sin(Math.min(1, pu * 1.15) * Math.PI); M(s * .17, 1.36 + Math.sin(time * 6 + s) * .02, .34, a.fight); M(s * .1, 1.55, .3, a.guard); M(-s * .02, 1.5, .74, e); if (pu > .75) M(s * .32, 1.3, .02, (pu - .75) * 2); }
-        if (a.sig > 0 && s === 1) M(.2, 2.05, .06, a.sig); if (a.celeb > 0) M(s * .4, 1.75 + Math.sin(time * 8 + s) * .12, .2, a.celeb); if (a.dance > 0) { const w = Math.sin(time * 5.2 + s); M(s * .46, 1.45 + w * .38, .22 + w * .1, a.dance); } this.limb(i, T[6].set(x, y, z), .29, .26, new THREE.Vector3(s * .75, -.6, -.35), s > 0 ? REST.armL : REST.armR); }
+        if (sit > 0) M(s * .24, .72, .3, sit); if (a.sig > 0 && s === 1) M(.2, 2.05, .06, a.sig); if (a.celeb > 0) M(s * .4, 1.75 + Math.sin(time * 8 + s) * .12, .2, a.celeb); if (a.dance > 0) { const w = Math.sin(time * 5.2 + s); M(s * .46, 1.45 + w * .38, .22 + w * .1, a.dance); } this.limb(i, T[6].set(x, y, z), .29, .26, new THREE.Vector3(s * .75, -.6, -.35), s > 0 ? REST.armL : REST.armR); }
     } else if (this.kind === 'crew') { grip(ti, 1.3, -h); grip(bi, .85, h); if (a.celeb > .5) free(bi, h * .42, 1.7 + Math.sin(time * 9) * .1, .2, h); }
     else if (a.stand > .5) { if (G) grip(bi, .66, h); else grip(ti, 1.12, -h); const f = G ? ti : bi, o = G ? -h : h; free(f, o * .02, 1.27, .235, o); }
     else if (knee > .5) { grip(ti, L * .5, -h); free(bi, h * .3, 1.35 + Math.sin(time * 7) * .22, .36, h); } else if (ride > .5) { grip(ti, L - .2, -h); free(bi, h * .5, 1.66 + Math.sin(time * 8) * .12, .0, h); }
-    else if (G) { const r = a.reach * h, up = clamp(a.reachY, .3, 1.5) / SCALE; grip(bi, .66, h); const c = Math.max(0, -r); free(ti, -h * (mix(.46, .72, c)), mix(mix(.86, .72, B), up, c) + a.celeb * .7, mix(.34, .3, c), -h); } else {
+    else if (sit > .5) { grip(ti, L * .72, -h); grip(bi, L * .58, h); }
+    else if (wk > .5) { grip(bi, L * .56, h); if (a.bump > .02) free(ti, -h * mix(.34, .52, a.bump), mix(.9, 1.42, a.bump), mix(.1, .46, a.bump), -h); else free(ti, -h * .34, .9 + Math.abs(sw) * .03, .08 + sw * .2 * h, -h); }
+    else if (G) { const r = a.reach * h, up = clamp(a.reachY, .3, 1.5) / SCALE; grip(bi, .66, h); const c = Math.max(0, -r); const sn = Math.sin(clamp(a.snag, 0, 1) * Math.PI * .5), up2 = Math.max(up, 1.12); free(ti, -h * mix(mix(.46, .72, c), .6, sn), mix(mix(mix(.86, .72, B), up, c), up2 + .22 * Math.max(0, a.snag - .7), sn) + a.celeb * .7, mix(mix(.34, .3, c), .4, sn), -h); } else {
       grip(ti, mix(L - .07, L * .5, a.celeb), -h); if (a.celeb > .5) free(bi, h * .34, 1.5 + a.celeb * .42, .16, h); else grip(bi, mix(L * .62, L * .5, wind), h);
       if (a.celeb > .5) { grip(bi, L * .5, h); free(ti, -h * .42, 1.62 + Math.sin(time * 9) * .06, .22, -h); }
     }
@@ -418,10 +430,12 @@ export function animate(a, p, k, dt) {
   const f = (r) => 1 - Math.exp(-dt * r), sp = Math.hypot(p.vx, p.vz), s = Math.sin(p.rot), c = Math.cos(p.rot), fw = p.vx * s + p.vz * c, sd = p.vx * c - p.vz * s;
   a.x = p.x; a.z = p.z; let d = (p.rot - a.rot) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; a.rot += d * f(20);
   const pushing = Math.hypot(p.wx, p.wz) > .15 && p.down < .05 ? 1 : .25; a.speed += (sp * pushing - a.speed) * f(5); a.stride += dt * (3.6 + a.speed * .55) * (a.speed > .5 ? 1 : .1); a.fwd += (clamp(fw / 5, -1, 1) - a.fwd) * f(6); a.side += (clamp(sd / 5, -1, 1) - a.side) * f(6);
-  a.roll += (clamp(-d * 5 * Math.min(1, sp / 7) - sd * .025, -.42, .42) - a.roll) * f(7);
+  a.edge += ((p.edge || 0) - a.edge) * f(12); a.brake += ((p.brake || 0) - a.brake) * f(14); p.snag = Math.max(0, (p.snag || 0) - dt * .7); a.snag += (p.snag - a.snag) * f(24);
+  a.roll += (clamp(-d * 4 * Math.min(1, sp / 7) - sd * .02 - a.edge * .34, -.52, .52) - a.roll) * f(9);
+  { const dx = k.x - p.x, dz = k.z - p.z, S = Math.sin(a.rot), C = Math.cos(a.rot), lx = (dx * C - dz * S) / SCALE, lz = (dx * S + dz * C) / SCALE, on = p.role && !(k.y > .5) && !k.caught && p.charge < .1 && !(p.shotT > 0) && !(p.passT > 0) && lz > .25 && Math.hypot(lx, lz) < 1.75; a.sk += ((on ? 1 : 0) - a.sk) * f(on ? 14 : 7); if (on) { a.sx += (clamp(lx, -.95, .95) - a.sx) * f(k.owner === p ? 40 : 16); a.sz += (clamp(lz, .55, 1.4) - a.sz) * f(k.owner === p ? 40 : 16); } }
   a.charge += (p.charge - a.charge) * f(p.charge ? 14 : 30); a.shot = clamp(p.shotT / .5, 0, 1); a.pass = clamp(p.passT / .3, 0, 1); a.check += ((p.checkT > .05 ? 1 : 0) - a.check) * f(16); a.down = p.down > .55 ? Math.min(1, a.down + dt * 5) : Math.min(a.down, p.down);
   a.celeb += (p.celeb - a.celeb) * f(5); a.bfly += ((p.role ? 0 : p.bfly) - a.bfly) * f(16); a.reach += ((p.role ? 0 : p.reach * p.dir) - a.reach) * f(16); a.reachY = p.reachY;
-  a.hop = p.hop || 0; const F = p.fight || 0, pn = p.punch || 0; a.fight += (F - a.fight) * f(10); a.pl = p.fist > 0 ? pn : 0; a.pr = p.fist < 0 ? pn : 0; a.hurt += ((p.hurt || 0) - a.hurt) * f(24); a.guard += ((p.block > 0 ? 1 : 0) - a.guard) * f(18); a.celly = p.celly || 0; a.stand += ((p.stand || 0) - a.stand) * f(5); a.sig += ((p.sig || 0) - a.sig) * f(8); a.dance += ((p.dance || 0) - a.dance) * f(6);
+  a.hop = p.hop || 0; const F = p.fight || 0, pn = p.punch || 0; a.fight += (F - a.fight) * f(10); a.pl = p.fist > 0 ? pn : 0; a.pr = p.fist < 0 ? pn : 0; a.hurt += ((p.hurt || 0) - a.hurt) * f(24); a.guard += ((p.block > 0 ? 1 : 0) - a.guard) * f(18); a.celly = p.celly || 0; a.stand += ((p.stand || 0) - a.stand) * f(5); a.sig += ((p.sig || 0) - a.sig) * f(8); a.dance += ((p.dance || 0) - a.dance) * f(6); a.walk += ((p.walk || 0) - a.walk) * f(9); a.sit += ((p.sit || 0) - a.sit) * f(3.2); a.bump += ((p.bump || 0) - a.bump) * f(9); if (p.walk) a.stride += dt * sp * 3.4 - dt * (3.6 + a.speed * .55) * (a.speed > .5 ? 1 : .1);
   a.dangle += ((k.owner === p ? Math.sin(p.dT = (p.dT || 0) + dt * 9) * Math.min(1, sp / 5) : 0) - a.dangle) * f(12);
   let lk = Math.atan2(k.x - p.x, k.z - p.z) - a.rot; lk = Math.atan2(Math.sin(lk), Math.cos(lk)); a.look += (clamp(lk, -1, 1) * (k.owner === p ? .15 : .8) - a.look) * f(6);
 }
