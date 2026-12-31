@@ -951,7 +951,7 @@ export const menusMixin = {
           'Music',
           range(0, 1.5, 0.05, o.musicVol, S('musicVol'), v => Math.round(v * 100) + '%'),
         ),
-        tg('voice', 'Announcer voice'),
+        tg('voice', 'Commentary and PA voices', 'Spoken by the voices built into your device'),
         row(
           'Vibration',
           seg(
@@ -1159,7 +1159,10 @@ export const menusMixin = {
           D(`Shoot${k('shoot')}`, 'Hold to rise, release in the green band. Near the rim it becomes a layup or dunk. On defense it blocks.'),
           D(`Pass${k('pass')}`, 'Aim with the stick, or tap a teammate button to throw it straight there. On defense it switches player.'),
           D(`Steal and fake${k('steal')}`, 'Reach on defense, pump fake with the ball.'),
-          D(`Skill${k('skill')}`, 'Crossover with the ball, hands-up contest on defense.'),
+          D(
+            `Skill${k('skill')}`,
+            'With the ball it is a dribble move, and your stick picks which: forward to hesitate or spin past, sideways to cross over or go behind the back, back for a stepback, still for between the legs. On defense it is a hands-up contest.',
+          ),
           D(`Sprint${k('sprint')}`, 'On touch, push the stick past its edge. Sprinting drains energy.'),
           D(
             'Streaks',

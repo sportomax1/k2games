@@ -16,6 +16,7 @@ import { Input } from './input.js';
 import { Link } from './link.js';
 import { UI, css, h } from './ui.js';
 import { teams, rosters, custom, league, applyLeague, typed, hoops } from './data.js';
+import { Comms } from './comms.js';
 import { clamp, lerp } from './anim.js';
 import { load, save } from './store.js';
 import { showMixin } from './show.js';
@@ -113,6 +114,7 @@ class App {
     this.stage = new Stage(document.getElementById('gl'));
     this.audio = new Audio();
     this.audio.voice = this.opt.voice;
+    this.comms = new Comms(this);
     this.audio.mix(this.opt.crowdVol, this.opt.musicVol);
     this.audio.set(this.opt.sound, this.opt.vol);
     this.input = new Input(
@@ -517,7 +519,9 @@ class App {
     this.chat.tick(dt);
     if (!paused && !home) (this.tt ??= new TimeoutTrick(this)).tick(dt);
     if (!home && !sim.pick) this.vibe.tick(paused ? 0 : dt);
-    m.arena.calm = this.opt.calm;
+    m.arena.calm = m.calm = this.opt.calm;
+    m.au = !this.venue && !home ? this.audio : null;
+    this.comms.tick(dt);
     m.arena.phones = !home && s && s.role === 'singer' ? 1 : 0;
     if (!paused && !home) this.pulseTick(dt);
     this.poseTick(dt);

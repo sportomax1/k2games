@@ -102,7 +102,7 @@ export class PlayerLive extends Shift {
           : o && lock != null && !mine && S.phase === 'live'
             ? { pass: 'Call for ball', timeout: 'Tactics' }
             : o
-              ? { shoot: 'Shoot', pass: 'Pass', steal: 'Fake', skill: 'Skill', timeout: 'Tactics' }
+              ? { shoot: 'Shoot', pass: 'Pass', steal: 'Fake', skill: 'Move', timeout: 'Tactics' }
               : { shoot: 'Block', ...(lock == null ? { pass: 'Switch' } : {}), steal: 'Steal', skill: 'Contest', timeout: 'Tactics' },
       choices:
         this.app.opt.chips && (lock == null || (mine && o))
@@ -124,7 +124,7 @@ export class PlayerLive extends Shift {
       slots: call
         ? { pass: 'Call for ball' }
         : o
-          ? { shoot: S.clear ? 'Clear it first' : 'Shoot', ...(n > 1 ? { pass: 'Pass' } : {}), steal: 'Fake', skill: 'Skill' }
+          ? { shoot: S.clear ? 'Clear it first' : 'Shoot', ...(n > 1 ? { pass: 'Pass' } : {}), steal: 'Fake', skill: 'Move' }
           : { shoot: 'Block', ...(lock == null && n > 1 ? { pass: 'Switch' } : {}), steal: 'Steal', skill: 'Contest' },
       choices:
         this.app.opt.chips && n > 1 && (lock == null || (mine && o))

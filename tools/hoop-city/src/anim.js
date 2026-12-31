@@ -190,6 +190,19 @@ export const ACTIONS = {
       p.lfp = p.rfp = 0.55;
       p.lfz -= 0.05;
       p.rfz += 0.04;
+      if (fade) {
+        // Leaning away, the lead leg kicks out to keep the balance.
+        p.rfz += 0.34 * fade;
+        p.rfy += 0.2 * fade;
+        p.rk += 0.1 * fade;
+        p.hrx -= 0.16 * fade;
+        p.lfz += 0.1 * fade;
+      }
+    } else if (r < 0) {
+      // Feet set one, two under the shoulders on the way down into the shot.
+      p.rfz += 0.07;
+      p.lfx += 0.035;
+      p.rfx -= 0.035;
     }
   },
   freethrow(p, t, a, o) {
@@ -200,44 +213,81 @@ export const ACTIONS = {
       p.lfp = p.rfp = 0.5 * e;
     }
   },
+  // o.u: -1..0 taking the two steps, 0..1 in the air. o.style: see sim.js.
   layup(p, t, a, o) {
     const s = o.side || 1,
-      u = clamp(t / 0.62);
-    p.sx += 0.1 - 0.12 * u;
+      st = o.style,
+      g = (o.u ?? 0) < 0 ? 1 + o.u : 1,
+      u = (o.u ?? 0) < 0 ? 0 : (o.u ?? clamp(t / 0.62));
+    if (g < 1) {
+      // The gather: ball secured in both hands and swung away from the defender.
+      const w = st === 'euro' ? sin(g * PI * 2) * 0.3 : -0.2 * s;
+      p.hy -= 0.1;
+      p.sx += 0.22;
+      p.sz += st === 'euro' ? -w * 0.5 : 0;
+      p.sy += -w * 0.9;
+      p.nx = -0.25;
+      hands2(p, a, w, lerp(1.1, 1.3, g), 0.34);
+      return;
+    }
+    const rev = st === 'reverse',
+      flo = st === 'floater',
+      pow = st === 'power';
+    p.sx += (rev ? -0.22 * u : 0.1 - 0.12 * u) + (pow ? 0.08 : 0);
     p.hrz = -0.12 * s * u;
-    p.nx = -0.35;
-    const x = K(u, 0, -0.2, 0.35, -0.18, 0.75, -0.2, 1, -0.18) * s,
+    p.nx = rev ? -0.6 * u : -0.35;
+    let x = K(u, 0, -0.2, 0.35, -0.18, 0.75, -0.2, 1, -0.18) * s,
       y = K(u, 0, 1.15, 0.35, 1.55, 0.75, 2.5, 1, 2.55),
       z = K(u, 0, 0.35, 0.4, 0.3, 0.8, 0.42, 1, 0.4);
-    if (u < 0.38) hands2(p, a, x, y, z);
+    if (rev) {
+      // Under the ring and back up on the other side, over the head.
+      x = K(u, 0, -0.2, 0.4, -0.05, 0.8, 0.16, 1, 0.16) * s;
+      z = K(u, 0, 0.35, 0.4, 0.46, 0.8, 0.06, 1, -0.06);
+      p.sy += 0.5 * s * u;
+    }
+    if (flo) {
+      y = K(u, 0, 1.2, 0.4, 1.8, 0.75, 2.24, 1, 2.5);
+      z = K(u, 0, 0.35, 0.5, 0.26, 1, 0.4);
+    }
+    if (u < (pow ? 0.8 : 0.38)) hands2(p, a, pow ? x * 0.4 : x, y, z);
     else if (s > 0) {
       handR(p, a, x, y, z);
-      p.lax = -1.1;
+      p.lax = pow ? -1.5 : -1.1;
       p.laz = 0.5;
       p.le = 1;
     } else {
       handL(p, a, x, y, z);
-      p.rax = -1.1;
+      p.rax = pow ? -1.5 : -1.1;
       p.raz = -0.5;
       p.re = 1;
     }
     const lead = s > 0 ? 'rf' : 'lf',
       tr = s > 0 ? 'lf' : 'rf',
-      k = bump(u, 0.1, 0.45, 0.85, 1);
-    p[lead + 'y'] += 0.5 * k;
-    p[lead + 'z'] += 0.28 * k;
-    p[lead + 'p'] = 0.5 * k;
-    p[tr + 'z'] -= 0.14 * k;
-    p[tr + 'p'] = 0.8 * k;
-    if (t > 0.62) {
+      k = bump(u, 0.02, 0.4, 0.85, 1);
+    if (pow || flo) {
+      // Off two feet.
+      p[lead + 'y'] += 0.2 * k;
+      p[lead + 'p'] = p[tr + 'p'] = 0.75 * k;
+      p[tr + 'y'] += 0.14 * k;
+      p[lead + 'z'] -= 0.08 * k;
+      p[tr + 'z'] -= 0.12 * k;
+    } else {
+      p[lead + 'y'] += 0.52 * k;
+      p[lead + 'z'] += 0.3 * k;
+      p[lead + 'p'] = 0.5 * k;
+      p[tr + 'z'] -= 0.16 * k;
+      p[tr + 'p'] = 0.85 * k;
+    }
+    if (u >= 1) {
       a.ball = [x, y, z];
-      p.rw = 0.7;
+      // Off the fingertips, or pushed up high for a floater.
+      p[(s > 0 ? 'r' : 'l') + 'w'] = flo ? 1.1 : 0.7;
     }
   },
   dunk(p, t, a, o) {
     const u = clamp(t / 0.72),
       st = o.style,
-      two = o.two || st === 'tomahawk',
+      two = o.two || st === 'tomahawk' || st === 'reverse',
       hang = t > 0.72 ? 1 - ss(0.35, 0.6, t - 0.72) : 1;
     p.nx = -0.25;
     p.sx += K(u, 0, 0.2, 0.45, -0.28, 0.8, 0.1, 1, 0.42) * hang;
@@ -258,6 +308,24 @@ export const ACTIONS = {
       y = K(u, 0, 1.2, 0.28, 1.1, 0.46, 0.74, 0.62, 1.5, 0.84, 2.64, 1, 2.32);
       z = K(u, 0, 0.35, 0.28, 0.42, 0.46, 0.3, 0.62, 0.3, 0.84, 0.22, 1, 0.58);
     }
+    if (st === 'cradle') {
+      // Cupped against the forearm and rocked down past the hip, then up and over.
+      x = K(u, 0, -0.1, 0.25, -0.3, 0.5, -0.44, 0.7, -0.34, 1, -0.1);
+      y = K(u, 0, 1.2, 0.25, 1.72, 0.5, 1.02, 0.7, 2.0, 0.86, 2.66, 1, 2.32);
+      z = K(u, 0, 0.35, 0.25, 0.3, 0.5, -0.12, 0.7, 0.02, 1, 0.58);
+    }
+    if (st === '360') {
+      x = K(u, 0, -0.1, 0.35, -0.24, 0.7, -0.3, 1, -0.1);
+      y = K(u, 0, 1.2, 0.35, 1.3, 0.62, 2.0, 0.84, 2.66, 1, 2.32);
+      z = K(u, 0, 0.35, 0.35, 0.36, 0.7, 0.1, 1, 0.58);
+    }
+    if (st === 'reverse') {
+      // Back to the basket: both hands over and behind the head.
+      y = K(u, 0, 1.2, 0.4, 1.7, 0.78, 2.6, 1, 2.42);
+      z = K(u, 0, 0.35, 0.4, 0.4, 0.78, 0.02, 1, -0.42);
+      p.nx = -0.7 * ss(0.4, 0.9, u) * hang;
+      p.sx -= 0.5 * ss(0.5, 1, u) * hang;
+    }
     if (two || u < 0.2) {
       hands2(p, a, two ? 0 : x, y, z);
     } else if (st === 'legs' && u > 0.46) {
@@ -273,7 +341,8 @@ export const ACTIONS = {
     }
     p.wr *= hang;
     if (two || st === 'legs') p.wl *= hang;
-    if (u >= 1 && st !== 'legs') {
+    if (u >= 1 && st === 'reverse') p.lw = p.rw = -0.9;
+    else if (u >= 1 && st !== 'legs') {
       p.rw = 0.9;
       p.rtz = 0.5;
       p.rty = 2.3;
@@ -1360,7 +1429,7 @@ export const ACTION_LEN = {
   shush: 1.5,
   chest: 1.4,
   highfive: 0.75,
-  layup: 1,
+  layup: 1.35,
   dunk: 1.35,
   hook: 0.8,
   bow: 1.4,
@@ -1554,26 +1623,29 @@ export class Animator {
         x = -sd * lerp(0.4, 0.34, run) * (d.x ?? 1),
         z = lerp(0.24, 0.52, run) - (d.behind || 0) * 0.5;
       this.ball = [x, y, z];
+      if (d.mv) this.dribbleMove(p, d, run);
       const hy = Math.max(y + 0.1, H - 0.12),
         A = sd > 0 ? 'r' : 'l',
         O = sd > 0 ? 'l' : 'r',
         w = this.h.jp['uarm' + (sd > 0 ? 'R' : 'L')];
-      p[A + 'tx'] = x * 0.97;
-      p[A + 'ty'] = hy + 0.03;
-      p[A + 'tz'] = z - 0.12;
-      p['w' + A] = 1;
-      p[A + 'w'] = lerp(-0.5, 0.35, 1 - b);
-      p[A + 'c'] = 0.15;
-      p[A + 't'] = (sd > 0 ? 1 : -1) * 1.35;
-      p[A + 'po'] = -0.25;
-      p[O + 'ax'] = -0.55 + (O === 'l' ? sw : -sw) * 0.4;
-      p[O + 'az'] = (O === 'l' ? 1 : -1) * 0.6;
-      p[O + 'e'] = 1.15;
-      p.hy -= lerp(0.1, 0.19, lo);
-      p.sx += lerp(0.16, 0.3, lo);
-      p.lfx += 0.05;
-      p.rfx -= 0.05;
-      p.nx -= 0.2;
+      if (!d.mv) {
+        p[A + 'tx'] = x * 0.97;
+        p[A + 'ty'] = hy + 0.03;
+        p[A + 'tz'] = z - 0.12;
+        p['w' + A] = 1;
+        p[A + 'w'] = lerp(-0.5, 0.35, 1 - b);
+        p[A + 'c'] = 0.15;
+        p[A + 't'] = (sd > 0 ? 1 : -1) * 1.35;
+        p[A + 'po'] = -0.25;
+        p[O + 'ax'] = -0.55 + (O === 'l' ? sw : -sw) * 0.4;
+        p[O + 'az'] = (O === 'l' ? 1 : -1) * 0.6;
+        p[O + 'e'] = 1.15;
+        p.hy -= lerp(0.1, 0.19, lo);
+        p.sx += lerp(0.16, 0.3, lo);
+        p.lfx += 0.05;
+        p.rfx -= 0.05;
+        p.nx -= 0.2;
+      }
     }
     if (this.y > 0.02 && !this.action) {
       p.lfp = p.rfp = 0.6;
@@ -1681,6 +1753,131 @@ export class Animator {
     this.plant(dt, mv, D);
     this.solve(c);
   }
+  // One dribble move: d.mv = {k: which, u: 0..1}. The ball goes from hand to hand on a path of its
+  // own and both arms, the hips and the feet work around it.
+  dribbleMove(p, d, run) {
+    const { k, u } = d.mv,
+      flip = k !== 'step' && k !== 'hesi',
+      to = d.side,
+      fr = flip ? -to : to,
+      e = ss(0.1, 0.9, u),
+      floor = 0.125 / this.k / this.h.scale,
+      // Down to the floor halfway across, and up into the other hand.
+      drop = (top, at = 0.5) => floor + (top - floor) * (1 - Math.pow(1 - clamp(Math.abs(u - at) / Math.max(at, 1 - at)), 2));
+    let x = lerp(-fr * 0.4, -to * 0.4, e),
+      y = drop(0.74),
+      z = 0.44,
+      give = 1 - ss(0.3, 0.5, u),
+      take = ss(0.5, 0.7, u);
+    p.hy -= 0.2;
+    p.sx += 0.3;
+    p.nx -= 0.24;
+    const rock = u < 0.4 ? bump(u, 0, 0.18, 0.28, 0.42) : 0,
+      go = bump(u, 0.34, 0.62, 0.8, 1.1);
+    if (k === 'cross') {
+      // Sell it with the shoulders, then snap it low the other way.
+      p.hx += -fr * 0.09 * rock + -to * 0.12 * go;
+      p.sz += fr * 0.2 * rock + to * 0.2 * go;
+      p.sy += fr * 0.24 * rock - fr * 0.2 * go;
+      p[(fr > 0 ? 'rf' : 'lf') + 'x'] += -fr * 0.17 * bump(u, 0.05, 0.25, 0.5, 0.75);
+      p[(to > 0 ? 'rf' : 'lf') + 'x'] += -to * 0.14 * go;
+    } else if (k === 'legs') {
+      // A split stance, and the ball between the feet.
+      const w = bump(u, 0, 0.28, 0.7, 1),
+        A = fr > 0 ? 'lf' : 'rf',
+        B = fr > 0 ? 'rf' : 'lf';
+      z = 0.36 - 0.34 * bump(u, 0.1, 0.45, 0.55, 0.9);
+      y = drop(0.7);
+      p[A + 'z'] += 0.32 * w;
+      p[B + 'z'] -= 0.26 * w;
+      p[B + 'p'] = Math.max(p[B + 'p'], 0.45 * w);
+      p.hy -= 0.06 * w;
+      p.sy += fr * 0.25 * (1 - e) - fr * 0.18 * e;
+    } else if (k === 'behind') {
+      // Round the back of the hips.
+      const w = sin(PI * clamp(u * 1.05));
+      z = 0.3 - 0.64 * w;
+      x = lerp(-fr * 0.38, -to * 0.38, ss(0.25, 0.85, u));
+      y = u < 0.3 ? lerp(0.8, 0.86, u / 0.3) : floor + (0.86 - floor) * Math.pow(Math.abs(clamp((u - 0.3) / 0.7) - 0.45) / 0.55, 0.7);
+      give = 1 - ss(0.42, 0.58, u);
+      take = ss(0.66, 0.84, u);
+      p.sx -= 0.12 * w;
+      p.sy += -fr * 0.42 * bump(u, 0.05, 0.3, 0.5, 0.8);
+      p.hrx -= 0.06 * w;
+    } else if (k === 'spin') {
+      // Wrapped tight on the hip all the way round, then out in the other hand.
+      const s = ss(0.62, 0.86, u);
+      x = lerp(-fr * 0.3, -to * 0.38, s);
+      y = u < 0.62 ? 0.86 + 0.08 * sin(u * 8) : drop(0.84, 0.8);
+      z = lerp(0.2, 0.36, s);
+      give = 1 - ss(0.62, 0.72, u);
+      take = ss(0.76, 0.9, u);
+      p.sy += -fr * 0.3 * (1 - s);
+      p.sz += fr * 0.12 * (1 - s);
+      const o = fr > 0 ? 'l' : 'r';
+      p[o + 'ax'] = -0.9;
+      p[o + 'az'] = (o === 'l' ? 1 : -1) * 0.9;
+      p[o + 'e'] = 1.3;
+      p.ny += to * 0.6 * bump(u, 0.25, 0.5, 0.75, 1);
+    } else if (k === 'step') {
+      // One hard dribble into the plant, then both feet go back under you.
+      const w = ss(0.28, 0.62, u);
+      y = lerp(drop(0.8, 0.24), 1.14, w);
+      x = lerp(x, -0.12, w);
+      z = lerp(0.42, 0.34, w);
+      give = 1;
+      take = 0;
+      p.sx += 0.14 * (1 - w) - 0.26 * bump(u, 0.3, 0.5, 0.8, 1);
+      const L = to > 0 ? 'rf' : 'lf',
+        O = to > 0 ? 'lf' : 'rf';
+      p[L + 'z'] += 0.3 * bump(u, 0, 0.2, 0.34, 0.6);
+      p[O + 'z'] -= 0.2 * bump(u, 0.2, 0.42, 0.66, 0.9);
+      p.lfy += 0.05 * bump(u, 0.34, 0.5, 0.6, 0.8);
+      p.rfy += 0.07 * bump(u, 0.42, 0.58, 0.68, 0.86);
+      if (w > 0.5) take = 0;
+      const ow = to > 0 ? 'l' : 'r';
+      p[ow + 'tx'] = x + (ow === 'l' ? 0.13 : -0.13);
+      p[ow + 'ty'] = y - 0.05;
+      p[ow + 'tz'] = z - 0.08;
+      p['w' + ow] = w;
+      p[ow + 'c'] = 0.3;
+    } else {
+      // Up tall as if to pull up, eyes on the ring, then low and gone.
+      const w = bump(u, 0, 0.2, 0.46, 0.66);
+      y = lerp(drop(0.84, 0.8), 1.2, w);
+      z = 0.36;
+      p.hy += 0.17 * w;
+      p.sx -= 0.24 * w;
+      p.nx += 0.16 * w;
+      give = 1;
+      take = 0;
+    }
+    this.ball = [x, y, z];
+    const hand = (s, w) => {
+      if (w <= 0) return;
+      const n = s > 0 ? 'r' : 'l',
+        top = k === 'spin' && u < 0.62;
+      p[n + 'tx'] = x * 0.97 + (top ? -s * 0.1 : 0);
+      p[n + 'ty'] = Math.max(top ? y : y + 0.13, k === 'step' || k === 'hesi' ? 0.7 : 0.56);
+      p[n + 'tz'] = z - 0.08;
+      p['w' + n] = Math.max(p['w' + n], w);
+      p[n + 'w'] = -0.2;
+      p[n + 'c'] = 0.15;
+      p[n + 't'] = s * 1.2;
+      p[n + 'po'] = -0.25;
+    };
+    hand(fr, give);
+    if (flip) {
+      hand(to, take);
+      // The free arm stays up as a guard until the ball gets there.
+      const n = to > 0 ? 'r' : 'l';
+      p[n + 'ax'] += -0.5 * (1 - take);
+      p[n + 'az'] = (n === 'l' ? 1 : -1) * 0.5;
+      p[n + 'e'] = 1;
+    }
+    p.lfx += 0.05;
+    p.rfx -= 0.05;
+  }
   // Pins a planted foot to the floor in world space. While a foot is in its stance
   // phase it keeps the spot it landed on; the difference to the walk cycle fades out
   // during the next swing. Standing still, a foot that is left behind takes a step.
@@ -1729,6 +1926,7 @@ export class Animator {
         f.st = Math.max(0, f.st - dt * 3.6);
         if (stance && f.st <= 0 && (moving || Math.hypot(f.ox, f.oz) < 0.03)) {
           f.on = 1;
+          this.landed = i + 1;
           f.x = nx + f.ox;
           f.z = nz + f.oz;
         }

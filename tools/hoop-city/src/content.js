@@ -366,7 +366,7 @@ export const CONTROLS = {
       ['shoot', 'Hold and release to shoot, tap to block'],
       ['pass', 'Pass, or switch on defense'],
       ['steal', 'Pump fake, or reach in'],
-      ['skill', 'Crossover, or contest'],
+      ['skill', 'Dribble move (aim it with the stick), or contest'],
       ['timeout', 'Tactics'],
     ],
     pre: [
@@ -383,7 +383,7 @@ export const CONTROLS = {
       ['shoot', 'Hold and release to shoot, tap to block'],
       ['pass', 'Pass, or switch player on defense'],
       ['steal', 'Pump fake, or reach in'],
-      ['skill', 'Crossover, or contest'],
+      ['skill', 'Dribble move (aim it with the stick), or contest'],
       ['timeout', 'Tactics'],
     ],
     pre: [['num', 'Watch the clip, then pick the player']],

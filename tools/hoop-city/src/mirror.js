@@ -2,6 +2,7 @@
 // receives it as a stream, a moment behind, and smooths out the gaps. Anything a job here does
 // to the game (a timeout, a call, stopping the clock) is sent to the host instead.
 import { Sim } from './sim.js';
+import { MOVES } from './moves.js';
 
 const cl = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
   wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -163,6 +164,13 @@ export class Mirror extends Sim {
       p.y += ((o.y ?? y) - y) * u;
       p.ang += wrap((o.ang ?? a) - a) * u;
       if (p.act && !own(o, 'act')) p.at += Math.max(0, dt);
+    });
+    // Dribble moves run on a clock of their own here: only which one is sent.
+    S.pl.forEach(p => {
+      if (p.mk !== p.mk0) {
+        p.mk0 = p.mk;
+        p.mv = MOVES[p.mk]?.T || 0;
+      } else if (p.mv > 0) p.mv -= dt;
     });
     const b = S.ball,
       q = n?.b;

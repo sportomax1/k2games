@@ -50,7 +50,7 @@ const myId = () => {
 };
 // Things only the renderer or the computer players need never leave the host.
 const SKIP_S = new Set(['pl', 'ball', 'log', 'shots', 'active', 'active2', 'rot', 'infT']),
-  SKIP_P = new Set('think tx tz cd react jq jv spot cut scr paint drive dv sp dribbled face stl camp trav mv tt'.split(' '));
+  SKIP_P = new Set('think tx tz cd react jq jv spot cut scr paint drive dv sp dribbled face stl camp trav mv tt ml ma stepT stepGo'.split(' '));
 
 export class Room {
   constructor(app, host, name) {

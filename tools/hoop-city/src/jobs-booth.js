@@ -554,7 +554,21 @@ export class TapeLive extends Booth {
   open1() {
     const c = this.clip;
     if (this.m.rep) return;
-    this.m.rep = { f: c.f, i: 4, manual: 1, ang: 0.4, done: null };
+    const b = c.f[clamp(Math.round(c.key), 0, c.f.length - 1)].b;
+    // One angle from the side, which the operator swings round by hand.
+    this.m.rep = {
+      f: c.f,
+      i: 4,
+      manual: 1,
+      key: c.key,
+      d: Math.sign(b.x) || 1,
+      s: b.z > 0 ? 1 : -1,
+      a: 'side',
+      z: 'side',
+      fx: 1,
+      ang: 0.4,
+      done: null,
+    };
     this.m.held = null;
     this.m.cutTo = 1;
     this.cut = { left: 1, a: 0 };

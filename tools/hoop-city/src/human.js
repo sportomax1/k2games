@@ -275,7 +275,78 @@ function skinMaterial(o) {
   m.customProgramCacheKey = () => 'skin1';
   return m;
 }
-function clothMaterial(map, trim, trimW, color = 0xffffff) {
+// Team jerseys are cut loose: the front hangs straight across instead of following the body under it.
+let ties;
+function drape(g) {
+  const P = g.attributes.position.array,
+    N = g.attributes.normal.array,
+    n = P.length / 3;
+  if (!ties || ties.n !== n) {
+    // Neighbours of every point, with the two sides of a seam counted as one.
+    const at = new Map(),
+      id = new Uint32Array(n),
+      I = g.index.array,
+      nb = [...Array(n)].map(() => new Set());
+    for (let i = 0; i < n; i++) {
+      const k = [0, 1, 2].map(c => Math.round(P[i * 3 + c] * 5000)).join();
+      if (!at.has(k)) at.set(k, i);
+      id[i] = at.get(k);
+    }
+    for (let t = 0; t < I.length; t += 3)
+      for (let a = 0; a < 3; a++) {
+        const x = id[I[t + a]],
+          y = id[I[t + ((a + 1) % 3)]];
+        nb[x].add(y);
+        nb[y].add(x);
+      }
+    ties = { n, id, nb: nb.map(s => [...s]) };
+  }
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox,
+    h = max.y - min.y,
+    ss = (a, b, v) => {
+      const u = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return u * u * (3 - 2 * u);
+    },
+    { id, nb } = ties,
+    w = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const u = (max.y - P[i * 3 + 1]) / h;
+    w[i] = ss(0.12, 0.26, u) * (1 - ss(0.82, 0.95, u)) * (0.45 + 0.55 * ss(-0.02, 0.05, P[i * 3 + 2]));
+  }
+  const was = P.slice(),
+    q = P.slice();
+  for (let r = 0; r < 26; r++) {
+    for (let i = 0; i < n; i++) {
+      if (id[i] !== i || w[i] < 0.01 || !nb[i].length) continue;
+      for (let c = 0; c < 3; c++) {
+        let s = 0;
+        for (const j of nb[i]) s += q[j * 3 + c];
+        P[i * 3 + c] = q[i * 3 + c] + (s / nb[i].length - q[i * 3 + c]) * 0.6 * w[i];
+      }
+    }
+    q.set(P);
+  }
+  // Smoothing draws cloth in; let it back out, with a little room to spare.
+  for (let i = 0; i < n; i++) {
+    const m = id[i];
+    let d = 0;
+    for (let c = 0; c < 3; c++) d += (was[m * 3 + c] - q[m * 3 + c]) * N[m * 3 + c];
+    const o = (Math.min(0.012, Math.max(0, d) * 0.5) + 0.006) * w[m];
+    for (let c = 0; c < 3; c++) P[i * 3 + c] = q[m * 3 + c] + N[m * 3 + c] * o;
+  }
+  g.computeVertexNormals();
+  // One normal along both sides of a seam.
+  const S = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) S[id[i] * 3 + c] += N[i * 3 + c];
+  for (let i = 0; i < n; i++) {
+    const m = id[i] * 3,
+      l = Math.hypot(S[m], S[m + 1], S[m + 2]) || 1;
+    for (let c = 0; c < 3; c++) N[i * 3 + c] = S[m + c] / l;
+  }
+}
+// loose: [height where it is tight, height where it hangs free, how loose].
+function clothMaterial(map, trim, trimW, color = 0xffffff, loose = [1, 0, 0]) {
   const m = new T.MeshStandardMaterial({
     map,
     color,
@@ -285,12 +356,25 @@ function clothMaterial(map, trim, trimW, color = 0xffffff) {
     side: T.DoubleSide,
     envMapIntensity: 0.55,
   });
-  const u = (m.userData.u = { uTrim: { value: new T.Vector4(...new T.Color(trim).toArray(), trimW) } });
+  const u = (m.userData.u = {
+    uTrim: { value: new T.Vector4(...new T.Color(trim).toArray(), trimW) },
+    // Loose cloth: where it lags to, and how much it flaps. See Human.sway.
+    uSway: { value: new T.Vector4(0, 0, 0, 0) },
+    uFlap: { value: new T.Vector4(...loose, 0) },
+  });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aEdge;varying float vEdge;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge=aEdge*.12;');
+      .replace('#include <common>', '#include <common>\nattribute float aEdge;varying float vEdge;uniform vec4 uSway,uFlap;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vEdge=aEdge*.12;
+float lw=smoothstep(uFlap.x,uFlap.y,position.y)*uFlap.z;
+float lp=dot(normal,uSway.xyz);
+float rp=sin(position.y*34.+position.x*11.+uFlap.w)*.5+sin(position.y*19.-position.z*23.+uFlap.w*1.37)*.5;
+transformed+=(normal*(max(lp,0.)+max(lp*.25,-.006)+(rp+.55)*uSway.w)+uSway.xyz*.3)*lw;`,
+      );
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vEdge;uniform vec4 uTrim;')
       .replace(
@@ -298,7 +382,7 @@ function clothMaterial(map, trim, trimW, color = 0xffffff) {
         '#include <map_fragment>\nfloat tw=fwidth(vEdge);float tr=1.-smoothstep(uTrim.w-tw,uTrim.w+tw,vEdge);float tr2=smoothstep(uTrim.w*1.5-tw,uTrim.w*1.5+tw,vEdge)*(1.-smoothstep(uTrim.w*1.9-tw,uTrim.w*1.9+tw,vEdge));diffuseColor.rgb=mix(diffuseColor.rgb,uTrim.rgb,max(tr,tr2));if(!gl_FrontFacing)diffuseColor.rgb*=.45;',
       );
   };
-  m.customProgramCacheKey = () => 'cloth1';
+  m.customProgramCacheKey = () => 'cloth2';
   return m;
 }
 function shoeMaterial(accent, base = 0xffffff) {
@@ -503,8 +587,19 @@ export class Human {
       for (const k of ['jersey', 'shorts']) {
         const g = G('m_' + k),
           e = pack.a['m_' + k + '.e'];
+        if (k === 'jersey') drape(g);
         g.setAttribute('aEdge', new T.BufferAttribute(e, 1, true));
-        this._add(k, g, clothMaterial(k === 'jersey' ? jt : shortsTex(u.main, u.alt, u.ink, u.team), u.ink, k === 'jersey' ? 0.012 : 0.014));
+        this._add(
+          k,
+          g,
+          clothMaterial(
+            k === 'jersey' ? jt : shortsTex(u.main, u.alt, u.ink, u.team),
+            u.ink,
+            k === 'jersey' ? 0.012 : 0.014,
+            0xffffff,
+            this._loose(g, k),
+          ),
+        );
       }
     } else {
       const key = maskKey;
@@ -592,21 +687,57 @@ export class Human {
       this.b[n] = b;
       inv.push(new T.Matrix4().compose(jp[n], q, new T.Vector3(1, 1, 1)).invert());
     });
+    // Everybody has their own reach and stride: the bones are longer, and the skin goes with them.
+    const L = o.limbs || [1, 1];
+    for (const s of 'LR') {
+      for (const n of ['farm', 'hand']) this.b[n + s].position.multiplyScalar(L[0]);
+      for (const n of ['shin', 'foot']) this.b[n + s].position.multiplyScalar(L[1]);
+    }
     this.rest = this.bones.map(b => b.position.clone());
     this.hipY = jp.hips.y;
     this.len = {
-      ua: jp.uarmL.distanceTo(jp.farmL),
-      fa: jp.farmL.distanceTo(jp.handL),
-      th: jp.thighL.distanceTo(jp.shinL),
-      sh: jp.shinL.distanceTo(jp.footL),
+      ua: jp.uarmL.distanceTo(jp.farmL) * L[0],
+      fa: jp.farmL.distanceTo(jp.handL) * L[0],
+      th: jp.thighL.distanceTo(jp.shinL) * L[1],
+      sh: jp.shinL.distanceTo(jp.footL) * L[1],
       ankle: jp.footL.y,
       hand: jp.handL.distanceTo(jp.fingAL),
     };
     // standing hip height with straight legs in canonical pose
     this.standY = this.len.th + this.len.sh + jp.footL.y + (jp.hips.y - jp.thighL.y);
-    this.height = jp.headT.y * this.scale;
+    this.height = (jp.headT.y + (this.len.th + this.len.sh) * (1 - 1 / L[1])) * this.scale;
     this.skeleton = new T.Skeleton(this.bones, inv);
     this.root.add(this.b.hips);
+  }
+  // From the top of the garment to its hem; a jersey is tucked in, so it only billows at the waist.
+  _loose(g, k) {
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox,
+      y = u => max.y + (min.y - max.y) * u;
+    return k === 'jersey' ? [y(0.3), y(0.8), 0.55] : [y(0.25), y(1), 1.25];
+  }
+  // Jersey and shorts trail behind the body and swing on after it. v: velocity in its own frame, m/s.
+  sway(dt, x, y, z) {
+    const s = (this.sw ??= { p: [0, 0, 0], v: [0, 0, 0], l: [x, y, z], t: Math.random() * 9 });
+    if (dt <= 0 || !this.meshes.jersey) return;
+    const n = Math.min(4, Math.ceil(dt * 60)),
+      h = Math.min(dt, 0.066) / n;
+    [x, y, z].forEach((q, i) => {
+      const a = Math.max(-40, Math.min(40, (q - s.l[i]) / dt)),
+        to = Math.max(-0.045, Math.min(0.045, -q * (i === 1 ? 0.007 : 0.0042) - a * 0.0011));
+      s.l[i] = q;
+      for (let k = 0; k < n; k++) {
+        s.v[i] += ((to - s.p[i]) * 190 - s.v[i] * 11) * h;
+        s.p[i] += s.v[i] * h;
+      }
+    });
+    const sp = Math.hypot(x, y, z);
+    s.t += dt * (3 + sp * 2.6);
+    for (const k of ['jersey', 'shorts']) {
+      const u = this.meshes[k].material.userData.u;
+      u.uSway.value.set(...s.p, Math.min(0.011, sp * 0.0016));
+      u.uFlap.value.w = s.t;
+    }
   }
   _add(k, g, m, shadow = true) {
     const s = new T.SkinnedMesh(g, m);
