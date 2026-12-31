@@ -17,6 +17,8 @@ export const newInput = () => ({ mx: 0, mz: 0, turbo: false, down: {}, press: {}
 export const LADDER = [20, 25, 30, 35, 40, 43, 46, 49, 52, 54, 56, 58, 60, 62, 64]; // field goal distances, one step per kick
 const STAGES = [[4, 120, 25, 3], [2, 90, 20, 3], [5, 105, 20, 2], [4, 90, 20, 2], [2, 60, 15, 1], [5, 75, 25, 1], [4, 60, 30, 1]]; // two-minute drill: deficit, seconds, own yard line, timeouts
 const TAN = .9, COS2 = 1 / (1 + TAN * TAN), BAR = 3.33, POST = 3.08, GUST = .44; // kick launch, crossbar height, half width of the uprights, wind strength
+export const PARTY = { // captured dances and flips, with who joins in
+  chicken: { lead: 'mc_chicken', len: 5.1, form: 'line' }, salsa: { lead: 'mc_salsa', len: 4.7, form: 'line' }, charleston: { lead: 'mc_charleston', len: 3, form: 'line' }, hops: { lead: 'mc_hops', len: 5.4, form: 'line', open: 'flex' }, happy: { lead: 'mc_happy', len: 4.8, form: 'ring' }, kazatsky: { lead: 'mc_kazatsky', len: 6, form: 'ring' }, breakdance: { lead: 'mc_breakdance', len: 4.2, form: 'ring', open: 'flex' }, backflip: { lead: 'mc_backflip', len: 1.4, form: 'ring' }, sideflip: { lead: 'mc_sideflip', len: 1.4, form: 'ring', open: 'flex' }, bowling: { lead: 'bowl', len: 2.4, form: 'pins', open: 'flex' } };
 export class Sim {
   constructor(o) {
     this.mode = o.mode === 11 ? 11 : 7;
@@ -198,7 +200,7 @@ export class Sim {
   }
   lateStep(dt) { // the whistle has gone, nobody cares
     const all = [...this.off, ...this.def], foe = p => this.near(all, p, q => q.side !== p.side && q.lateAt === undefined), go = p => { const v = foe(p); if (!v || this.acting(p) || this.isDown(p)) return; const d = Math.max(.01, dist(v, p)); if (d < 7) p.face = Math.atan2(v.x - p.x, v.z - p.z); this.anim(p, this.isDown(v) ? 'elbow' : this.pick(['dropkick', 'dive', 'blastT']), .75); const s = Math.min(12, 5 + d * 1.6); p.vx = Math.sin(p.face) * s; p.vz = Math.cos(p.face) * s; p.late = true; this.emit('lunge'); };
-    for (const u of this.users) { const p = u.p, i = u.in; if (!p || !p.on) continue; if (i.press.B) { const t = all.filter(q => q.side === u.team && q !== p && !this.isDown(q) && !this.userOf(q)).sort((a, b) => dist(a, foe(a) || a) - dist(b, foe(b) || b))[0]; if (t) u.p = t; continue; } if (p.anim === 'fall' && p.at > .7 && p.lateAt === undefined) this.anim(p, 'getup', .4); if (this.isDown(p) || p.late) continue; if (i.press.A) go(p); else if (Math.hypot(i.mx, i.mz) > .15) { p.eng = null; p.mood = null; if (['celebrate', 'dejected', 'flex', 'spike'].includes(p.anim)) this.anim(p, 'run'); this.steer(p, i.mx, i.mz, this.maxSpeed(p) * (i.turbo ? 1.25 : 1), dt); p.moving = this.time; } }
+    for (const u of this.users) { const p = u.p, i = u.in; if (!p || !p.on) continue; if (i.press.B) { const t = all.filter(q => q.side === u.team && q !== p && !this.isDown(q) && !this.userOf(q)).sort((a, b) => dist(a, foe(a) || a) - dist(b, foe(b) || b))[0]; if (t) u.p = t; continue; } if (p.anim === 'fall' && p.at > .7 && p.lateAt === undefined) this.anim(p, 'getup', .4); if (this.isDown(p) || p.late) continue; if (i.press.A) go(p); else if (Math.hypot(i.mx, i.mz) > .15) { p.eng = null; p.mood = null; if (['celebrate', 'dejected', 'flex', 'spike', 'clap', 'bowl'].includes(p.anim) || p.anim.startsWith('mc_')) this.anim(p, 'run'); this.steer(p, i.mx, i.mz, this.maxSpeed(p) * (i.turbo ? 1.25 : 1), dt); p.moving = this.time; } }
     if (this.lateRun === null) { const c = all.filter(p => !this.userOf(p) && !this.isDown(p) && foe(p) && dist(foe(p), p) < 7).sort((a, b) => dist(a, foe(a)) - dist(b, foe(b))); this.lateRun = this.t > .45 ? c.length && this.rnd() < .5 ? c[Math.floor(this.rnd() * Math.min(3, c.length))] : false : null; }
     if (this.lateRun && !this.lateRun.late && this.t > .6 && !this.userOf(this.lateRun)) { go(this.lateRun); this.lateRun = false; }
     for (const p of all) { if (!p.late) continue; if (!this.acting(p)) { p.late = false; continue; } const v = all.find(q => q.side !== p.side && q.lateAt === undefined && dist(q, p) < 1.3); if (v) this.lateHit(p, v); }
@@ -674,7 +676,19 @@ export class Sim {
   touchdown(c) {
     const g = this.g, own = c.side === g.pos; this.credit(c, own ? 100 : 0); if (g.conversion) { this.result = { kind: 'conv', good: own }; if (own) this.score(c.side, 2); this.say(own ? 'TWO POINTS!' : 'NO GOOD', '', true); this.whistle(2); return; }
     this.score(c.side, this.variant === 'tug' ? 1 : 6); this.stat(c.side, c, 'TD'); if (this.caughtAt !== null && own) this.stat(c.side, this.passer, 'passTD'); this.heat(c.side, true); this.heat(1 - c.side, false);
-    for (const p of [...this.off, ...this.def]) p.mood = p.side === c.side ? 'celebrate' : 'dejected'; this.anim(c, this.pick(['celebrate', 'spike', 'flex']), 4); this.result = { kind: 'td', side: c.side }; this.emit('td', { side: c.side, name: c.info.name, x: c.x, z: c.z, long: this.away, pass: this.caughtAt !== null, qb: this.passer?.info.name }); this.big = true; this.say('TOUCHDOWN!', c.info.name + ' · ' + this.team[c.side].abbr, true); this.whistle(3.2);
+    for (const p of [...this.off, ...this.def]) p.mood = p.side === c.side ? 'celebrate' : 'dejected'; this.startParty(c); this.result = { kind: 'td', side: c.side }; this.emit('td', { side: c.side, name: c.info.name, x: c.x, z: c.z, long: this.away, pass: this.caughtAt !== null, qb: this.passer?.info.name }); this.big = true; this.say('TOUCHDOWN!', c.info.name + ' · ' + this.team[c.side].abbr, true); this.whistle(5.8);
+  }
+  // ---------- touchdown celebrations: the scorer leads, nearby teammates run over and join in ----------
+  startParty(c) {
+    const kind = this.pick(Object.keys(PARTY)), P = PARTY[kind], near = [...this.off, ...this.def].filter(p => p.side === c.side && p !== c && !this.isDown(p)).sort((a, b) => dist(a, c) - dist(b, c)); this.anim(c, P.open || 'spike', 1.25);
+    const cx = clamp(c.x, -HALF_W + 6, HALF_W - 6), cz = clamp(c.side === this.g.pos ? c.z : c.z, -7, 107), up = c.side === this.g.pos ? -1 : 1; this.party = { kind, P, c, x: cx, z: cz, up, go: false, mates: near.slice(0, 5).map((p, i) => { const s = i % 2 ? 1 : -1, r = (i >> 1) + 1; return { p, x: P.form === 'pins' ? cx + [0, -.8, .8, -1.6, 1.6][i] : P.form === 'line' && i < 4 ? cx + s * r * 1.75 : cx + Math.cos(i / 5 * 6.283 + .6) * 2.7, z: P.form === 'pins' ? cz - up * (3.4 + (i ? Math.ceil(i / 2) * .8 : 0)) : P.form === 'line' && i < 4 ? cz - up * r * .35 : cz - up * .5 + Math.sin(i / 5 * 6.283 + .6) * 2.4, dance: P.form === 'line' && i < 4 }; }) };
+  }
+  partyStep(dt) {
+    const q = this.party; if (!q) return; const c = q.c, busy = p => this.isDown(p) || p.late || p.lateAt !== undefined || p.moving === this.time; if (busy(c)) { this.party = null; return; }
+    if (!q.go) { if (Math.hypot(q.x - c.x, q.z - c.z) > .4 && c.at > .2) this.steer(c, (q.x - c.x) * .6, (q.z - c.z) * .6, 4, dt, 11); if (this.t > 1.3) { q.go = true; this.anim(c, q.P.lead, q.P.len); this.emit('party', { kind: q.kind, x: q.x, z: q.z, side: c.side, name: c.info.name }); } }
+    else { this.steer(c, 0, 0, 0, dt, 11); if (c.anim !== q.P.lead && c.anim !== 'celebrate') this.anim(c, 'celebrate', 9); if (q.P.form === 'pins' && !q.hit && c.at > .95) { q.hit = true; for (const m of q.mates) if (!busy(m.p) && Math.hypot(m.x - m.p.x, m.z - m.p.z) < 2) { m.p.fallDir = -1; m.p.roll = m.x < q.x ? -1 : 1; this.anim(m.p, 'fall', 1.6 + Math.abs(m.x - q.x) * .1); m.p.vx = (m.x - q.x) * 1.5; m.p.vz = -q.up * 2; } this.emit('strike', { x: q.x, z: q.z - q.up * 3.6 }); } }
+    c.face += Math.atan2(Math.sin((q.up < 0 ? Math.PI : 0) - c.face), Math.cos((q.up < 0 ? Math.PI : 0) - c.face)) * Math.min(1, dt * 6); if (q.P.form === 'pins') c.face = q.up < 0 ? 0 : Math.PI;
+    for (const m of q.mates) { const p = m.p; if (busy(p) || p === c) continue; const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz); if (d > .35 && !(q.go && m.dance && d < .8)) { if (p.anim !== 'run') this.anim(p, 'run'); const v = Math.min(8.5, d * 3 + .6); this.steer(p, dx / d, dz / d, v, dt, 11); continue; } this.steer(p, 0, 0, 0, dt, 11); const want = m.dance ? q.up < 0 ? Math.PI : 0 : Math.atan2(q.x - p.x, q.z - p.z); p.face += Math.atan2(Math.sin(want - p.face), Math.cos(want - p.face)) * Math.min(1, dt * 9); const a = q.go && m.dance && c.anim === q.P.lead ? q.P.lead : q.hit ? 'celebrate' : m.dance && !q.go ? 'ready' : q.P.form === 'pins' ? 'idle' : 'clap'; if (p.anim !== a) { this.anim(p, a, a === q.P.lead ? q.P.len : 9); if (a === q.P.lead) p.at = c.at; } }
   }
   score(side, n) { this.g.scores[side] += n; this.g.quarters[Math.min(4, this.g.q - 1)][side] += n; }
   endPlay(text, spot, o = {}) {
@@ -688,10 +702,10 @@ export class Sim {
   dead(dt) {
     const late = this.lateOk(); if (late) this.lateStep(dt);
     for (const p of [...this.off, ...this.def]) { if (this.isDown(p)) { const k = p.lateAt !== undefined && p.at < .9 ? 1 : 5; p.vx *= 1 - k * dt; p.vz *= 1 - k * dt; } else if (late && (p.late || p.moving === this.time)) { /* still going */ } else this.steer(p, 0, 0, 0, dt, 11); }
-    this.move(dt); this.updateBall(dt); if (this.t > .7 && this.users.some(u => u.in.press[late ? 'Y' : 'A'])) this.t = 99; if (this.t < this.deadFor || this.hold) return; this.after();
+    this.partyStep(dt); this.move(dt); this.updateBall(dt); if (this.t > .7 && this.users.some(u => u.in.press[late ? 'Y' : 'A'])) this.t = 99; if (this.t < this.deadFor || this.hold) return; this.after();
   }
   after() { // apply the result and move on
-    const g = this.g, r = this.result || { kind: 'incomplete', spot: g.yard }; this.result = null; this.big = false; for (const p of this.players) p.mood = null;
+    const g = this.g, r = this.result || { kind: 'incomplete', spot: g.yard }; this.result = null; this.party = null; this.big = false; for (const p of this.players) p.mood = null;
     if (!['td', 'conv'].includes(r.kind)) g.plays++; if (this.practice) { this.nextPlay(); return; } if (this.variant === 'drill') { this.afterDrill(r); return; } if (this.variant === 'tug') { this.afterTug(r); return; }
     if (g.q === 5 && g.scores[0] !== g.scores[1]) { this.finish(); return; }
     switch (r.kind) {
