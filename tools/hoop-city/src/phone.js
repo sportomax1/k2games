@@ -228,7 +228,9 @@ export class Phone {
           this.msgs.push(['You', `${i} ${t}`]);
           if (!this.topic) return;
           if (on.includes(this.topic)) {
-            this.s.hit(`${pickOne(PALS)} loved that`, 8);
+            // First to say it gets the laughs.
+            const first = this.topicT > 6;
+            this.s.hit(first ? 'First to say it. The chat explodes' : `${pickOne(PALS)} loved that`, first ? 14 : 8);
             this.s.noise = Math.min(1, this.s.noise + 0.15);
           } else this.app.ui.toast('Read the room');
           this.topic = null;

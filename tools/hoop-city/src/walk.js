@@ -145,8 +145,8 @@ export class Walk extends Station {
     }
   }
   // Next point on the way to a place. Straight there unless something is in between.
-  way(x, z, _fx, _fz) {
-    return [x, z];
+  way(x, z, fx = this.x, fz = this.z) {
+    return this.v && this.o.blocks.length ? detour(this.o.blocks, fx, fz, x, z, this.o.box) : [x, z];
   }
   // Take on a coworker. See crew.js for what find() returns.
   mate(spec, o) {
@@ -259,10 +259,17 @@ export class Walk extends Station {
   }
   use() {
     const s = this.at;
-    if (!s || !s.label?.()) return this.idleUse ? this.idleUse() : this.fidget();
+    if (!s || !s.label?.()) {
+      // Pressed a step too early: take that step, then do it.
+      const w = this.want?.();
+      if (w && !this.frozen && !this.hid(w) && w.label?.() && this.dist(w) < (w.r || 1) + 1.3)
+        return void (this.goal2 = { s: w, x: this.sx(w), z: this.sz(w), t: 0 });
+      return this.idleUse ? this.idleUse() : this.fidget();
+    }
     this.used = (this.used || 0) + 1;
     const h = s.hold?.();
-    if (h) this.work = { s, h, p: 0 };
+    // Let go too soon and you pick up where you left off.
+    if (h) this.work = { s, h, p: h.green ? 0 : s.half || 0 };
     else s.tap?.(s);
   }
   // Nothing to use here: have a little fun instead, and somebody close by joins in.
@@ -281,6 +288,7 @@ export class Walk extends Station {
     this.work = null;
     this.app.meter(null);
     h.stop?.();
+    s.half = h.green || p < 0.15 ? 0 : p * 0.85;
     if (h.green) h.done(p, Math.abs(p - (h.at || 0.8)) < (h.w || 0.11), s);
   }
   update(dt) {
@@ -428,7 +436,11 @@ export class Walk extends Station {
       m.yaw = Math.atan2(this.sx(this.at) + (this.at.fx || 0) - this.x, this.sz(this.at) + (this.at.fz || 0) - this.z);
     const dy = wrap(m.yaw - m.root.rotation.y) * (1 - Math.exp(-dt * 12));
     m.root.rotation.y += dy;
+    // Getting into and out of a seat is a movement, not a jump.
+    const gl = this.glide;
+    if (gl && (gl.t -= dt) <= 0) this.glide = null;
     m.root.position.set(this.x, o.y || 0, this.z);
+    if (this.glide) this.slid(m.root.position);
     this.actT = (this.actT || 0) - dt;
     if (this.work?.h.pose) m.play(this.work.h.pose, {}, true);
     else if (this.actT <= 0) {
@@ -443,7 +455,8 @@ export class Walk extends Station {
     if (this.stepT > (sp > 3.4 ? 1.25 : 0.78)) {
       this.stepT = 0;
       if (!this.sub) {
-        this.au.step(sp > 3.4, this.v ? !this.v.soft : 1);
+        this.foot = !this.foot;
+        this.au.step(sp > 3.4, this.v ? !this.v.soft : 1, this.foot);
         if (sp > 3.4) this.app.input.feel('step');
       }
     }
@@ -477,12 +490,31 @@ export class Walk extends Station {
         this.app.meter(V.set(this.x, 1.3 + (o.y || 0), this.z), w.p * 1.12, 2, 0.01);
         if (w.p >= 1) {
           this.work = null;
+          w.s.half = 0;
           this.app.meter(null);
+          this.app.input.feel('good');
           w.h.stop?.();
           w.h.done(1, true, w.s);
         }
       }
     }
+  }
+  slid(p) {
+    const g = this.glide,
+      k = clamp(g.t / g.T),
+      e = k * k * (3 - 2 * k);
+    p.x += g.x * e;
+    p.y += g.y * e;
+    p.z += g.z * e;
+  }
+  // Start a glide from where the body is now to wherever it is put next.
+  from1(T = 0.42) {
+    const p = this.me.root.position;
+    this.gl0 = [p.x, p.y, p.z, T];
+  }
+  to1(x, y, z) {
+    const [a, b, c, T] = this.gl0;
+    if (!this.app.opt.calm) this.glide = { x: a - x, y: b - y, z: c - z, t: T, T };
   }
   // Arrow over the next useful place, ring under the one in reach.
   mark() {
@@ -518,7 +550,7 @@ export class Walk extends Station {
     s.x += (tx - s.x) * e;
     s.z += (tz - s.z) * e;
     const k = port ? c.port || 1.3 : 1;
-    CP.set(s.x, c.h * zoom * k, s.z + c.d * zoom * k);
+    CP.set(s.x, c.h * zoom * k + (this.lean || 0), s.z + c.d * zoom * k);
     CL.set(s.x, c.ly ?? 0.9, s.z - (c.ahead ?? 0.6));
     this.swing(CP, CL);
     cam.position.copy(CP);
@@ -623,6 +655,23 @@ export class Floor extends Walk {
     if (side) return z < 8.1 && b !== tb ? [tb * 15.2, 8.7] : [x, z];
     return z < 8.1 && b === tb ? [x, z] : [b * 15.2, 8.7];
   }
+  // Throw something you hold to somebody a few steps away.
+  lob(o, x, y, z, done) {
+    this.carry(null);
+    this.act('throwT', 0.45);
+    const p = this.prop(o, this.x, this.z, 1.4),
+      a = p.position.clone(),
+      T0 = 0.28 + Math.hypot(x - a.x, z - a.z) * 0.05;
+    let t = 0;
+    (this.lobs ??= []).push(dt => {
+      const u = clamp((t += dt) / T0);
+      p.position.set(lerp(a.x, x, u), lerp(a.y, y, u) + Math.sin(u * Math.PI) * 0.7, lerp(a.z, z, u));
+      p.rotation.x += dt * 7;
+      if (u < 1) return true;
+      p.removeFromParent();
+      done();
+    });
+  }
   prop(o, x, z, y = 0) {
     o.position.set(x, y, z);
     this.m.group.add(o);
@@ -649,6 +698,7 @@ export class Floor extends Walk {
     a.dispose();
   }
   run(dt) {
+    if (this.lobs?.length) this.lobs = this.lobs.filter(q => q(dt));
     this.crowd?.forEach(a => a.update(dt));
     this.trail?.walk(this.x, this.z);
     this.trail?.people(5.4);

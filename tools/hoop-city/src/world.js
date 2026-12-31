@@ -906,10 +906,15 @@ export class World extends Floor {
       pose: [
         [cx, cy, cz],
         [this.x + (this.cs1 > 0 ? sx : 0) - s * 2.4, ly - c.y * 2.6, this.z + (this.cs1 > 0 ? sz : 0) - q * 2.4],
-        52,
+        52 + this.rush1(dt),
         lerp(7, 30, this.app.lookK),
       ],
     });
+  }
+  // The view opens up a little when you run.
+  rush1(dt) {
+    const w = this.app.opt.calm ? 0 : clamp((Math.hypot(this.vx, this.vz) - 3.6) / 1.4) * 5;
+    return (this.fv = (this.fv || 0) + (w - (this.fv || 0)) * (1 - Math.exp(-dt * 4)));
   }
   // ---- seats
   seat() {
@@ -929,18 +934,31 @@ export class World extends Floor {
     }
     return best;
   }
+  // The door you are standing at, for the action button.
+  way1() {
+    const d = this.door1;
+    if (this.v || this.busy || this.caught || d == null || d === -1) return null;
+    return typeof d === 'string' ? WAYS.find(q => q.to === d) : { to: SHOPS[d].to, n: d };
+  }
   idleAct() {
     if (this.sat) return 'Stand up';
+    if (this.way1()) return 'Go in';
     if (this.ballIn) return 'Hold to shoot';
     if (this.nearBall()) return 'Grab the ball';
     return this.seat() ? 'Sit down' : this.sign1 ? 'Wave your sign' : 'Wave';
   }
   idleUse() {
     if (this.sat) return this.stand();
+    const go = this.way1();
+    if (go) {
+      this.thru = 1;
+      return void (this.mine?.(go.to) ? this.home(go.to) : this.enter(go.to, go.n));
+    }
     if (this.ballIn) return this.windUp();
     if (this.nearBall()) return this.snatch();
     const s = this.seat();
     if (!s) return this.wave();
+    this.from1();
     this.sat = s;
     this.frozen = 1;
     this.vx = this.vz = 0;
@@ -949,9 +967,11 @@ export class World extends Floor {
     this.me.a.seated = true;
     this.me.a.seat = 0.5;
     this.me.yaw = s.ry;
+    this.to1(s.x, s.y - 0.02, s.z);
     this.ui.toast('Best seat in the house');
   }
   stand() {
+    this.from1(0.32);
     const s = this.sat;
     this.sat = null;
     this.frozen = 0;
@@ -960,6 +980,7 @@ export class World extends Floor {
     this.x = this.p.x = x;
     this.z = this.p.z = z;
     this.p.row = s.row;
+    this.to1(x, this.o.y, z);
   }
   wave() {
     this.act(['wave', 'handsup', 'dance1'][(this.wv = (this.wv ?? -1) + 1) % 3], 1);
@@ -1238,7 +1259,7 @@ export class World extends Floor {
   }
   walkTick(dt) {
     const sky = (this.p.lv === 'up' && this.p.o >= 22) || (this.p.lv === 'ramp' && this.p.y > 11),
-      want = !this.v && (sky || ['hall', 'ramp'].includes(this.p.lv)),
+      want = !this.v && !this.empty && (sky || ['hall', 'ramp'].includes(this.p.lv)),
       // Everybody keeps to one side, so nobody comes straight at you.
       lane = (i, dir) => (sky ? (dir > 0 ? 27.6 : 28.7) + (i % 3) * 0.3 : (dir > 0 ? 20 : 17.4) + (i % 3) * 0.65);
     if (this.walkers.length && this.walkers.sky !== sky) {
@@ -1294,8 +1315,42 @@ export class World extends Floor {
       }
     }
   }
+  // Other people on the escalators next to you, one lane up and one lane down.
+  liftTick(dt) {
+    const on = !this.v && !this.empty && this.app.q !== 'low' && ['hall', 'ramp', 'up'].includes(this.p.lv),
+      e = on ? escOf(this.p.x, this.p.z) : null,
+      near = e && Math.abs(e.s) < 34,
+      L = (this.lifts ??= []);
+    if (!near || (L.length && L[0].i !== e.i)) {
+      L.splice(0).forEach(q => q.a.dispose());
+      if (!near) return;
+    }
+    if (!L.length)
+      for (let n = 0; n < 4; n++) {
+        const a = npc(300 + n * 7 + e.i, n % 2 ? { top: this.m.arena.color } : {});
+        this.m.group.add(a.root);
+        L.push({ a, i: e.i, up: n % 2, s: ((n + 0.5) / 4) * RAMP.run + (n % 2) * 3 });
+      }
+    for (const q of L) {
+      q.s += dt * RIDE * (q.up ? 1 : -1);
+      // Off at the end: the next person steps on at the other.
+      if (q.s > RAMP.run + 0.6) q.s = -0.6;
+      if (q.s < -0.6) q.s = RAMP.run + 0.6;
+      const [x, z] = escAt(q.i, RAMP.o + (q.up ? -1.1 : 1.1), q.s),
+        [x2, z2] = escAt(q.i, RAMP.o + (q.up ? -1.1 : 1.1), q.s + (q.up ? 0.3 : -0.3)),
+        k = this.m.arena.esc.find(b => b.i === q.i);
+      // Never in the same step as you.
+      q.a.root.visible = !!k?.on && Math.hypot(x - this.x, z - this.z) > 0.9;
+      q.a.yaw = Math.atan2(x2 - x, z2 - z);
+      q.a.root.position.set(x, rampY(q.s), z);
+      q.a.root.rotation.y = q.a.yaw;
+      if (!q.a.a.action && Math.random() < dt * 0.15) q.a.play(Math.random() < 0.5 ? 'phone' : 'talk');
+      q.a.a.update(dt, 0, 0, 0);
+    }
+  }
   run(dt) {
     this.doorway(dt);
+    this.liftTick(dt);
     this.m.arena.doorTick(this.v ? -1 : this.door1, dt);
     this.pep = (this.pep || 0) - dt;
     this.crowd?.forEach(a => a.update(dt));
@@ -1303,6 +1358,7 @@ export class World extends Floor {
       const s = this.sat;
       this.o.y = s.y - 0.02;
       this.me.root.position.set(s.x, s.y - 0.02, s.z);
+      if (this.glide) this.slid(this.me.root.position);
     }
     this.ballTick(dt);
     this.law(dt);
@@ -1311,7 +1367,7 @@ export class World extends Floor {
     this.men.tick(dt);
     this.eatTick();
     for (const k in this.m.eats) if (this.m.eats[k].group.visible) this.m.eats[k].update(dt);
-    this.stalls.tick(dt);
+    if (!this.empty) this.stalls.tick(dt);
     this.playTick(dt);
     this.ride1?.tick(dt);
     this.fun1?.tick(dt);
@@ -1323,6 +1379,7 @@ export class World extends Floor {
   }
   tick() {}
   end() {
+    this.lifts?.splice(0).forEach(q => q.a.dispose());
     this.dropBall?.();
     this.guards?.forEach(g => g.end());
     this.men?.end();

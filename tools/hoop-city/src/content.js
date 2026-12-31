@@ -183,6 +183,7 @@ const MISSION = (pos, k) => {
 };
 export function objectives(role, key, pos, k = 1) {
   const live = key.startsWith('live');
+  if (key === 'setup') return [{ t: 'Have everything ready before the doors open', test: r => r.grade >= 60 }, clean(1), grade(90, 'A')];
   switch (role) {
     case 'player':
       if (live) return MISSION(pos, k);

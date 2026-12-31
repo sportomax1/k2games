@@ -97,6 +97,7 @@ export class Logistics extends World {
   }
   add1(k) {
     this.on.push(k);
+    this.row = 0;
     this.stack();
     this.au.tone(200, 0.08, { v: 0.14 });
     if (this.on.length < 2 || this.sub) return;
@@ -153,6 +154,12 @@ export class Logistics extends World {
           else this.on.splice(this.on.indexOf(k), 1);
           this.stack();
           this.runs = (this.runs || 0) + (this.post ? 0 : 1);
+          // Three stands off one load, no trip back: that is a route.
+          this.row = this.post ? 0 : (this.row || 0) + 1;
+          if (this.row === 3) {
+            this.pts += 18;
+            this.ui.big('Full route', 'Three stops on one load', 1200);
+          }
           this.post || this.hit(`${nice(q.name)} is stocked`, 16 + Math.round(n.t * 10));
           this.drop(n);
         },

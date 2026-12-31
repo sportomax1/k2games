@@ -341,7 +341,7 @@ class Reel {
     const roster = this.on.who;
     this.kind = KINDS[this.n % 3];
     this.film.load(this.kind, 1 + this.n * 0.07 * this.s.rush, roster, `${this.n + 1} OF ${this.total}`);
-    this.asked = 0;
+    this.asked = this.used = 0;
     this.s.task(ASK[this.kind][0], 'Watch the clip');
   }
   tick(dt) {
@@ -354,7 +354,7 @@ class Reel {
     if (!this.asked) {
       this.asked = 1;
       this.film.play(0);
-      this.left = 1;
+      this.left = this.used ? 0.55 : 1;
       this.s.task(ASK[this.kind][0], ASK[this.kind][1]);
       const side = ASK[this.kind][2];
       this.things = this.film[side].map((q, i) =>
@@ -363,6 +363,16 @@ class Reel {
     }
     this.left -= (dt / 7) * this.s.rush;
     if (this.left <= 0) this.pick(-1);
+  }
+  // One look back per clip, and it costs you some of the clock.
+  rewind() {
+    if (!this.asked || this.used || this.wait > 0) return;
+    this.used = 1;
+    this.things.forEach(t => this.H.remove(t));
+    this.asked = 0;
+    this.film.t = 0;
+    this.film.last = -1;
+    this.s.au.whoosh();
   }
   pick(i) {
     if (this.wait > 0) return;
@@ -376,6 +386,12 @@ class Reel {
 
 // ---- before the game and at halftime ------------------------------------------------------
 export class FilmRoom extends Station {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const R = this.reel;
+    if (!this.hud1 && R.asked && R.film.done && R.left < 0.72 && !(R.wait > 0) && P.ready(0.5)) R.pick(R.film.want);
+    return true;
+  }
   get dur() {
     return 0;
   }
@@ -441,9 +457,18 @@ export class FilmRoom extends Station {
     for (const a of this.v.mates) a.play('highfive');
   }
   controls() {
-    return this.qm ? this.qm.controls() : { slots: this.app.input.dev === 'touch' ? {} : { shoot: 'Pick' } };
+    const R = this.reel;
+    return this.qm
+      ? this.qm.controls()
+      : {
+          slots: {
+            ...(this.app.input.dev === 'touch' ? {} : { shoot: 'Pick' }),
+            ...(R?.asked && !R.used && !(R.wait > 0) && !this.hud1 ? { pass: 'Rewind' } : {}),
+          },
+        };
   }
   down(s) {
+    if (s === 'pass' && !this.qm) return this.reel.rewind();
     this.qm?.down(s);
   }
   run(dt) {
@@ -575,6 +600,14 @@ const GOOFY = [
 ];
 const POSES = ['fold', 'hips', 'fold', 'flex', 'fold', 'hips', 'handsup'];
 export class TeamPhoto extends Station {
+  // How the autopilot plays this one.
+  pilot(P) {
+    const p = this.cast.find(q => !q.ok);
+    if (this.fin || this.cool > 0) return true;
+    if (this.ready > 6 || (this.ready > 5 && this.cast.some(q => q.ok && q.t < 0.5))) P.ready(0.25) && this.down('pass');
+    else if (p && P.ready(0.4)) this.fix(p);
+    return true;
+  }
   get dur() {
     return Math.min(75, this.app.opt.shift);
   }
@@ -676,7 +709,8 @@ export class TeamPhoto extends Station {
     // Everyone relaxes the moment they hear the shutter.
     this.after(0.7, () => {
       shuffle([...this.cast])
-        .slice(0, 3 + Math.min(4, this.shots.length))
+        // A perfect one keeps the group together for the next.
+        .slice(0, (n > 6 ? 2 : 3) + Math.min(4, this.shots.length))
         .forEach(p => this.off(p));
       this.pins();
     });

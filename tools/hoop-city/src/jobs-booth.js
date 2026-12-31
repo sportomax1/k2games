@@ -132,6 +132,13 @@ export class Director extends Booth {
     this.on = i;
     this.cuts++;
     if (this.cutT < 1.1) this.ui.toast('Too quick: let it breathe', '');
+    // Being there as the story moves is the whole craft.
+    else if (i === this.story() && this.t - (this.turnT ?? -9) < 1.3) {
+      this.sharp = (this.sharp || 0) + 1;
+      this.pts += 4 + Math.min(8, this.sharp * 2);
+      this.score += 0.8;
+      this.ui.toast(this.sharp > 1 ? `Sharp cuts x${this.sharp}` : 'Sharp cut', 'good');
+    } else this.sharp = 0;
     this.cutT = 0;
     this.m.cutTo = 1;
     this.au.click();
@@ -206,6 +213,10 @@ export class Director extends Booth {
     if (this.S.phase !== 'break' || this.t > 1) {
       this.time += dt;
       const w = this.story();
+      if (w !== this.told) {
+        this.told = w;
+        this.turnT = this.t;
+      }
       if (this.m.rep || w === this.on) this.score += dt;
       else if (w === 0 && this.on === 1) this.score += dt * 0.6;
       else this.score += dt * 0.15;
@@ -332,13 +343,17 @@ export class JumboLive extends Booth {
       const b = (this.t * 2) % 1,
         on = Math.min(b, 1 - b) < 0.24;
       this.au.tone(on ? 520 : 200, 0.08, { v: 0.14 });
-      if (!on) return this.ui.toast('Off the beat');
+      if (!on) {
+        c.off = 1;
+        return this.ui.toast('Off the beat');
+      }
       c.n++;
       this.put(c.def ? 'DE-FENSE' : 'GET LOUD', '█'.repeat(c.n * 3) + '░'.repeat(12 - c.n * 3), 3);
       this.m.arena.cheer(0.55 + c.n * 0.14, 1.6);
       if (c.n >= 4) {
-        this.sim.shift(this.m.homeT, 0.02);
-        this.win('The roof is coming off');
+        this.sim.shift(this.m.homeT, c.off ? 0.02 : 0.035);
+        if (!c.off) this.pts += 10;
+        this.win(c.off ? 'The roof is coming off' : 'Four for four. The floor is shaking');
       }
     }
     if (k === 'fan') this.pick();
@@ -359,7 +374,7 @@ export class JumboLive extends Booth {
       { a: ['handsup'], n: 'LOUDEST FAN', w: 'LOUD ONE', t: 'on their feet screaming' },
     ];
     this.camNo = ((this.camNo ?? Math.floor(Math.random() * 4)) + 1) % 4;
-    this.pan = { a: 0, v: 0, ok: 0, K: K[this.camNo] };
+    this.pan = { a: 0, v: 0, ok: 0, K: K[this.camNo], at: this.t };
     this.ui.toast(this.pan.K.n);
     this.frozen = true;
     const X = [-9, -5.4, 5.4, 9],
@@ -402,7 +417,9 @@ export class JumboLive extends Booth {
       if (this.pan.good) {
         this.m.arena.cheer(1, 3);
         this.au.roar(0.8);
-        this.win('Star of the night');
+        const quick = this.t - this.pan.at < 3.5;
+        if (quick) this.pts += 8;
+        this.win(quick ? 'Found them in a flash' : 'Star of the night');
         const p = this.pan;
         p.live = 1.8;
       } else this.ui.toast(`Find the one who is ${this.pan.K.t}`);
@@ -549,6 +566,11 @@ export class TapeLive extends Booth {
     const c = this.clip,
       off = Math.abs(this.m.rep.i - c.key) / 32;
     this.err.push(off);
+    // Looking at it from both sides first is what the officials pay you for.
+    if (off < 0.3 && this.cut.a > 0) {
+      this.pts += 6;
+      this.ui.big('Both angles', 'No doubt about it', 900);
+    }
     if (off < 0.13) this.hit(off < 0.05 ? 'Perfect frame' : 'Got it', 20);
     else if (off < 0.3) this.hit(`${off.toFixed(2)}s off, close enough`, 9);
     else this.miss(`${off.toFixed(2)}s away from ${KEY[c.k][0]}`);
@@ -575,6 +597,7 @@ export class TapeLive extends Booth {
       if (s === 'shoot') this.freeze();
       if (s === 'pass') {
         this.m.rep.ang += 1.5;
+        this.cut.a++;
         this.m.cutTo = 1;
         this.au.click();
       }

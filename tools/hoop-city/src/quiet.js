@@ -67,6 +67,9 @@ const tap = (label, title, verb, yes, x) => ({ label, make: () => ({ k: 'mash', 
 const seq = (label, title, moves, yes, x) => ({ label, make: () => ({ k: 'seq', title, moves, n: 4, yes, ...x }) });
 const beat = (label, title, verb, yes, x) => ({ label, make: () => ({ k: 'time', title, label: verb, n: 2, yes, ...x }) });
 const hold = (label, title, yes, x) => ({ label, make: () => ({ k: 'steer', title, hold: 2.2, yes, ...x }) });
+const fill = (label, title, verb, yes, x) => ({ label, make: () => ({ k: 'fill', title, label: verb, n: 3, yes, ...x }) });
+const aim = (label, title, icon, yes, x) => ({ label, make: () => ({ k: 'aim', title, icon, yes, ...x }) });
+const sort = (label, title, moves, items, yes, x) => ({ label, make: () => ({ k: 'sort', title, moves, items, n: 6, yes, ...x }) });
 const ask = (label, title, card, opts, ans, yes, x) => ({ label, make: () => ({ k: 'pick', t: 9, title, card: [card], opts, ans, yes, ...x }) });
 // Something for the hands in every job while it is quiet.
 const POOL = {
@@ -97,7 +100,7 @@ const POOL = {
   ],
   assistant: [
     tap('Fold towels', 'Fold a fresh stack of towels', 'Fold', 'Towels are stacked'),
-    beat('Fill the bottles', 'Stop the tap at the line', 'Stop', 'Bottles are full'),
+    fill('Fill the bottles', 'Fill each bottle to the line', 'Hold the tap', 'Bottles are full'),
     seq('Stretch a hamstring', 'Talk them through the stretch', ['Reach', 'Hold', 'Switch', 'Shake'], 'Loose and ready'),
     hold('Carry the ice', 'Full bucket. Keep it level', 'Not a drop spilled'),
   ],
@@ -108,13 +111,28 @@ const POOL = {
     hold('Level the sound', 'Crowd against commentary: keep it even', 'Sounds perfect at home'),
   ],
   replay: [
-    seq('Label the clips', 'File the last clip', ['Team', 'Player', 'Play', 'Save'], 'Filed. You will find it in a second'),
-    beat('Sync the cameras', 'Line up the two angles', 'Sync', 'Both angles match'),
+    sort(
+      'File the clips',
+      'Which folder does it go in?',
+      ['Dunks', 'Threes', 'Defense', 'Bloopers'],
+      [
+        ['Two-hand slam', 0],
+        ['Alley-oop', 0],
+        ['Corner splash', 1],
+        ['Bomb from the logo', 1],
+        ['Chase-down block', 2],
+        ['Clean steal', 2],
+        ['Mascot falls over', 3],
+        ['Pass to the referee', 3],
+      ],
+      'Filed. You will find it in a second',
+    ),
+    aim('Track the ball', 'Keep the sight on the ball', '🏀', 'Camera follows every bounce'),
     quiz('leader'),
     tap('Clear the drive', 'Disk is nearly full', 'Delete', 'Room for a whole half'),
   ],
   band: [
-    beat('Tune up', 'Stop on the note', 'Tune', 'In tune'),
+    fill('Tune up', 'Turn the peg until it is on the note', 'Hold to turn', 'In tune'),
     seq('Teach a riff', 'Pass the new riff down the line', ['Drums', 'Brass', 'Bass', 'Clap'], 'The whole row has it', { cheer: 0.4 }),
     tap('Drum roll', 'Drum roll for the front row', 'Roll', 'They want another', { cheer: 0.5 }),
   ],
@@ -135,21 +153,37 @@ const POOL = {
     seq('Clap game', 'Lead the clap', ['Left', 'Right', 'Both', 'Jump'], 'Three sections joined in', { cheer: 0.6 }),
   ],
   photographer: [
-    tap('Clean the lens', 'Popcorn butter on the glass', 'Wipe', 'Sharp again'),
+    aim('Practice a pan', 'Keep the running kid in the frame', '🏃', 'Smooth hands'),
     seq('Send to the desk', 'Send your best frame', ['Crop', 'Tone', 'Caption', 'Send'], 'The desk loves it'),
   ],
   concessions: [
     tap('Wipe the counter', 'Mustard everywhere', 'Wipe', 'Counter shines'),
-    beat('Refill the cups', 'Stop at the top of the stack', 'Stop', 'Cups are full'),
-    seq('Prep the line', 'Set up for the next rush', ['Buns', 'Fries', 'Cheese', 'Lids'], 'Ready for a rush'),
+    fill('Refill the sauce', 'Fill each bottle to the line', 'Hold to pour', 'Ketchup, mustard, relish: all full'),
+    sort(
+      'Prep the line',
+      'Put each thing where it lives',
+      ['Grill', 'Fryer', 'Fridge', 'Counter'],
+      [
+        ['🍔 Patty', 0],
+        ['🌭 Sausage', 0],
+        ['🍟 Fries', 1],
+        ['🍗 Tenders', 1],
+        ['🧀 Cheese', 2],
+        ['🥛 Milk', 2],
+        ['🧻 Napkins', 3],
+        ['🥤 Straws', 3],
+      ],
+      'Ready for a rush',
+    ),
   ],
   vendor: [
-    seq('Work a call', 'Sing it out: hot dogs here!', ['Hot dogs', 'Soda', 'Popcorn', 'Peanuts'], 'Heads are turning'),
+    aim('Toss some peanuts', 'Bag of peanuts, row twelve. Line it up', '🥜', 'Right in the hands'),
     hold('Balance the tray', 'Steep steps. Keep the tray level', 'Not a peanut dropped'),
   ],
   bartender: [
     tap('Polish glasses', 'Bring up the shine', 'Polish', 'Spotless'),
     seq('Prep the garnish', 'Set out the tray', ['Lime', 'Orange', 'Mint', 'Cherry'], 'Ready for the rush'),
+    fill('Three-glass test', 'Pour to the line, three times running', 'Hold to pour', 'Not a drop wasted'),
     ask(
       'Read the room',
       'A guest has had two and wants the car keys',
@@ -161,23 +195,76 @@ const POOL = {
   ],
   custodian: [
     hold('Push the cart', 'Wobbly wheel. Keep it straight', 'Smooth as a new one'),
-    seq('Sort the bins', 'Right bin, every time', ['Cans', 'Paper', 'Food', 'Trash'], 'Nothing in the wrong bin'),
+    sort(
+      'Sort the bins',
+      'Right bin, every time',
+      ['Cans', 'Paper', 'Food', 'Trash'],
+      [
+        ['🥫 Soup can', 0],
+        ['🥤 Soda can', 0],
+        ['📰 Program', 1],
+        ['📦 Box', 1],
+        ['🍌 Peel', 2],
+        ['🍕 Crust', 2],
+        ['🧤 Old glove', 3],
+        ['🩹 Bandage', 3],
+      ],
+      'Nothing in the wrong bin',
+    ),
   ],
   logistics: [
-    seq('Scan the labels', 'Read the next pallet in', ['Scan', 'Weigh', 'Tag', 'Stack'], 'On the system'),
-    beat('Check the freezer', 'Stop the dial in the blue', 'Set', 'Ice cold'),
+    sort(
+      'Sort the pallets',
+      'Which bay does it go to?',
+      ['Food', 'Drinks', 'Store', 'Ice'],
+      [
+        ['🌭 Hot dogs', 0],
+        ['🥨 Pretzels', 0],
+        ['🥤 Syrup', 1],
+        ['💧 Water', 1],
+        ['👕 Jerseys', 2],
+        ['🧢 Caps', 2],
+        ['🧊 Ice bags', 3],
+        ['🍦 Ice cream', 3],
+      ],
+      'Every pallet in its bay',
+    ),
+    fill('Set the freezers', 'Turn each dial to the blue', 'Hold to turn', 'Ice cold'),
   ],
   maintenance: [
-    seq('Sort the belt', 'Tools back where they live', ['Wrench', 'Driver', 'Tape', 'Tester'], 'Everything to hand'),
+    sort(
+      'Pick the tool',
+      'What does each job need?',
+      ['Wrench', 'Driver', 'Tape', 'Tester'],
+      [
+        ['🔩 Loose bolt', 0],
+        ['🚰 Dripping tap', 0],
+        ['🪛 Loose screw', 1],
+        ['🚪 Door hinge', 1],
+        ['🧵 Frayed mat', 2],
+        ['📦 Split box', 2],
+        ['🔌 Dead socket', 3],
+        ['💡 Dark lamp', 3],
+      ],
+      'You know your belt',
+    ),
     beat('Read the meter', 'Catch the needle in the green', 'Read', 'Power is steady'),
   ],
   usher: [
-    ask(
+    sort(
       'Point the way',
-      '“Where is the arcade?”',
-      ['Your answer', 'It has bright signs'],
-      ['Lower concourse', 'Rooftop'],
-      0,
+      'Tickets out! Which way?',
+      ['Lower bowl', 'Upper bowl', 'Suites', 'Box office'],
+      [
+        ['🎟️ Section 104', 0],
+        ['🎟️ Section 118', 0],
+        ['🎟️ Section 305', 1],
+        ['🎟️ Section 322', 1],
+        ['🎟️ Suite 7', 2],
+        ['🎟️ Suite 12', 2],
+        ['🎟️ Last week’s game', 3],
+        ['🎟️ Wrong arena', 3],
+      ],
       'They wave a thank-you',
     ),
     hold('Help on the steps', 'Take an arm, nice and steady', 'Safe in the seat'),
@@ -219,7 +306,7 @@ const POOL = {
   ],
   operations: [
     seq('Radio round', 'Call the crews', ['Doors', 'Lights', 'Air', 'Power'], 'All green'),
-    beat('Trim the air', 'Stop the needle in the middle', 'Set', 'Just right'),
+    fill('Trim the air', 'Open each vent just far enough', 'Hold to open', 'Just right'),
   ],
   couch: [beat('Toss a snack', 'Let go at the right moment', 'Toss', 'Straight in the mouth'), quiz('leader')],
 };

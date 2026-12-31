@@ -91,7 +91,15 @@ export const tvMixin = {
     if (!e?.isConnected) return;
     const mode = this.act?.noTv ? 0 : this.tvMode;
     e.className = 'pip m' + mode + (this.day.live ? '' : ' rec');
-    e.firstChild.textContent = this.day.live ? 'LIVE' : this.phase === 'pre' ? 'WARM-UPS' : this.phase === 'half' ? 'HALFTIME' : 'POST-GAME';
+    e.firstChild.textContent = this.day.live
+      ? 'LIVE'
+      : this.phase === 'setup'
+        ? 'DOORS CLOSED'
+        : this.phase === 'pre'
+          ? 'WARM-UPS'
+          : this.phase === 'half'
+            ? 'HALFTIME'
+            : 'POST-GAME';
     const r = e.getBoundingClientRect();
     this.stage.tiles = mode && !this.ui.modal ? [{ tex: this.tvRt.texture, x: r.x + 3, y: r.y + 3, w: r.width - 6, h: r.height - 6 }] : [];
   },

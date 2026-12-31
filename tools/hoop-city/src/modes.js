@@ -264,7 +264,7 @@ export const modes = {
     if (!f) return this.seasonHub();
     const side = f.home === this.season.d.club ? 0 : 1;
     this.fixed = { home: f.home, away: f.away, side, venue: 'home' };
-    this.beginDay(role, 'pre', { season: 1 });
+    this.beginDay(role, 'setup', { season: 1 });
   },
   seasonSim() {
     const o = this.opt;

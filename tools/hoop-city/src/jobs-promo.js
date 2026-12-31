@@ -151,9 +151,9 @@ export class Marketing extends World {
         n.by
           ? null
           : k === 'demo'
-            ? 'Hand out a sample'
+            ? 'Hand out samples'
             : k === 'club'
-              ? 'Scan their phone'
+              ? 'Sign them up'
               : k === 'guest'
                 ? n.led
                   ? null
@@ -169,10 +169,18 @@ export class Marketing extends World {
           this.ui.toast('“Show me to my seats?” Walk them courtside');
           return this.pins();
         }
-        this.act('serve', 0.35);
-        this.au.tone(560 + n.n * 90, 0.07, { v: 0.1 });
-        n.who[n.n]?.play(k === 'demo' ? 'drink' : 'phone');
-        if (++n.n >= n.fans) done();
+        // One pitch for the whole group, not the same button three times.
+        this.ask(
+          k === 'demo'
+            ? { k: 'time', title: 'Hand them out as they reach for one', label: 'Here you go', n: 3, pose: 'serve' }
+            : { k: 'aim', title: 'Hold the code in the frame', icon: '🔳', hold: 1.3, pose: 'phone' },
+          ok => {
+            if (!this.f.includes(n)) return;
+            if (!ok) return this.ui.toast(k === 'demo' ? 'Dropped a cup. Pour more' : 'It did not scan', 'bad');
+            n.who.forEach(a => a.play(k === 'demo' ? 'drink' : 'phone'));
+            done();
+          },
+        );
       },
       hold: () => {
         if (!['banner', 'clip', 'towels'].includes(k)) return null;
@@ -228,8 +236,11 @@ export class Marketing extends World {
   fixed(n, pal) {
     if (!this.f.includes(n)) return;
     const [, , v] = KIND[n.k],
+      // Different promos back to back keep people talking.
+      fresh = !pal && n.k !== this.lastK && this.streak > 1,
       two = this.live && this.S.phase === 'timeout' ? 2 : 1;
-    this.reach += Math.round(v * (0.7 + n.t * 0.5)) * two;
+    this.reach += Math.round(v * (0.7 + n.t * 0.5) * (fresh ? 1.25 : 1)) * two;
+    if (!pal) this.lastK = n.k;
     if (pal) this.team = (this.team || 0) + 1;
     else
       this.hit(

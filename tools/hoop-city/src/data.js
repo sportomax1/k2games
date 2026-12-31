@@ -637,8 +637,8 @@ function baseLook(teamIdx, i, pos) {
 }
 
 // phases: when the job exists during a game day. Each entry is a shift.
-export const PHASES = ['pre', 'live1', 'half', 'live2', 'post'];
-export const PHASE_NAME = { pre: 'Pre-game', live1: 'First half', half: 'Halftime', live2: 'Second half', post: 'Post-game' };
+export const PHASES = ['setup', 'pre', 'live1', 'half', 'live2', 'post'];
+export const PHASE_NAME = { setup: 'Before doors', pre: 'Pre-game', live1: 'First half', half: 'Halftime', live2: 'Second half', post: 'Post-game' };
 // Out on the court with the ball: as one player, or as all five.
 export const hoops = r => r === 'player' || r === 'team';
 export const roles = {
@@ -704,7 +704,14 @@ export const roles = {
     icon: '🧰',
     goal: 'Water, towels, ice and tape. Keep the team going.',
     award: 'Unsung Hero',
-    phases: { pre: 'Set up the bench', live1: 'Bench duty', half: 'Locker room', live2: 'Bench duty', post: 'Recovery and pack-down' },
+    phases: {
+      setup: 'Racks and coolers',
+      pre: 'Set up the bench',
+      live1: 'Bench duty',
+      half: 'Locker room',
+      live2: 'Bench duty',
+      post: 'Recovery and pack-down',
+    },
   },
   clock: {
     name: 'Scorekeeper',
@@ -713,7 +720,7 @@ export const roles = {
     icon: '⏱️',
     goal: 'Run the clocks and put every basket on the board.',
     award: 'Golden Stopwatch',
-    phases: { pre: 'Clock test', live1: 'Clock and score', live2: 'Clock and score' },
+    phases: { setup: 'Wire the table', pre: 'Clock test', live1: 'Clock and score', live2: 'Clock and score' },
   },
   stats: {
     name: 'Statistician',
@@ -722,7 +729,7 @@ export const roles = {
     icon: '📊',
     goal: 'Log every play: who did it, and what it was.',
     award: 'Numbers Award',
-    phases: { live1: 'Log the game', half: 'Halftime sheets', live2: 'Log the game', post: 'Final box score' },
+    phases: { setup: 'Set up the desk', live1: 'Log the game', half: 'Halftime sheets', live2: 'Log the game', post: 'Final box score' },
   },
   fan: {
     name: 'Fan',
@@ -749,7 +756,7 @@ export const roles = {
     icon: '🎧',
     goal: 'Pull the right record at the right moment.',
     award: 'Crowd Maestro',
-    phases: { pre: 'Intro set', live1: 'Cue the crowd', half: 'Halftime set', live2: 'Cue the crowd' },
+    phases: { setup: 'Speakers and levels', pre: 'Intro set', live1: 'Cue the crowd', half: 'Halftime set', live2: 'Cue the crowd' },
   },
   mascot: {
     name: 'Mascot',
@@ -758,7 +765,7 @@ export const roles = {
     icon: '🐻',
     goal: 'Dance, slap hands, fly off a trampoline.',
     award: 'Spirit Award',
-    phases: { pre: 'Meet and greet', live1: 'Work the floor', half: 'Trampoline dunks', live2: 'Work the floor' },
+    phases: { setup: 'Suit up', pre: 'Meet and greet', live1: 'Work the floor', half: 'Trampoline dunks', live2: 'Work the floor' },
   },
   cheer: {
     name: 'Cheerleader',
@@ -767,7 +774,7 @@ export const roles = {
     icon: '📣',
     goal: 'Lead the squad: chants, stunts, the big routine.',
     award: 'Spirit Captain',
-    phases: { pre: 'Stunt warm-up', live1: 'Sideline cheer', half: 'Halftime routine', live2: 'Sideline cheer' },
+    phases: { setup: 'Mats and counts', pre: 'Stunt warm-up', live1: 'Sideline cheer', half: 'Halftime routine', live2: 'Sideline cheer' },
   },
   band: {
     name: 'Team Band',
@@ -776,7 +783,7 @@ export const roles = {
     icon: '🥁',
     goal: 'Drum, march, and bring in the right section.',
     award: 'Golden Drumstick',
-    phases: { pre: 'Plaza show', live1: 'Stand tunes', half: 'Halftime march', live2: 'Stand tunes', post: 'Victory march' },
+    phases: { setup: 'Load in', pre: 'Plaza show', live1: 'Stand tunes', half: 'Halftime march', live2: 'Stand tunes', post: 'Victory march' },
   },
   hype: {
     name: 'Hype Crew',
@@ -785,7 +792,7 @@ export const roles = {
     icon: '🚩',
     goal: 'Fire shirts, run the flag, hand out the noise.',
     award: 'Loudest in the House',
-    phases: { pre: 'Load up', live1: 'Work the crowd', half: 'Fan dance-off', live2: 'Work the crowd' },
+    phases: { setup: 'Load the cannons', pre: 'Load up', live1: 'Work the crowd', half: 'Fan dance-off', live2: 'Work the crowd' },
   },
   singer: {
     name: 'Singer',
@@ -794,7 +801,7 @@ export const roles = {
     icon: '🎤',
     goal: 'Sing the anthem, then own halftime.',
     award: 'Standing Ovation',
-    phases: { pre: 'National anthem', half: 'Halftime show' },
+    phases: { setup: 'Sound check', pre: 'National anthem', half: 'Halftime show' },
   },
   broadcaster: {
     name: 'Broadcaster',
@@ -803,7 +810,7 @@ export const roles = {
     icon: '🎥',
     goal: 'Cut the live feeds like a pro director.',
     award: 'Broadcast Star',
-    phases: { pre: 'Camera crew', live1: 'Direct', half: 'Telestrator', live2: 'Direct', post: 'Highlight reel' },
+    phases: { setup: 'Rig the cameras', pre: 'Camera crew', live1: 'Direct', half: 'Telestrator', live2: 'Direct', post: 'Highlight reel' },
   },
   photographer: {
     name: 'Photographer',
@@ -812,7 +819,7 @@ export const roles = {
     icon: '📷',
     goal: 'Frame the play and catch the exact moment.',
     award: 'Photo of the Year',
-    phases: { pre: 'Portraits', live1: 'Courtside photos', live2: 'Courtside photos', post: 'Front page' },
+    phases: { setup: 'Remote cameras', pre: 'Portraits', live1: 'Courtside photos', live2: 'Courtside photos', post: 'Front page' },
   },
   replay: {
     name: 'Replay Operator',
@@ -821,7 +828,7 @@ export const roles = {
     icon: '⏪',
     goal: 'Mark the big plays, then find the perfect frame.',
     award: 'Perfect Frame',
-    phases: { live1: 'Cut the tape', half: 'Telestrator', live2: 'Cut the tape', post: 'Officials’ review' },
+    phases: { setup: 'Rig extra angles', live1: 'Cut the tape', half: 'Telestrator', live2: 'Cut the tape', post: 'Officials’ review' },
   },
   jumbotron: {
     name: 'Jumbotron Operator',
@@ -830,7 +837,7 @@ export const roles = {
     icon: '📺',
     goal: 'The right thing on the big screen at the right time.',
     award: 'Big Screen Award',
-    phases: { live1: 'Run the big screen', live2: 'Run the big screen' },
+    phases: { setup: 'Wire the big screen', live1: 'Run the big screen', live2: 'Run the big screen' },
   },
   concessions: {
     name: 'Concessions',
@@ -839,7 +846,7 @@ export const roles = {
     icon: '🌭',
     goal: 'Cook, pour and serve before they walk.',
     award: 'Order Ace',
-    phases: { pre: 'Doors open', live1: 'Counter service', half: 'Halftime rush', live2: 'Last call' },
+    phases: { setup: 'Open the stand', pre: 'Doors open', live1: 'Counter service', half: 'Halftime rush', live2: 'Last call' },
   },
   vendor: {
     name: 'Roving Vendor',
@@ -848,7 +855,7 @@ export const roles = {
     icon: '🍿',
     goal: 'Take the food to them: aisles, rows and both concourses.',
     award: 'Golden tray',
-    phases: { pre: 'Concourse rounds', live1: 'Work the stands', half: 'Halftime crowd', live2: 'Work the stands' },
+    phases: { setup: 'Load the cart', pre: 'Concourse rounds', live1: 'Work the stands', half: 'Halftime crowd', live2: 'Work the stands' },
   },
   bartender: {
     name: 'Bartender',
@@ -866,7 +873,14 @@ export const roles = {
     icon: '🧹',
     goal: 'Sweep, mop, sort the trash and keep the restrooms ready.',
     award: 'Golden mop',
-    phases: { pre: 'Open it up clean', live1: 'Keep it spotless', half: 'Halftime rush', live2: 'Keep it spotless', post: 'Clean the bowl' },
+    phases: {
+      setup: 'Shine the court',
+      pre: 'Open it up clean',
+      live1: 'Keep it spotless',
+      half: 'Halftime rush',
+      live2: 'Keep it spotless',
+      post: 'Clean the bowl',
+    },
   },
   logistics: {
     name: 'Logistics',
@@ -884,7 +898,7 @@ export const roles = {
     icon: '🔧',
     goal: 'Escalators, seats, lights and spills on every level.',
     award: 'Golden wrench',
-    phases: { pre: 'Opening checks', live1: 'On call', half: 'Halftime calls', live2: 'On call', post: 'Lock-up checks' },
+    phases: { setup: 'Baskets and bolts', pre: 'Opening checks', live1: 'On call', half: 'Halftime calls', live2: 'On call', post: 'Lock-up checks' },
   },
   parking: {
     name: 'Parking Marshal',
@@ -902,7 +916,7 @@ export const roles = {
     icon: '👕',
     goal: 'Run the register, restock, and help people find things.',
     award: 'Merchandise MVP',
-    phases: { pre: 'Opening sales', half: 'Halftime sales', post: 'Game-day tees' },
+    phases: { setup: 'Open the shop', pre: 'Opening sales', half: 'Halftime sales', post: 'Game-day tees' },
   },
   tickets: {
     name: 'Ticket Sales',
@@ -911,7 +925,7 @@ export const roles = {
     icon: '🎟️',
     goal: 'Get every group to the right seats.',
     award: 'Ticket Champion',
-    phases: { pre: 'Walk-up sales', live1: 'Late sales' },
+    phases: { setup: 'Open the windows', pre: 'Walk-up sales', live1: 'Late sales' },
   },
   usher: {
     name: 'Usher',
@@ -920,7 +934,7 @@ export const roles = {
     icon: '🔦',
     goal: 'Lead fans to their seats and sort out mix-ups.',
     award: 'Best Seat Award',
-    phases: { pre: 'Doors open', live1: 'Every aisle', half: 'Back to your seats', live2: 'Aisle watch' },
+    phases: { setup: 'Programs and ropes', pre: 'Doors open', live1: 'Every aisle', half: 'Back to your seats', live2: 'Aisle watch' },
   },
   security: {
     name: 'Security',
@@ -929,7 +943,7 @@ export const roles = {
     icon: '🛡️',
     goal: 'Check guests, carry, lead and calm.',
     award: 'Safe Arena Award',
-    phases: { pre: 'Gate screening', live1: 'Walk the beat', live2: 'Floor patrol', post: 'Safe exit' },
+    phases: { setup: 'Sweep the building', pre: 'Gate screening', live1: 'Walk the beat', live2: 'Floor patrol', post: 'Safe exit' },
   },
   scout: {
     name: 'Recruiting Scout',
@@ -956,7 +970,14 @@ export const roles = {
     icon: '📣',
     goal: 'Banners, giveaways, clips and sponsors. Get people talking.',
     award: 'Campaign of the Year',
-    phases: { pre: 'Launch the night', live1: 'Promo run', half: 'Sponsor showcase', live2: 'Promo run', post: 'Thank the fans' },
+    phases: {
+      setup: 'Towels and banners',
+      pre: 'Launch the night',
+      live1: 'Promo run',
+      half: 'Sponsor showcase',
+      live2: 'Promo run',
+      post: 'Thank the fans',
+    },
   },
   cfo: {
     name: 'CFO',
@@ -974,7 +995,14 @@ export const roles = {
     icon: '🛰️',
     goal: 'Fix the building with your own hands.',
     award: 'Operations MVP',
-    phases: { pre: 'Building open', live1: 'Control room', half: 'Halftime turnover', live2: 'Control room', post: 'Clean-up' },
+    phases: {
+      setup: 'Power up the building',
+      pre: 'Building open',
+      live1: 'Control room',
+      half: 'Halftime turnover',
+      live2: 'Control room',
+      post: 'Clean-up',
+    },
   },
 };
 // The crews on the home screen. Every job belongs to exactly one.

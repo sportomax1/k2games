@@ -86,6 +86,12 @@ export class Recovery extends Station {
     this.hit({ bottle: 'Hydrated', ice: 'Iced', towel: 'Cooled down', tape: 'Taped up', banana: 'Refueled' }[n.k], 9 + Math.round(n.t * 7));
     this.star.play(n.k === 'bottle' ? 'drink' : 'sit', {});
     this.after(1.6, () => this.star.play('sit'));
+    // One hand on each job: two in quick time and the player is grateful.
+    if (this.t - (this.lastT ?? -9) < 2.2) {
+      this.pts += 8;
+      this.ui.toast('Both hands busy. “You are the best”', 'good');
+    }
+    this.lastT = this.t;
     if (this.good % 4 === 0 && !this.br) this.breathe();
     return false;
   }
@@ -290,6 +296,14 @@ export class Autographs extends Station {
       ? this.hit(q > 0.9 ? 'Beautiful signature' : 'Signed', 10 + Math.round(q * 10))
       : (this.good++, (this.pts += 5), this.ui.toast('Signed, a bit wobbly'));
     this.who.play('jumpjoy');
+    // Three clean ones in a row and the line takes heart: they will wait longer for you.
+    this.fine = q > 0.85 ? (this.fine || 0) + 1 : 0;
+    if (this.fine && this.fine % 3 === 0) {
+      this.pts += 12;
+      this.calm1 = 12;
+      this.v.fans.forEach(a => a.play('clap'));
+      this.ui.big('Neat hand', 'The whole line is watching', 1100);
+    }
     this.after(0.75, () => this.next());
   }
   run(dt) {
@@ -298,7 +312,8 @@ export class Autographs extends Station {
     m.position.set(0, lerp(1.0, 1.36, this.k), lerp(-0.5, 0.42, this.k) - (this.on ? 0 : dt * 6));
     m.scale.setScalar(lerp(0.4, 1, this.k));
     if (!this.on) return;
-    this.wait -= (dt / 15) * this.rush;
+    this.calm1 = (this.calm1 || 0) - dt;
+    this.wait -= (dt / (this.calm1 > 0 ? 24 : 15)) * this.rush;
     this.gauge(this.tg.bar, this.wait);
     if (this.wait < 0) {
       this.on = false;
@@ -495,7 +510,13 @@ export class Board extends Station {
     this.pen.base = (x, W, H) => {
       drawCourt(x, W, H);
       this.note2(x, W, H, [
-        ...B.map((q, i) => [`${cm(q)} · ${this.threat(q.p)}`, COURT_SPOTS[i][0], COURT_SPOTS[i][1] - 0.088, 30, '#5a6675']),
+        ...B.map((q, i) => [
+          `${cm(q)} · ${this.threat(q.p)}`,
+          COURT_SPOTS[i][0],
+          COURT_SPOTS[i][1] - 0.088,
+          30,
+          { shooter: '#c2410c', inside: '#7c3aed' }[this.threat(q.p)] || '#5a6675',
+        ]),
         ...A.map((q, i) => [cm(q), 0.14 + i * 0.18, 0.022, 30, '#1d5bb8']),
       ]);
     };
@@ -749,11 +770,17 @@ export class Handshakes extends Station {
     if (i < 0 || !l) return;
     const d = Math.abs(l.a.root.position.x);
     if (d > 1.15) return this.ui.toast('Wait for them');
+    this.au.tone(392 * 2 ** (Math.min(12, this.streak) / 12), 0.09, { v: 0.12 });
     l.st = 1;
     this.me.play(i === 2 ? 'highfive' : 'serve');
     l.a.play(i === 2 ? 'highfive' : 'serve');
     if (i !== l.g) this.miss('Awkward, they went for a ' + GREET[l.g][2].toLowerCase());
     else this.hit(d < 0.4 ? 'Right on time' : 'Good game', d < 0.4 ? 15 : 9);
+    if (i === l.g && this.streak && this.streak % 4 === 0) {
+      this.pts += 10;
+      this.ui.big(`${this.streak} in a row`, 'Class act', 900);
+      this.line.filter(q => !q.st).forEach(q => q.a.play('clap'));
+    }
     this.pins();
     this.after(0.8, () => l.a.a.stop());
   }
@@ -766,6 +793,13 @@ export class Handshakes extends Station {
       l.a.yaw = Math.PI / 2;
       l.a.a.update(dt, 0, v, 0);
       l.a.root.rotation.y = Math.PI / 2;
+      // The late ones like to change their mind on the way over.
+      if (!l.st && !l.sw && this.app.opt.level && this.line.indexOf(l) % 4 === 3 && p.x > -2.3) {
+        l.sw = 1;
+        l.g = (l.g + 1) % 3;
+        this.au.tone(660, 0.07, { v: 0.1 });
+        this.pins();
+      }
       if (!l.st && p.x > 1.2) {
         l.st = 2;
         this.miss('Walked right past');
@@ -869,6 +903,7 @@ export class RefCheck extends Station {
   }
   pump() {
     this.psi = 5.2 + Math.random();
+    this.bnc = null;
     this.st = 'on';
     this.verb = 'Pump';
     this.task('Pump the ball to 7.5–8.5 psi', 'Tap the pump, then tap the ball to approve it');
@@ -886,7 +921,10 @@ export class RefCheck extends Station {
     this.hands.add({
       at: () => this.pm.localToWorld(new T.Vector3(0, 0.93, 0.1)),
       r: 60,
-      tap: () => this.pass(this.psi >= 7.5 && this.psi <= 8.5, 'Regulation bounce', this.psi < 7.5 ? 'That ball is flat' : 'Too hard'),
+      tap: () => (
+        (this.bnc = 0),
+        this.pass(this.psi >= 7.5 && this.psi <= 8.5, 'Regulation bounce', this.psi < 7.5 ? 'That ball is flat' : 'Too hard')
+      ),
     });
   }
   level() {
@@ -928,6 +966,15 @@ export class RefCheck extends Station {
       this.pk = Math.max(0, (this.pk || 0) - dt * 5);
       this.han.position.y = 1.3 - Math.sin(this.pk * Math.PI) * 0.1;
       this.pm.localToWorld(b.position.set(0, 0.88, 0.05));
+      // Approve it and it gets one real bounce: a good ball comes back up.
+      if (this.bnc != null) {
+        const u = (this.bnc += dt),
+          k = clamp((this.psi - 5) / 4);
+        b.position.z += 0.62;
+        b.position.y = 0.12 + Math.abs(Math.cos(Math.min(3, u / 0.32) * (Math.PI / 2))) * (u < 0.32 ? 1.1 : 0.35 + 0.75 * k);
+        if (Math.floor(u / 0.32 + 1) !== this.bn && u < 1) this.au.bounce(0.6);
+        this.bn = Math.floor(u / 0.32 + 1);
+      }
       b.scale.setScalar(lerp(0.86, 1.06, clamp((this.psi - 5) / 4)));
       const { x, c, t } = this.gp;
       x.fillStyle = '#f4f6f8';
@@ -1149,14 +1196,22 @@ export class ReplayRoom extends Station {
     }
   }
   controls() {
-    return this.lock ? {} : { stick: this.app.input.dev === 'pad', slots: { shoot: this.opts[0], pass: this.opts[1] } };
+    return this.lock
+      ? {}
+      : { stick: this.app.input.dev === 'pad', slots: { shoot: this.opts[0], pass: this.opts[1], skill: this.zm ? 'Zoom out' : 'Zoom in' } };
   }
   down(s) {
+    if (s === 'skill' && !this.lock) {
+      this.zm = this.zm ? 0 : 1;
+      return this.au.click();
+    }
     const i = { shoot: 0, pass: 1 }[s];
     if (i == null || this.lock) return;
     if (this.moved < 0.12) return this.ui.toast('Scrub the replay first');
     this.lock = true;
-    i === this.truth ? this.hit(this.why, 16) : this.miss(this.why);
+    // Seen from close up, the call is worth more: nobody will argue.
+    i === this.truth ? this.hit(this.zm ? `${this.why}. Clear as day` : this.why, this.zm ? 22 : 16) : this.miss(this.why);
+    this.zm = 0;
     // Park the replay on the decisive frame.
     this.u = { buzzer: Math.min(0.62, this.light ?? 1) / 1.5, line: 0.28, tend: (0.62 + (this.hitU ?? 0) * 0.75) / 1.5 }[this.kind];
     this.after(2.1, () => this.next());
@@ -1175,6 +1230,11 @@ export class ReplayRoom extends Station {
     this.time.textContent = `${tau.toFixed(2)}s · frame ${Math.round(tau * 60)}`;
   }
   view() {
+    const v = this.view0();
+    if (this.zm) v[2] *= 0.58;
+    return v;
+  }
+  view0() {
     if (this.kind === 'line') return [[this.x + 0.1, 0.85, 2.5], [this.x + 0.25, 0.45, 0], 38, 5];
     if (this.kind === 'tend') return [[C.RX - 2, 2.5, 5], [C.RX - 1.5, 2.45, 0], 42, 5];
     return [[this.x - 2.6, 2.1, 3.0], [this.x + 2.6, 2.5, -0.2], 54, 5];

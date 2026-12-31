@@ -59,7 +59,7 @@ export class Vibe {
     this.hot = {};
     this.told = {};
     this.lift = 0;
-    if (k === 'pre' || k === 'live1' || d.here == null) d.here = 1;
+    if (k === 'setup' || k === 'pre' || k === 'live1' || d.here == null) d.here = 1;
     if (k === 'post' && !d.quick) d.here = Math.min(d.here, 1 - gone(this.margin, 25, 0.96, this.pct()));
   }
   pct() {

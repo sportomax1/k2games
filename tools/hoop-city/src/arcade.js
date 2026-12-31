@@ -87,6 +87,8 @@ class Bricks {
     this.n = 0;
     this.lives = 3;
     this.sp = 175 + hard * 25;
+    this.k = 0;
+    this.wide = 0;
     this.B = [...Array(35)].map((_, i) => ({ x: 6 + (i % 7) * 33, y: 44 + ((i / 7) | 0) * 16, c: INK[((i / 7) | 0) % 4] }));
     this.serve();
   }
@@ -98,13 +100,24 @@ class Bricks {
     this.vy = -Math.cos(a) * this.sp;
   }
   tick(dt, I, fx) {
-    this.p = clamp(this.p + I.x * dt * 290, 28, W - 28);
+    const w = (this.w = this.wide > 0 ? 46 : 28),
+      u = this.up;
+    this.wide -= dt;
+    this.p = clamp(this.p + I.x * dt * 290, w, W - w);
+    if (u && (u.y += dt * 85) > H - 54) {
+      if (Math.abs(u.x - this.p) < w + 8) {
+        this.wide = 10;
+        this.n += 20;
+        fx('good');
+      }
+      this.up = null;
+    }
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     if ((this.x < 6 && this.vx < 0) || (this.x > W - 6 && this.vx > 0)) this.vx *= -1;
     if (this.y < 32 && this.vy < 0) this.vy *= -1;
-    if (this.vy > 0 && this.y > H - 54 && this.y < H - 36 && Math.abs(this.x - this.p) < 34) {
-      const a = clamp((this.x - this.p) / 34, -1, 1) * 1.05;
+    if (this.vy > 0 && this.y > H - 54 && this.y < H - 36 && Math.abs(this.x - this.p) < w + 6) {
+      const a = clamp((this.x - this.p) / (w + 6), -1, 1) * 1.05;
       this.sp += 5;
       this.vx = Math.sin(a) * this.sp;
       this.vy = -Math.cos(a) * this.sp;
@@ -116,7 +129,12 @@ class Bricks {
       this.vy *= -1;
       this.n += 10;
       fx('good');
-      if (!this.B.length) this.over = 1;
+      // Every eighth brick lets a bonus fall: catch it for a wide paddle.
+      if (++this.k % 8 === 0 && !this.up) this.up = { x: b.x + 15, y: b.y };
+      if (!this.B.length) {
+        this.n += 100;
+        this.over = 1;
+      }
     }
     if (this.y > H + 8) {
       fx('bad');
@@ -130,7 +148,12 @@ class Bricks {
       x.fillRect(b.x, b.y, 30, 13);
     }
     x.fillStyle = '#fff';
-    x.fillRect(this.p - 28, H - 46, 56, 9);
+    x.fillStyle = this.wide > 0 ? '#ffd34d' : '#fff';
+    x.fillRect(this.p - (this.w || 28), H - 46, (this.w || 28) * 2, 9);
+    if (this.up) {
+      x.fillStyle = '#ffd34d';
+      x.fillRect(this.up.x - 11, this.up.y - 5, 22, 10);
+    }
     orb(x, this.x, this.y, 6);
     for (let i = 0; i < this.lives; i++) orb(x, W - 14 - i * 16, 16, 5);
   }
@@ -148,10 +171,17 @@ class Break {
   tick(dt, I, fx) {
     const s = Math.abs(I.x) > 0.5 ? Math.sign(I.x) : 0;
     if (s && s !== this.s) {
+      // Leave it to the last moment and you break somebody's ankles.
+      const late = this.L.some(q => !q.b && !q.off && q.i === this.l && q.y > H - 150 && q.y < H - 84);
       this.l = clamp(this.l + s, 0, 2);
-      fx('hit');
+      if (late) {
+        this.n += 5;
+        this.ank = 0.7;
+      }
+      fx(late ? 'good' : 'hit');
     }
     this.s = s;
+    this.ank = (this.ank || 0) - dt;
     this.x += (this.l - this.x) * Math.min(1, dt * 16);
     this.v += dt * 6;
     this.d += this.v * dt;
@@ -202,6 +232,7 @@ class Break {
     x.arc(a, H - 62, 9, 0, 7);
     x.fill();
     orb(x, a + 20, H - 64 + Math.abs(Math.sin(this.d / 22)) * 10, 6);
+    if (this.ank > 0) text(x, 'ANKLES! +5', W / 2, H - 96, 18, '#ffd34d', 'center');
   }
 }
 class Whack {
@@ -222,18 +253,23 @@ class Whack {
         this.t = 0.22;
       } else {
         this.up = Math.floor(Math.random() * 4);
-        this.t = this.t0 = Math.max(0.5, 1.25 - this.hard * 0.12 - (26 - this.left) * 0.022);
+        // A gold one now and then: quick to hide, worth three.
+        this.gold = Math.random() < 0.18;
+        this.t = this.t0 = Math.max(0.5, 1.25 - this.hard * 0.12 - (26 - this.left) * 0.022) * (this.gold ? 0.72 : 1);
         fx('pop');
       }
     }
   }
   press(i, fx) {
     if (i === this.up) {
-      this.n += 10;
+      // The longer you go without a slip, the more each one is worth.
+      this.run = (this.run || 0) + 1;
+      this.n += (10 + Math.min(10, Math.floor(this.run / 4) * 2)) * (this.gold ? 3 : 1);
       this.up = -1;
       this.t = 0.2;
       fx('good');
     } else {
+      this.run = 0;
       this.n = Math.max(0, this.n - 5);
       fx('bad');
     }
@@ -259,7 +295,7 @@ class Whack {
       x.beginPath();
       x.arc(a, b - 16, 15, 0, 7);
       x.fill();
-      x.fillStyle = '#17191e';
+      x.fillStyle = this.gold ? '#ffd34d' : '#17191e';
       x.fillRect(a - 16, b - 34, 32, 8);
       x.fillStyle = INK[i];
       x.fillRect(a - 7, b - 13, 14, 7);
@@ -623,6 +659,13 @@ class Claw extends Play {
     const { x, z } = this.q;
     this.c = [0.2, 0];
     this.y = 1.5;
+    // A light on the pile, straight under the claw. Judging depth through glass was the whole problem.
+    this.dot = new T.Mesh(
+      new T.RingGeometry(0.05, 0.075, 32).rotateX(-PI / 2),
+      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false }),
+    );
+    this.dot.renderOrder = 5;
+    this.v.group.add(this.dot);
     this.cam([x + 0.25, 1.95, z + 2.1], [x, 1.2, z], 44);
   }
   controls() {
@@ -643,7 +686,10 @@ class Claw extends Play {
       this.left -= dt;
       C[0] = clamp(C[0] + I.x * dt * 0.55, -0.48, 0.48);
       C[1] = clamp(C[1] + I.y * dt * 0.55, -0.36, 0.36);
-      this.say(`${Math.ceil(this.left)} seconds`);
+      const o = Math.min(...v.toys.map(t => Math.hypot(t.position.x - x - C[0], t.position.z - z - C[1])));
+      this.dot.position.set(x + C[0], 1.0, z + C[1]);
+      this.dot.material.color.setHex(o < 0.06 ? 0x4ef08a : o < 0.13 ? 0xffd34d : 0xffffff);
+      this.say(`${Math.ceil(this.left)} seconds`, o < 0.06 ? 'Right on top of one. Now!' : undefined);
       if (this.left <= 0) this.st = 1;
     } else if (this.st === 1) {
       this.y -= dt * 0.65;
@@ -696,6 +742,7 @@ class Claw extends Play {
     if (this.hold) this.near[1].position.set(x + C[0], this.y - 0.36, z + C[1]);
   }
   end() {
+    this.dot.removeFromParent();
     this.v.claw.position.set(this.q.x, 1.5, this.q.z);
     // Left early with one in the air: back in the pile.
     if (this.hold && this.st < 6) this.near[1].position.y = 0.81;
@@ -739,6 +786,7 @@ class Hockey extends Play {
     const s = Math.hypot(...this.pv),
       k = s > 3.4 ? 3.4 / s : 1;
     this.pv = this.pv.map(v => v * k);
+    this.ral = (this.ral || 0) + 1;
     this.fx('hit');
   }
   tick(dt) {
@@ -750,7 +798,7 @@ class Hockey extends Play {
       a0 = [...this.me];
     this.me = [clamp(this.me[0] + mv[0] * dt, -0.5, 0.5), clamp(this.me[1] + mv[1] * dt, 0.1, 1.04)];
     // They guard the goal, and step up when the puck comes to them.
-    const sp = [0.75, 1.05, 1.4][this.hard],
+    const sp = [0.75, 1.05, 1.4][this.hard] * (this.sc[1] > this.sc[0] ? 0.88 : 1),
       go = this.p[1] < -0.05 ? [this.p[0], this.pv[1] > 0.4 ? -0.9 : this.p[1] - 0.07] : [this.p[0] * 0.55, -0.88],
       d = [go[0] - this.op[0], go[1] - this.op[1]],
       m = Math.hypot(...d),
@@ -789,10 +837,16 @@ class Hockey extends Play {
   }
   goal(who) {
     this.sc[who]++;
+    // A long rally makes the goal worth more, and they get careless when they are ahead.
+    if (!who && this.ral > 5) {
+      this.extra = (this.extra || 0) + 10;
+      this.w.ui.toast(`${this.ral}-hit rally: bonus`, 'good');
+    }
+    this.ral = 0;
     this.fx(who ? 'bad' : 'good');
     this.w.app.input.feel(who ? 'bad' : 'three');
     this.w.ui.toast(who ? 'They score' : 'Goal!', who ? '' : 'good');
-    if (this.sc[who] >= 3) return this.finish(this.sc[0] * 30 + (who ? 0 : 60));
+    if (this.sc[who] >= 3) return this.finish(this.sc[0] * 30 + (who ? 0 : 60) + (this.extra || 0));
     this.serve(who ? 1 : -1);
   }
   end() {
@@ -834,6 +888,7 @@ class Fever extends Play {
     this.w.app.input.feel('tap');
   }
   tick(dt) {
+    if (this.left > 6 && this.left - dt <= 6) this.w.ui.big('Last six seconds', 'Everything counts double', 900);
     this.left -= dt;
     const z = this.q.z;
     if (this.c >= 0) {
@@ -851,7 +906,8 @@ class Fever extends Play {
           q.hit = 1;
           if (q.in) {
             this.run++;
-            this.n += this.run > 2 ? 20 : 10;
+            // The last six seconds are always worth double.
+            this.n += (this.run > 2 ? 20 : 10) * (this.left < 6 ? 2 : 1);
             this.w.au.swish();
             this.w.app.input.feel('swish');
             if (this.run === 3) this.w.ui.toast('On fire: double points', 'good');

@@ -89,6 +89,11 @@ the files in `src/`, then rebuild:
   (photographer; `photo.js` reads the viewfinder back as a still), `jobs-team.js`
   (team assistant, hype crew, delivery runs) and `jobs-sing.js` (anthem and halftime show).
   `phone.js`: the fan's smartphone. `sets.js`: the rooms they happen in.
+- `autopilot.js`: plays any job for you (Z), fast-forwards it (X, 2x and 4x; songs keep their own time)
+  and the auto-defense switch (H). Touching a control takes over; the autopilot resumes when you stop.
+  A shift it mostly played is capped at a B. Off in lobbies, apart from what each player does by hand.
+- `setup.js`: the "Before doors" shift, in an empty building, for the jobs that get it ready.
+- `workers.js`: other roles at their posts and on their rounds while you do your job.
 - `film.js`: the team meeting room, film study, and the team photo. `lockerfun.js`: quick
   games in the locker room.
 - `posters.js`: portraits of the starting five and a team picture, rendered from the real

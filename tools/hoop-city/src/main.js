@@ -8,6 +8,7 @@ import { Stage } from './render.js';
 import { Chat } from './chat.js';
 import { Posters } from './posters.js';
 import { Life } from './life.js';
+import { Workers } from './workers.js';
 import { Match } from './match.js';
 import { Sim } from './sim.js';
 import { Audio } from './audio.js';
@@ -38,6 +39,7 @@ import { castOf } from './cast.js';
 import { ROOM_RU } from './venues.js';
 import { HALL, SKY } from './ring.js';
 import { FanCam } from './fancam.js';
+import { pilotMixin } from './autopilot.js';
 
 const V = new T.Vector3();
 const coarse = matchMedia('(pointer:coarse)').matches;
@@ -53,6 +55,7 @@ const DEF = {
   autoSubs: true,
   manualFT: true,
   quick: false,
+  autoD: false,
   control: 'team',
   arrive: true,
   slot: 0,
@@ -125,6 +128,7 @@ class App {
         back: () => this.ui.back(),
         modal: () => this.ui.modal,
         mute: () => this.toggleMute(),
+        busy: () => this.pilot.on && !this.ui.modal && this.pilot.yield(),
         pad: on => this.ui.toast(on ? 'Controller connected' : 'Controller disconnected'),
       },
       load('k2-hoopcity-keys', {}),
@@ -132,6 +136,7 @@ class App {
     this.input.haptics = this.opt.haptics;
     this.input.link = this.link = new Link(this);
     this.ui = new UI(this);
+    this.pilotInit();
     this.buildHud();
     this.chat = new Chat(this);
     this.vibe = new Vibe(this);
@@ -179,7 +184,7 @@ class App {
     }
     document.documentElement.style.setProperty('--ts', o.text);
     this.ui.root.classList.toggle('calm', o.calm);
-    if (this.sim) for (const k of ['level', 'shotClock', 'backcourt', 'fouls', 'autoSubs', 'manualFT', 'quick']) this.sim.o[k] = o[k];
+    if (this.sim) for (const k of ['level', 'shotClock', 'backcourt', 'fouls', 'autoSubs', 'manualFT', 'quick', 'autoD']) this.sim.o[k] = o[k];
     if (this.sim) {
       this.sim.o.lock = o.control === 'one' ? o.slot : null;
       if (this.sim.user.on && this.sim.lock != null) this.sim.S.active = this.sim.lock;
@@ -314,6 +319,8 @@ class App {
     this.match = m;
     this.stage.scene.add(m.group);
     m.life = new Life(this, m);
+    this.staff?.clear();
+    this.staff = new Workers(this, m);
     m.posters = new Posters(this, m);
     this.newSim();
     this.applyOpt();
@@ -341,6 +348,7 @@ class App {
         autoSubs: o.autoSubs,
         manualFT: o.manualFT,
         quick: o.quick,
+        autoD: o.autoD,
         lock: o.control === 'one' ? o.slot : null,
         oppDefense: o.oppDef === 'vary' ? ['man', 'man', '2-3', '3-2', '1-3-1'][Math.floor(Math.random() * 5)] : o.oppDef,
       },
@@ -412,6 +420,9 @@ class App {
     if (s === 'mouse') return this.toggleLock();
     if (s === 'say') return this.openSay();
     if (s === 'roam') return this.roveKey();
+    if (s === 'auto') return this.mode === 'home' ? null : this.pilot.toggle();
+    if (s === 'fast') return this.mode === 'home' ? null : this.fastToggle();
+    if (s === 'guard') return hoops(this.shift?.role) && this.day.live && !this.room ? this.autoDToggle() : null;
     this.act?.down(s, 0);
   }
   down2(s) {
@@ -441,13 +452,14 @@ class App {
     const raw = clamp((now - this.last) / 1000, 0, 0.25);
     this.last = now;
     if (this.building || !this.match) return;
-    this.tick(Math.min(0.05, raw));
+    for (let n = this.pace; n > 0; n--) this.tick(Math.min(0.05, raw));
     this.draw(raw);
     this.adapt(raw);
   }
   tick(dt) {
     if (this.hero && !this.ui.stack.includes(this.hero.p)) this.heroOff();
     this.time += dt;
+    if (!this.ui.modal) this.pilot.tick(dt);
     this.input.update(dt);
     this.audio.update();
     const m = this.match,
@@ -551,6 +563,8 @@ class App {
         ring: this.shift?.ring && !this.roving && this.opt.ring && !this.intro,
         frozen: !run,
       });
+    if (!this.venue || this.venue.site) m.life.update(paused ? 0 : dt, m.arena.fill > 0.05);
+    if (!paused) this.staff.update(dt);
     this.cine.update(dt);
     this.cine.tail(dt);
     if (!paused) this.fancam.tick(dt);
@@ -728,6 +742,7 @@ for (const mixin of [
   tvMixin,
   roveMixin,
   quickMixin,
+  pilotMixin,
 ])
   Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(mixin));
 

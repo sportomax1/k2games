@@ -158,7 +158,7 @@ export class Photo extends Floor {
     this.au.burst(1800, 0.8, 0.06, 0.25, { at: 0.06 });
     this.flash = 1;
     const src = snap(this.app),
-      shot = { src, t: this.S.t, q: 0, cap: 'Quiet moment' };
+      shot = { src, t: this.S.t, q: 0, cap: 'Quiet moment', low: this.low };
     if (this.rq) {
       const f = this.frame1(this.headOf(this.rq.o(), new T.Vector3()).setY(this.headOf(this.rq.o(), V).y - 0.35));
       if (f > 0.3) {
@@ -200,6 +200,11 @@ export class Photo extends Floor {
     }
     s.q = Math.min(1, q);
     if (best) {
+      // From a knee, looking up, a dunk looks twice as high.
+      if (s.low && ['dunk', 'block'].includes(best.e.k)) {
+        s.q = Math.min(1, s.q + 0.12);
+        this.pts += 5;
+      }
       s.cap = `${MOMENT[best.e.k][0]}, ${this.nm(best.e.p)}`;
       s.why = s.f[best.e.p] < 0.3 ? 'better framing next time' : best.dt > 0.4 ? 'just off the peak' : '';
     }

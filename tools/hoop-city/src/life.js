@@ -66,8 +66,14 @@ export class Life {
     b.to = place('bowl', b.out && !b.seller ? 11.9 : 1.2 + Math.random() * 8.6, b.k);
     b.out = !b.out;
   }
-  update(dt) {
+  update(dt, open = true) {
     if (!this.m.group.visible) return;
+    // Nobody is in before the doors open.
+    if (open !== this.open) {
+      this.open = open;
+      [...this.stars.map(s => s.a.root), ...this.go.flatMap(b => [b.a.root, b.food])].forEach(o => o && (o.visible = open));
+    }
+    if (!open) return;
     // Every other frame is plenty for people in the background.
     this.acc = (this.acc || 0) + dt;
     if (++this.n % 2) return;

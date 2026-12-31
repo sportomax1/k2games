@@ -225,7 +225,15 @@ export class CourtGame {
       k = this.kind;
     if (this.over) return;
     if (p.me && ok) this.made++;
-    if (k === 'shoot') return this.say('Shoot from anywhere', `${this.made} of ${this.shots}`);
+    if (k === 'shoot') {
+      // Something to chase, even when nobody is keeping score.
+      this.run = ok ? (this.run || 0) + 1 : 0;
+      if (this.run > (this.top || 0)) {
+        this.top = this.run;
+        if (this.run > 2) this.w.ui.toast(`${this.run} straight: your best today`, 'good');
+      }
+      return this.say(this.run > 1 ? `${this.run} in a row` : 'Shoot from anywhere', `${this.made} of ${this.shots}  ·  best run ${this.top || 0}`);
+    }
     if (k === 'knock') return this.knock(p, ok);
     if (!p.live) return;
     const next = (s, f) => {
@@ -286,6 +294,13 @@ export class CourtGame {
       this.match = { x: p.d.x, z: p.d.z, by: i };
       return next(0.8, () => this.turn(1 - i));
     }
+    // Playground rules: on your last letter you get one more try to prove it.
+    if (!ok && p.letters === this.word.length - 1 && !p.again) {
+      p.again = 1;
+      this.w.ui.toast(p.me ? 'Last letter: one more try to prove it' : `${p.name} gets one more try`);
+      return next(0.8, () => this.turn(i));
+    }
+    p.again = 0;
     const by = this.match.by;
     this.match = null;
     if (!ok) {

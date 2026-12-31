@@ -116,6 +116,7 @@ export class Shift {
   }
   // Good service sometimes pays a little extra.
   tip(n) {
+    if (this.empty) return;
     this.tipJar = (this.tipJar || 0) + n;
     this.au.cash?.();
   }

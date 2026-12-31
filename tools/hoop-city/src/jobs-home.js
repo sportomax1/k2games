@@ -410,14 +410,14 @@ export class Couch extends Walk {
       popcorn: 'Take the popcorn',
       soda: 'Grab a cold drink',
       chips: 'Grab the chips',
-      wifi: 'Hold to restart the router',
+      wifi: 'Restart the router',
       door: 'Pay for the pizza',
       cat: 'Move the cat',
       guest: 'Open the door',
       tune: 'Hold to tune the picture',
-      order: 'Hold to order',
+      order: 'Order dinner',
       trash: 'Bag it up',
-      dishes: 'Hold to wash up',
+      dishes: 'Wash up',
       clip: 'Hold to trim the clip',
       bye: 'Hug it out',
       hoop: 'Hold to shoot',
@@ -439,9 +439,6 @@ export class Couch extends Walk {
   }
   hold2(c) {
     const k = c.k;
-    if (k === 'wifi') return { t: 1.5, pose: 'serve', done: () => this.finish(c) };
-    if (k === 'dishes') return { t: 1.8, pose: 'desk', done: () => this.finish(c) };
-    if (k === 'order') return { t: 1.2, pose: 'phone', done: () => this.finish(c) };
     if (k === 'tune' || k === 'clip')
       return {
         t: 1.6,
@@ -476,6 +473,13 @@ export class Couch extends Walk {
       return this.finish(c);
     }
     if (c.k === 'guest' || c.k === 'bye') return this.finish(c);
+    // The chores that used to be one long press are small jobs of their own.
+    const g = {
+      wifi: { k: 'seq', title: 'Off and on again, in order', moves: ['Unplug', 'Count', 'Plug in', 'Wait'], n: 4, pose: 'serve' },
+      dishes: { k: 'mash', title: 'Scrub both sides', label: 'Front', other: 'Back', n: 12, pose: 'desk' },
+      order: { k: 'time', title: 'Tap each topping as it goes by', label: 'Add', n: 3, pose: 'phone' },
+    }[c.k];
+    if (g) return this.quiz(g, ok => this.L.includes(c) && (ok ? this.finish(c) : this.ui.toast('Not quite. Try again', 'bad')));
     this.job = c;
     if (c.k === 'popcorn') this.v.cook = 0;
     this.carry(THING[{ door: 'pizza' }[c.k] || c.k](), 0.02);

@@ -86,6 +86,7 @@ export class Chat {
   }
   // Seats close enough to read somebody's lips.
   seat() {
+    if ((this.app.match.arena.fill ?? 1) < 0.05) return null;
     const m = this.app.match;
     if (this.app.venue || !m?.arena.seats) return null;
     for (let i = 0; i < 26; i++) {

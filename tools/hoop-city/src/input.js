@@ -1,6 +1,24 @@
 import { FEEL, buzz, rumblePad } from './haptics.js';
 // One set of action slots for every role, fed by keyboard, gamepad and touch.
-export const SLOTS = ['shoot', 'pass', 'steal', 'skill', 'switch', 'sprint', 'timeout', 'camera', 'pause', 'roam', 'ahead', 'mute', 'mouse', 'say'];
+export const SLOTS = [
+  'shoot',
+  'pass',
+  'steal',
+  'skill',
+  'switch',
+  'sprint',
+  'timeout',
+  'camera',
+  'pause',
+  'roam',
+  'ahead',
+  'mute',
+  'mouse',
+  'say',
+  'auto',
+  'fast',
+  'guard',
+];
 export const SLOT_NAMES = {
   shoot: 'Shoot / main action',
   pass: 'Pass / second action',
@@ -24,6 +42,9 @@ export const SLOT_NAMES = {
   lookr: 'Look right',
   looku: 'Look up',
   lookd: 'Look down',
+  auto: 'Autopilot',
+  fast: 'Fast-forward',
+  guard: 'Auto-defense',
 };
 const base = {
   shoot: ['Space'],
@@ -48,6 +69,9 @@ const base = {
   lookr: ['KeyL', 'Numpad6'],
   looku: ['KeyI', 'Numpad8'],
   lookd: ['KeyK', 'Numpad2'],
+  auto: ['KeyZ'],
+  fast: ['KeyX'],
+  guard: ['KeyH'],
 };
 export const PRESETS = {
   WASD: base,
@@ -116,6 +140,8 @@ export class Input {
     this.codes = new Set();
     this.stick = { x: 0, y: 0 };
     this.touch = { x: 0, y: 0, run: false };
+    // What the autopilot is doing with the stick.
+    this.auto = { x: 0, y: 0, run: false };
     // The second stick: where you look. Right stick or look keys; on touch the right half of the screen drags.
     this.look = [0, 0];
     // What each controller held last frame, by its index.
@@ -344,6 +370,9 @@ export class Input {
     const k = s => (this.held.has(s) ? 1 : 0);
     let x = k('right') - k('left') + gx + this.touch.x,
       y = k('down') - k('up') + gy + this.touch.y;
+    if (Math.hypot(x, y) > 0.3 || gp?.buttons.some(b => b.pressed)) this.h.busy?.();
+    x += this.auto.x;
+    y += this.auto.y;
     const m = Math.hypot(x, y);
     if (m > 1) {
       x /= m;
@@ -352,7 +381,7 @@ export class Input {
     this.move.x = x;
     this.move.y = y;
     this.look = [rx + k('lookr') - k('lookl'), ry + k('lookd') - k('looku')].map(v => Math.max(-1, Math.min(1, v)));
-    this.sprint = this.held.has('sprint') || this.touch.run;
+    this.sprint = this.held.has('sprint') || this.touch.run || this.auto.run;
   }
   poll2(g) {
     const p = this.p2;

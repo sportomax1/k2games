@@ -70,10 +70,14 @@ export const LOCKER_FUN = [
           title: 'Lace up before they do',
           moves: ['Loop', 'Cross', 'Pull', 'Knot'],
           poses: ['crouchwork', 'crouchwork', 'crouchwork', 'crouchwork'],
-          n: 6,
-          t: 6,
+          // They want a rematch, and they have been practicing.
+          n: 6 + Math.min(4, w.app.day.lace || 0),
+          t: 6 + Math.min(4, w.app.day.lace || 0) * 0.7,
         },
-        ok => (ok ? won(w, 'First!', pickOne(['Double knots', 'They are still on the left shoe'])) : w.ui.toast('They beat you by a knot', 'bad')),
+        ok =>
+          ok
+            ? ((w.app.day.lace = (w.app.day.lace || 0) + 1), won(w, 'First!', pickOne(['Double knots', 'They are still on the left shoe'])))
+            : w.ui.toast('They beat you by a knot', 'bad'),
       ),
   },
 ];
