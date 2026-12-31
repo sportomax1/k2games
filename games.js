@@ -39,7 +39,6 @@ window.K2_GAMES = [
   { f: 'tiny-together.html', t: 'Tiny Together — Cooperative Adventure', i: '🤝', c: '2026-09-24T19:00:12Z', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'timeline.html', t: 'Timeline', i: '📅', c: '2026-02-28T11:40:48-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'tic-tac-toe.html', t: 'Tic Tac Toe', i: '❌', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
-  { f: 'three-steps-ahead.html', t: 'Three Steps Ahead', i: '🃏', c: '2026-04-06T22:55:24-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'tamaglitch.html', t: 'Tamaglitch — Pocket Pet', i: '🐾', c: '2026-10-03T09:05:49-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'switchyard-sentinel.html', t: 'Switchyard Sentinel', i: '🚂', c: '2026-05-03T18:05:32-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'swipe-and-sort.html', t: 'Swipe & Sort', i: '🧩', c: '2026-04-10T17:38:01-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
