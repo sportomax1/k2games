@@ -117,7 +117,7 @@ export function buildWorld(W,renderer,opt){const S=sharedAssets(opt.low);flora??
   const world={group:G,chunks:[],near:[]},M=W.main,o={};
   const add=(g,m,sh=3)=>{own(g);const q=new T.Mesh(g,m);q.castShadow=!!(sh&1);q.receiveShadow=!!(sh&2);q.matrixAutoUpdate=false;G.add(q);return q};
   // terrain
-  const CH=192,keys=new Map;for(const R of W.roads)for(let i=0;i<R.n;i+=4){const cx=Math.floor(R.x[i]/CH),cz=Math.floor(R.z[i]/CH),rr=R.main?7:2;for(let a=-rr;a<=rr;a++)for(let b=-rr;b<=rr;b++){const k=(cx+a)+','+(cz+b);const X=(cx+a+.5)*CH,Z=(cz+b+.5)*CH,d=Math.hypot(X-R.x[i],Z-R.z[i]);if(d>1350)continue;if(!(keys.get(k)<d))keys.set(k,d)}}
+  const CH=192,keys=new Map;for(const R of W.roads)for(let i=0;i<R.n;i+=4){const cx=Math.floor(R.x[i]/CH),cz=Math.floor(R.z[i]/CH),rr=R.main?7:2;for(let a=-rr;a<=rr;a++)for(let b=-rr;b<=rr;b++){const k=(cx+a)+','+(cz+b);const X=(cx+a+.5)*CH,Z=(cz+b+.5)*CH,d=Math.hypot(X-R.x[i],Z-R.z[i]);if(d>1350||W.shore(X,Z)<-CH*1.25)continue;if(!(keys.get(k)<d))keys.set(k,d)}}
   const ex=Math.ceil((W.island.max+CH)/CH);for(let a=-ex;a<ex;a++)for(let b=-ex;b<ex;b++){
     const x=(a+.5)*CH,z=(b+.5)*CH,k=a+','+b;
     if(W.shore(x,z)>-CH*1.15&&!keys.has(k))keys.set(k,500)
@@ -239,9 +239,9 @@ export function buildWorld(W,renderer,opt){const S=sharedAssets(opt.low);flora??
     diffuseColor.rgb*=1.-uNight*.48;`]
   ]}));
   const waterCompile=waterMat.onBeforeCompile;waterMat.onBeforeCompile=sh=>{waterCompile(sh);sh.uniforms.uCoastDepth={value:depth};sh.uniforms.uDepthExtent={value:extent};sh.fragmentShader='uniform sampler2D uCoastDepth;uniform float uDepthExtent;\n'+sh.fragmentShader};
-  world.water=new T.Mesh(own(new T.PlaneGeometry(8000,8000,1,1).rotateX(-Math.PI/2)),waterMat);world.water.position.y=0;world.water.receiveShadow=true;G.add(world.water);
-  let lastV=-9;world.update=(cam,t,night)=>{world.water.position.x=Math.round(cam.x/50)*50;world.water.position.z=Math.round(cam.z/50)*50;if(world.lampHead){const k=smooth(.25,.7,night+U.rain.value*.2);world.lampHead.color.setRGB(.5+7*k,.5+4.8*k,.5+2.4*k);world.pool.opacity=k*.24;for(const p of world.pools)p.visible=k>.01}
-    if(Math.abs(t-lastV)<.2)return;lastV=t;for(const v of world.veg){const d=Math.hypot(v.x-cam.x,v.z-cam.z),n=d<v.d0;for(const q of v.hi)q.visible=n||(!v.lo.length&&d<v.far);for(const q of v.lo)q.visible=!n&&d<v.far}};
+  world.water=new T.Mesh(own(new T.PlaneGeometry(12000,12000,1,1).rotateX(-Math.PI/2)),waterMat);world.water.position.y=0;world.water.receiveShadow=true;G.add(world.water);
+  let lastV=-9,lastWide=false;world.update=(cam,t,night,wide=false)=>{world.water.position.x=Math.round(cam.x/50)*50;world.water.position.z=Math.round(cam.z/50)*50;if(world.lampHead){const k=smooth(.25,.7,night+U.rain.value*.2);world.lampHead.color.setRGB(.5+7*k,.5+4.8*k,.5+2.4*k);world.pool.opacity=k*.24;for(const p of world.pools)p.visible=k>.01}
+    if(Math.abs(t-lastV)<.2&&wide===lastWide)return;lastV=t;lastWide=wide;for(const v of world.veg){const d=Math.hypot(v.x-cam.x,v.z-cam.z),n=!wide&&d<v.d0;for(const q of v.hi)q.visible=n||(!wide&&!v.lo.length&&d<v.far);for(const q of v.lo)q.visible=wide||!n&&d<v.far}};
   world.dispose=()=>{for(const d of disp)d.dispose?.();G.removeFromParent()};return world}
 
 // ---- particles, rain, skid marks ------------------------------------------
