@@ -1,4 +1,4 @@
-// Apex Daily core: deterministic course generation, terrain, vehicle dynamics, run codec. No rendering code.
+// Route Rush core: deterministic course generation, terrain, vehicle dynamics, run codec. No rendering code.
 // GEN is part of every online course id. Bump it whenever generation or physics changes so old ghosts stay with old courses.
 export const GEN='g2';
 export const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -220,7 +220,7 @@ export function trafficS(W,c,t,loop){let s=c.s0+c.v*t;if(loop){const L=W.main.le
 
 // ---------------------------------------------------------------- vehicle
 export const CARS={
- apex:{name:'Apex Concept',desc:'Mid-engine, AWD. Planted and quick.',mass:1420,P:455e3,F:15500,mu:1.38,rear:1.07,drive:.36,hcg:.46,a:1.36,b:1.44,tr:.95,len:4.35,wid:2.1,ht:1.15,wheelR:.37},
+ apex:{name:'Rush Concept',desc:'Mid-engine, AWD. Planted and quick.',mass:1420,P:455e3,F:15500,mu:1.38,rear:1.07,drive:.36,hcg:.46,a:1.36,b:1.44,tr:.95,len:4.35,wid:2.1,ht:1.15,wheelR:.37},
  gt:{name:'Velocity GT',desc:'Rear-drive. Faster on top, loves to slide.',mass:1380,P:500e3,F:14200,mu:1.33,rear:1.0,drive:0,hcg:.5,a:1.42,b:1.48,tr:.88,len:4.7,wid:2.05,ht:1.25,wheelR:.39}};
 const GEARS=[16,26,37,49,62,76,96];
 export function newCar(W,id,s=30,lat=-2.1){const q=W.at(s,lat),c=CARS[id];return{id,x:q.x,y:q.y,z:q.z,yaw:q.h,vx:0,vy:0,vz:0,yr:0,pitch:q.grade,roll:q.bank,pr:0,rr:0,steer:0,u:0,w:0,spin:0,rpm:.2,gear:0,hw:[0,0,0,0].map(()=>q.y),comp:[.08,.08,.08,.08],air:0,surf:'road',slip:0,slipF:0,lock:0,s,lat,prog:s,off:0,hit:0,hitX:0,hitZ:0,scrape:0,drift:0,ax:0,ay:0,brake:0,thr:0,hb:0,near:{},inTunnel:0,wall:0}}

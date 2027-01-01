@@ -6,6 +6,7 @@ root = Path(__file__).resolve().parent
 
 EXCLUDED_FILES = {
     "index.html",
+    "apex-daily.html",  # Legacy redirect to Route Rush
     "back-it-up.html",
     "rig-master-articulated-precision.html",
     "crazy-kitchen.html",  # Redirect to Sizzle Shift: World Tour
@@ -61,6 +62,7 @@ def parse_existing_catalog(path: Path) -> dict[str, dict]:
             "t": item.group(2).replace("\\'", "'"),
             "i": item.group(3),
             "c": item.group(4),
+            "u": item.group(5),
             "cl": item.group(6) == "true",
         }
     return found
@@ -86,11 +88,22 @@ def icon_for(title: str, filename: str) -> str:
     return "🎮"
 
 
-def git_date(file_path: Path, first: bool) -> str:
-    command = ["git", "log", "--follow", "--reverse", "--format=%aI", "--", file_path.name] if first else ["git", "log", "-1", "--format=%aI", "--", file_path.name]
+shallow_path = subprocess.run(["git", "rev-parse", "--git-path", "shallow"], cwd=root, capture_output=True, text=True).stdout.strip()
+shallow_file = Path(shallow_path)
+if not shallow_file.is_absolute():
+    shallow_file = root / shallow_file
+shallow_commits = set(shallow_file.read_text().split()) if shallow_file.is_file() else set()
+
+def git_date(file_path: Path, first: bool, fallback: str = "") -> str:
+    command = ["git", "log", "--follow", "--reverse", "--format=%H %aI", "--", file_path.name] if first else ["git", "log", "-1", "--format=%H %aI", "--", file_path.name]
     result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
     dates = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    return dates[0] if dates else "1970-01-01T00:00:00Z"
+    if dates:
+        sha, date = dates[0].split(" ", 1)
+        if sha in shallow_commits and fallback:
+            return fallback
+        return date
+    return fallback or "1970-01-01T00:00:00Z"
 
 
 existing = parse_existing_catalog(root / "games.js")
@@ -99,13 +112,16 @@ entries = []
 
 for path in files:
     old = existing.get(path.name)
+    renamed = path.name == "route-rush.html" and not old and "apex-daily.html" in existing
+    if renamed:
+        old = {**existing["apex-daily.html"], "t": "Route Rush"}
     detected_title = html_title(path)
     # Preserve curated catalog titles/icons when present, but every file is always included.
     title = old["t"] if old and old.get("t") else detected_title
     icon = old["i"] if old and old.get("i") else icon_for(detected_title, path.name)
     created = old["c"] if old and old.get("c") else git_date(path, True)
     # IMPORTANT: last-updated is always recalculated from Git so edits never stay stale.
-    updated = git_date(path, False)
+    updated = git_date(path, False, old.get("u", "") if old else "")
     classic = old["cl"] if old and "cl" in old else bool(classic_rules.search(f"{title} {path.stem}"))
     entries.append((path.name, title, icon, created, updated, classic))
 

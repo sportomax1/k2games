@@ -1,4 +1,4 @@
-// Apex Daily online service (Supabase Edge Function "apex-daily", verify_jwt off).
+// Route Rush online service (Supabase Edge Function "apex-daily", verify_jwt off).
 // The game is public and needs no key. Tables have RLS on with no policies, so this function is the only way in.
 import { createClient } from "npm:@supabase/supabase-js@2";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });

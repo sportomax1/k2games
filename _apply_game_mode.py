@@ -9,7 +9,7 @@ import argparse
 import re
 
 ROOT = Path(__file__).resolve().parent
-EXCLUDED = {'index.html', 'back-it-up.html', 'rig-master-articulated-precision.html', 'crazy-kitchen.html'}
+EXCLUDED = {'index.html', 'back-it-up.html', 'rig-master-articulated-precision.html', 'crazy-kitchen.html', 'apex-daily.html'}
 VIEWPORT = re.compile(rb'<meta\b[^>]*\bname\s*=\s*(?:["\']viewport["\']|viewport\b)[^>]*>', re.I)
 CONTENT = re.compile(rb'(\bcontent\s*=\s*)(["\'])(.*?)\2', re.I | re.S)
 HTML = re.compile(rb'<html\b[^>]*>', re.I)

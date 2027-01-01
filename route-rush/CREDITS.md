@@ -1,4 +1,4 @@
-# Apex Daily credits
+# Route Rush credits
 
 - `car.glb`, `traffic.glb`: adapted from **Car Concept** in the Khronos glTF Sample Assets, licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Based on a CC0 concept car by Unity Fan.
@@ -8,4 +8,4 @@
 - three.js r170: MIT, see `vendor/three-LICENSE.txt`.
 - Terrain, roads, scenery, textures, sky and audio are generated in code.
 
-Rebuild the models with `tools/build_apex_car.mjs`. Online service source: `apex-daily/server/index.ts`.
+Rebuild the models with `tools/build_route_rush_car.mjs`. Online service source: `route-rush/server/index.ts`.

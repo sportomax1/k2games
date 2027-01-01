@@ -1,4 +1,4 @@
-// Run from the repo root: node apex-daily/test-generation.mjs
+// Run from the repo root: node route-rush/test-generation.mjs
 import assert from 'node:assert/strict';
 import {generate, PRACTICE, botRun, ground, decode, GEN} from './core.js';
 
@@ -35,4 +35,4 @@ for (const key of keys.slice(0, 9)) {
   assert.ok(best, key + ': pace car finished');
   assert.ok(decode(best.data).n > 10, key + ': replay round trip');
 }
-console.log('Apex Daily: 100 deterministic islands and 9 completed pace-car races verified.');
+console.log('Route Rush: 100 deterministic islands and 9 completed pace-car races verified.');

@@ -1,7 +1,7 @@
-// Rebuilds apex-daily/car.glb and apex-daily/traffic.glb.
+// Rebuilds route-rush/car.glb and route-rush/traffic.glb.
 // Source: Khronos glTF-Sample-Assets "CarConcept" (CC BY 4.0). Logos removed, static parts merged, textures reduced.
 // npm i @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer sharp
-// node build_apex_car.mjs CarConcept.glb velocity-gt.gltf OUT_DIR
+// node build_route_rush_car.mjs CarConcept.glb velocity-gt.gltf OUT_DIR
 import {NodeIO,Document} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import {prune,dedup,weld,simplify,simplifyPrimitive,weldPrimitive,textureCompress,meshopt,transformMesh,joinPrimitives,unpartition,mergeDocuments,copyToDocument} from '@gltf-transform/functions';
