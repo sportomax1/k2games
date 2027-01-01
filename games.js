@@ -226,7 +226,6 @@ window.K2_GAMES = [
   { f: 'draw-and-drive.html', t: 'Draw & Drive — Circuit Racing', i: '🏎️', c: '2026-12-23T18:37:03Z', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'dragonspire.html', t: 'Dragonspire', i: '🐉', c: '2026-04-06T14:03:25-06:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'dots-and-boxes.html', t: 'Dots & Boxes', i: '🧩', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
-  { f: 'dotball.html', t: 'Dot Ball', i: '🏀', c: '2026-12-02T04:47:46-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'giant-smash.html', t: 'Donkey Smash', i: '🔨', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'dodgeball.html', t: 'Dodgeball', i: '🔴', c: '2026-03-03T11:13:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'docking-days.html', t: 'Docking Days', i: '🛥️', c: '2026-04-02T14:48:13-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
