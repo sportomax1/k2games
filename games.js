@@ -4,7 +4,7 @@ window.K2_GAMES = [
   { f: 'hoops-nation.html', t: 'Hoop City', i: '🏀', c: '2026-12-29T08:40:09-07:00', u: '2026-12-31T21:42:21Z', cl: false },
   { f: 'hockey.html', t: 'Hockey', i: '🏒', c: '2026-03-05T15:12:22-07:00', u: '2026-12-31T21:17:53Z', cl: true },
   { f: 'blitz-rampage.html', t: 'Blitz Rampage', i: '🏈', c: '2026-04-11T15:01:54-06:00', u: '2026-12-31T20:30:22Z', cl: false },
-  { f: 'endless-america.html', t: 'Endless America', i: '🚗', c: '2026-12-31T19:55:53-07:00', u: '2026-12-31T19:59:32-07:00', cl: false },
+  { f: 'endless-america.html', t: 'Endless America', i: '🚗', c: '2026-12-31T19:55:53-07:00', u: '2026-12-31T20:11:05-07:00', cl: false },
   { f: 'baseball.html', t: 'Full Count Baseball', i: '⚾', c: '2026-12-31T14:12:41+00:00', u: '2026-12-31T14:12:41Z', cl: false },
   { f: 'volleyball.html', t: 'Beach Volleyball', i: '🏐', c: '2026-03-03T11:13:53-07:00', u: '2026-12-31T07:05:49-07:00', cl: false },
   { f: 'disc-golf.html', t: 'Disc Golf', i: '🥏', c: '2026-03-01T21:40:46-07:00', u: '2026-12-31T05:30:56Z', cl: true },
