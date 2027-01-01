@@ -1,7 +1,9 @@
 // Online runs. The service is an edge function; the browser never holds a database key.
 import {GEN} from './core.js';
 const API=new URLSearchParams(location.search).get('api')&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?new URLSearchParams(location.search).get('api'):'https://jadyqyrpgcmaixroizov.supabase.co/functions/v1/apex-daily';
-const K='k2-apex-v1';let D={};try{D=JSON.parse(localStorage.getItem(K))||{}}catch{}
+// Course generation v2 uses new geometry. Preserve the driver identity/settings and
+// keep the old version's runs, pending uploads and free-drive positions untouched.
+const K='k2-apex-'+GEN;let D={};try{const saved=localStorage.getItem(K);if(saved)D=JSON.parse(saved)||{};else{const {runs,queue,roam,...prefs}=JSON.parse(localStorage.getItem('k2-apex-v1'))||{};D=prefs}}catch{}
 D={name:'',token:'',car:'apex',paint:'c8321f',q:'auto',vol:.7,sound:true,units:'mph',steer:'pad',auto:false,cam:0,runs:{},queue:[],roam:{},...D};
 if(!D.token){const a=crypto.getRandomValues(new Uint8Array(24));D.token=[...a].map(v=>v.toString(16).padStart(2,'0')).join('')}
 export const store=D;

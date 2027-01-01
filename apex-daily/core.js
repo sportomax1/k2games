@@ -1,6 +1,6 @@
 // Apex Daily core: deterministic course generation, terrain, vehicle dynamics, run codec. No rendering code.
 // GEN is part of every online course id. Bump it whenever generation or physics changes so old ghosts stay with old courses.
-export const GEN='g1';
+export const GEN='g2';
 export const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 export const wrap=a=>{a=(a+Math.PI)%(2*Math.PI);return a<0?a+Math.PI:a-Math.PI};
 export function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}h^=h>>>13;h=Math.imul(h,1540483477);return(h^h>>>15)>>>0}
@@ -9,7 +9,7 @@ const h2=(x,y,s)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul
 export function noise(x,y,s=0){const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g);return lerp(lerp(h2(i,j,s),h2(i+1,j,s),u),lerp(h2(i,j+1,s),h2(i+1,j+1,s),u),v)*2-1}
 export function fbm(x,y,s,o=4){let a=.5,r=0;for(let i=0;i<o;i++){r+=a*noise(x,y,s+i*17);x=x*2.03+11.7;y=y*2.03-7.3;a*=.5}return r}
 
-export const HW=7.5,STEP=4,BAR=HW+1.15,SEA=0;
+export const HW=5.7,STEP=4,BAR=HW+1.15,SEA=0;
 export const REGIONS={
  coast:{name:'Coast',base:16,amp:12,road:6,curv:1,k:['sweep','s','sweep','mid'],tree:'palm'},
  city:{name:'City',base:24,amp:5,road:3,curv:.8,k:['sweep','mid','long'],tree:'oak'},
@@ -31,7 +31,7 @@ export function spec(key){
   if(p)return{...p,key,seed:hashStr(key)};
   const all=Object.keys(REGIONS),regs=[];while(regs.length<3){const q=all[r()*all.length|0];if(!regs.includes(q))regs.push(q)}
   const name=A[r()*A.length|0]+' '+B[r()*B.length|0],w=r();
-  return{key,id:key,name,seed:hashStr(key),regions:regs,len:4200+Math.round(r()*1400),hour:[6.6,9,12.5,15.5,18.1,19.1,21.5][r()*7|0],weather:w<.42?'clear':w<.62?'cloudy':w<.84?'rain':'fog',desc:regs.map(k=>REGIONS[k].name).join(' → ')}
+  return{key,id:key,name,seed:hashStr(key),regions:regs,len:2800+Math.round(r()*1200),hour:[8.5,10,11.5,13,15,17,18.1][r()*7|0],weather:w<.62?'clear':w<.81?'cloudy':w<.94?'rain':'fog',desc:regs.map(k=>REGIONS[k].name).join(' → ')}
 }
 // Weather/time are functions of race time, so every driver gets identical conditions.
 export function conditions(s,t){
@@ -49,68 +49,86 @@ function road(pts,hw,main){ // pts: {x,z}
   R.len=R.s[n-1];return R}
 function blur(a,w,times=2){const n=a.length;for(let q=0;q<times;q++){const p=new Float64Array(n+1);for(let i=0;i<n;i++)p[i+1]=p[i]+a[i];for(let i=0;i<n;i++){const l=Math.max(0,i-w),r=Math.min(n,i+w+1);a[i]=(p[r]-p[l])/(r-l)}}return a}
 
+// The route traces a distinct peninsula / island rim, not an endless strip of land.
+ // Arc-length resampling keeps the original physics, replay and road mesh interfaces.
 function planMain(S,r){
-  const N=Math.round(S.len/STEP),K=new Float64Array(N),feats=[];let i=Math.round(140/STEP),h=0;
-  const style=f=>REGIONS[S.regions[Math.min(S.regions.length-1,f/N*S.regions.length|0)]];
-  while(i<N-45){const st=style(i),kind=st.k[r()*st.k.length|0],rad=x=>x/st.curv;let segs=[];
-    let dir=Math.abs(h)>.5?-Math.sign(h):(r()<.5?-1:1);
-    if(kind==='sweep')segs=[[rad(170+r()*190),.5+r()*.6,dir]];
-    if(kind==='long')segs=[[rad(330+r()*200),.5+r()*.4,dir]];
-    if(kind==='mid')segs=[[rad(70+r()*60),.7+r()*.7,dir]];
-    if(kind==='s')segs=[[rad(85+r()*60),.5+r()*.35,dir],[rad(85+r()*60),.7+r()*.4,-dir]];
-    if(kind==='hair')segs=[[30+r()*9,1.9+r()*.5,dir],[34+r()*12,1.7+r()*.5,-dir]];
-    for(const[R,ang,d]of segs){const m=Math.max(4,Math.round(R*ang/STEP));for(let q=0;q<m&&i<N-30;q++){K[i++]=d/R;h+=d/R*STEP}if(kind==='hair'){i+=Math.round((70+r()*50)/STEP)}}
-    const str=Math.round((kind==='hair'?50:70+r()*190)/STEP);feats.push([i,Math.min(N-1,i+str)]);i+=str}
-  blur(K,4,2);const pts=[];let x=0,z=0;h=0;for(let q=0;q<N;q++){pts.push({x,z});h+=K[q]*STEP;x+=Math.sin(h)*STEP;z+=Math.cos(h)*STEP}
-  for(let a=0;a<N;a+=3)for(let b=a+28;b<N;b+=3){const d=Math.hypot(pts[a].x-pts[b].x,pts[a].z-pts[b].z);if(d<58)return null;if(d>200)b+=Math.floor((d-200)/STEP/3)*3}
-  return{pts,feats}}
+  const tau=Math.PI*2,start=r()*tau,dir=r()<.5?1:-1,span=(1.47+r()*.27)*Math.PI;
+  const phases=Array.from({length:4},()=>r()*tau),a=.13+r()*.06,b=.048+r()*.029,c=.018+r()*.014;
+  const aspect=.77+r()*.47,twist=.022+r()*.017,shape=t=>1+a*Math.sin(3*t+phases[0])+b*Math.cos(5*t+phases[1])+c*Math.sin(8*t+phases[2])+.09*Math.cos(2*t+phases[3])+twist*Math.sin(11*t+phases[0]);
+  const polar=t=>shape(t)/Math.sqrt(Math.sin(t)**2/aspect**2+Math.cos(t)**2);
+  // Some courses swing through an inland saddle, others hug the coastline.
+  const cutAngle=start+dir*span*(.32+r()*.36),cutDepth=r()<.72?.14+r()*.22:0,cutWidth=.31+r()*.17;
+  const routeRadius=t=>polar(t)*(1-cutDepth*Math.exp(-.5*(wrap(t-cutAngle)/cutWidth)**2));
+  const raw=t=>({x:Math.sin(t)*routeRadius(t),z:Math.cos(t)*routeRadius(t)});
+  const dense=[];let len=0;for(let i=0;i<=2400;i++){const v=raw(start+dir*span*i/2400);if(i)len+=Math.hypot(v.x-dense[i-1].x,v.z-dense[i-1].z);dense.push({...v,s:len})}
+  const scale=S.len/len,pts=[];let j=1;
+  for(let d=0;d<=S.len;d+=STEP){const q=d/scale;while(j<dense.length-1&&dense[j].s<q)j++;const u=dense[j-1],v=dense[j],f=clamp((q-u.s)/(v.s-u.s),0,1);pts.push({x:lerp(u.x,v.x,f)*scale,z:lerp(u.z,v.z,f)*scale})}
+  // Avoid sharp or self-overlapping curves. The gap between start and finish is intentional.
+  const R=road(pts,HW,true);for(let i=1;i<R.n-1;i++)if(Math.abs(R.k[i])>.031)return null;
+  for(let i=0;i<R.n;i+=4)for(let j=i+28;j<R.n;j+=4)if(Math.hypot(R.x[i]-R.x[j],R.z[i]-R.z[j])<48)return null;
+  return{pts,start,dir,span,scale,radius:t=>polar(t)*scale,phases}
+}
 
 export function generate(key,opt={}){
   const S=spec(key);let plan,att=0;do{plan=planMain(S,rng(S.seed+att*7919))}while(!plan&&++att<400);
+  if(!plan)throw Error('Could not generate island route');
   const r=rng(S.seed^0xabcdef),W={spec:S,key,seed:S.seed%100000,roads:[],hash:new Map},M=road(plan.pts,HW,true);W.main=M;W.roads.push(M);
-  // smoothed x centre by z, used for broad landscape shape
-  const z0=Math.min(...M.z),z1=Math.max(...M.z);W.z0=z0;W.z1=z1;const nb=Math.ceil((z1-z0)/40)+1,cx=new Float64Array(nb),cn=new Float64Array(nb);
-  for(let i=0;i<M.n;i++){const q=(M.z[i]-z0)/40|0;cx[q]+=M.x[i];cn[q]++}for(let q=0;q<nb;q++)cx[q]=cn[q]?cx[q]/cn[q]:cx[Math.max(0,q-1)];blur(cx,4,2);
-  W.cx=z=>{const q=clamp((z-z0)/40,0,nb-1.001),i=q|0;return lerp(cx[i],cx[Math.min(nb-1,i+1)],q-i)};
-  W.seaSide=r()<.5?1:-1;W.mods=[];
-  const nr=S.regions.length,wt=new Float64Array(nr);
-  W.regionW=(x,z)=>{const u=clamp((z-z0)/(z1-z0),0,1)*nr+noise(x/260,z/260,W.seed)*.16,bl=.16;let sum=0;for(let i=0;i<nr;i++){let w=1;if(i>0)w*=smooth(i-bl,i+bl,u);if(i<nr-1)w*=1-smooth(i+1-bl,i+1+bl,u);wt[i]=w;sum+=w}for(let i=0;i<nr;i++)wt[i]/=sum||1;return wt};
+  const tau=2*Math.PI,nr=S.regions.length,wt=new Float64Array(nr);
+  const {start,dir,span,scale,radius,phases}=plan;
+  // Coastline is continuous and unique to the seed. Coves, headlands and beaches sit outside the route.
+  const edge=t=>radius(t)+scale*(.22+.105*Math.sin(4*t+phases[1])+.058*Math.cos(9*t+phases[2]))+38;
+  W.island={radius:scale,edge,max:Math.max(...Array.from({length:180},(_,i)=>edge(i/180*tau)))+45};
+  W.cx=()=>0;W.z0=-W.island.max;W.z1=W.island.max;
+  W.shore=(x,z)=>edge(Math.atan2(x,z))-Math.hypot(x,z);
+  W.mods=[];
+  const angular=(x,z)=>{const f=((dir*(Math.atan2(x,z)-start)%tau)+tau)%tau;return f<=span?f/span:1+(f-span)/(tau-span)};
+  W.regionW=(x,z)=>{const f=angular(x,z),u=f*nr+noise(x/260,z/260,W.seed)*.12;wt.fill(0);
+    if(f>1){const a=smooth(0,1,f-1);wt[nr-1]=1-a;wt[0]+=a;const m=smooth(0,scale*.24,Math.hypot(x,z));for(let i=0;i<nr;i++)wt[i]=lerp(1/nr,wt[i],m);return wt}
+    let sum=0;for(let i=0;i<nr;i++){let w=1;if(i>0)w*=smooth(i-.23,i+.23,u);if(i<nr-1)w*=1-smooth(i+1-.23,i+1+.23,u);wt[i]=w;sum+=w}const m=smooth(0,scale*.24,Math.hypot(x,z));for(let i=0;i<nr;i++)wt[i]=lerp(1/nr,wt[i]/(sum||1),m);return wt};
   W.regionAt=(x,z)=>{const w=W.regionW(x,z);let b=0;for(let i=1;i<nr;i++)if(w[i]>w[b])b=i;return S.regions[b]};
-  const low=(x,z)=>{const w=W.regionW(x,z);let y=0;for(let i=0;i<nr;i++)if(w[i]>.001){const g=REGIONS[S.regions[i]];y+=w[i]*(g.base+g.road*2*fbm(x/420,z/420,W.seed+5,2))}return y};
-  W.natural=(x,z)=>{const w=W.regionW(x,z);let y=0;const off=x-W.cx(z),ad=Math.abs(off),f=fbm(x/230,z/230,W.seed+31,5),L=low(x,z);
-    for(let i=0;i<nr;i++){if(w[i]<.001)continue;const id=S.regions[i],g=REGIONS[id];let v=0;
-      if(id==='coast'){const q=off*W.seaSide;v=f*g.amp+smooth(30,420,-q)*(60+60*f)-smooth(70,230,q)*(L+14)}
-      else if(id==='desert'){const q=(f*.9+.25)*smooth(25,260,ad)*3,e=Math.floor(q);v=(e+smooth(.55,.95,q-e))*30+f*8}
-      else if(id==='alpine'){const rg=1-Math.abs(fbm(x/520,z/520,W.seed+77,4)*2);v=f*g.amp*.6+rg*rg*smooth(20,700,ad)*330}
-      else if(id==='forest')v=f*g.amp+smooth(120,700,ad)*(40+70*f);
-      else v=f*g.amp;
+  const height=(x,z)=>{const w=W.regionW(x,z),t=Math.atan2(x,z),rho=Math.hypot(x,z),shore=W.shore(x,z),inner=1-smooth(.20,.94,rho/radius(t)),f=fbm(x/215,z/215,W.seed+31,4),large=fbm(x/500,z/500,W.seed+77,3);
+    const hill=inner*(35+85*(.5+.5*large)+24*Math.sin(t*3+phases[0]));
+    let y=0;for(let i=0;i<nr;i++){if(w[i]<.001)continue;const id=S.regions[i],g=REGIONS[id];const base={coast:11,city:18,forest:31,alpine:64,desert:38}[id];
+      let v=base+f*g.road*2.2+hill;
+      if(id==='coast')v+=inner*(15+f*15);
+      if(id==='city')v-=hill*.43;
+      if(id==='forest')v+=inner*(35+f*35);
+      if(id==='alpine')v+=inner*(115+70*Math.abs(large))*(.65+.35*Math.sin(t*2+phases[3]))+f*18;
+      if(id==='desert'){const q=(f*.85+.5)*3;v+=inner*(Math.floor(q)+smooth(.65,.95,q%1))*28}
       y+=w[i]*v}
-    y+=L;for(const m of W.mods){const dx=x-m.x,dz=z-m.z,al=dx*m.tx+dz*m.tz,ac=dx*m.tz-dz*m.tx;if(Math.abs(al)<m.r*3&&Math.abs(ac)<480){const g=Math.exp(-(al*al)/(m.r*m.r))*(1-smooth(240,480,Math.abs(ac)));y=m.h<0?Math.min(y,lerp(y,m.y+m.h,g)):y+m.h*g}}
-    return y};
+    return shore<0?Math.max(-34,shore*.25):y*smooth(0,Math.min(120,scale*.23),shore)+shore*.012
+  };
+  const low=(x,z)=>Math.max(7,height(x,z));
+  W.natural=(x,z)=>{let y=height(x,z);for(const m of W.mods){const dx=x-m.x,dz=z-m.z,al=dx*m.tx+dz*m.tz,ac=dx*m.tz-dz*m.tx;if(Math.abs(al)<m.r*3&&Math.abs(ac)<480){const g=Math.exp(-(al*al)/(m.r*m.r))*(1-smooth(160,480,Math.abs(ac)));y=m.h<0?Math.min(y,lerp(y,m.y+m.h,g)):y+m.h*g}}return y};
   // road profile
   for(let i=0;i<M.n;i++)M.y[i]=low(M.x[i],M.z[i]);blur(M.y,14,2);
   const grade=(R,g)=>{for(let q=0;q<2;q++){for(let i=1;i<R.n;i++)R.y[i]=clamp(R.y[i],R.y[i-1]-g*STEP,R.y[i-1]+g*STEP);for(let i=R.n-2;i>=0;i--)R.y[i]=clamp(R.y[i],R.y[i+1]-g*STEP,R.y[i+1]+g*STEP)}};
-  grade(M,.095);blur(M.y,6,2);for(let i=0;i<M.n;i++)M.y[i]=Math.max(M.y[i],SEA+5);for(let q=0;q<700;q++)for(let i=1;i<M.n-1;i++){const m=(M.y[i-1]+M.y[i+1])/2;M.y[i]=clamp(M.y[i],m-.04,m+.0075)}
+  grade(M,.085);blur(M.y,6,2);for(let i=0;i<M.n;i++)M.y[i]=Math.max(M.y[i],SEA+5);for(let q=0;q<700;q++)for(let i=1;i<M.n-1;i++){const m=(M.y[i-1]+M.y[i+1])/2;M.y[i]=clamp(M.y[i],m-.04,m+.0075)}
   W.jumps=[];W.junctions=[];W.tunnels=[];W.bridges=[];const used=new Uint8Array(M.n);used.fill(1,0,36);used.fill(1,M.n-40);
   const straight=(a,b,kmax)=>{for(let i=a;i<=b;i++)if(i<0||i>=M.n||used[i]||Math.abs(M.k[i])>kmax)return false;return true},take=(a,b)=>used.fill(1,Math.max(0,a),b+1);
   const places=(cnt,half,kmax,fn,ok=()=>true)=>{for(let t=0;t<300&&cnt>0;t++){const i=40+r()*(M.n-85)|0;if(straight(i-half,i+half,kmax)&&ok(i)){take(i-half-3,i+half+3);fn(i);cnt--}}};
   const reg=i=>W.regionAt(M.x[i],M.z[i]),size=S.len/4500;
-  places(Math.round(2*size),22,.0075,i=>{const q=14+(r()*7|0);M.kind.fill(1,i-q,i+q+1);W.tunnels.push([i-q,i+q]);W.mods.push({x:M.x[i],z:M.z[i],tx:Math.sin(M.h[i]),tz:Math.cos(M.h[i]),r:q*STEP*.95,h:34,y:M.y[i]})},i=>['alpine','forest','desert'].includes(reg(i)));
-  places(Math.round(2*size)+1,20,.009,i=>{const q=12+(r()*6|0);M.kind.fill(2,i-q,i+q+1);W.bridges.push([i-q,i+q]);W.mods.push({x:M.x[i],z:M.z[i],tx:Math.sin(M.h[i]),tz:Math.cos(M.h[i]),r:q*STEP*.62,h:-Math.min(M.y[i]+5,38),y:M.y[i]})});
-  const sides=[];places(Math.round(4*size)+2,7,.0022,i=>sides.push(i));
-  places(Math.round(3*size),9,.004,i=>{W.jumps.push(i);for(let q=-10;q<=10;q++)M.y[i+q]+=.95*Math.exp(-((q*STEP)**2)/(2*18*18))},i=>{for(let q=-8;q<=8;q+=4)if(M.y[i+q-3]+M.y[i+q+3]-2*M.y[i+q]<-.2)return false;for(let q=0;q<34;q++)if(Math.abs(M.k[Math.min(M.n-1,i+q)])>.005)return false;return Math.abs(M.y[i+10]-M.y[i-10])<4&&Math.abs(M.y[i+20]-M.y[i])<5});
+  places(Math.max(1,Math.round(2*size)),19,.010,i=>{const q=14+(r()*7|0);M.kind.fill(1,i-q,i+q+1);W.tunnels.push([i-q,i+q]);W.mods.push({x:M.x[i],z:M.z[i],tx:Math.sin(M.h[i]),tz:Math.cos(M.h[i]),r:q*STEP*.95,h:34,y:M.y[i]})},i=>['alpine','forest','desert'].includes(reg(i)));
+  places(Math.max(2,Math.round(2*size)+1),17,.012,i=>{const q=12+(r()*6|0);M.kind.fill(2,i-q,i+q+1);W.bridges.push([i-q,i+q]);W.mods.push({x:M.x[i],z:M.z[i],tx:Math.sin(M.h[i]),tz:Math.cos(M.h[i]),r:q*STEP*.62,h:-Math.min(M.y[i]+5,55),y:M.y[i]})});
+  const sides=[];places(Math.round(7*size)+4,7,.0055,i=>sides.push(i));
+  places(Math.round(2*size),9,.004,i=>{W.jumps.push(i);for(let q=-10;q<=10;q++)M.y[i+q]+=.95*Math.exp(-((q*STEP)**2)/(2*18*18))},i=>{for(let q=-8;q<=8;q+=4)if(M.y[i+q-3]+M.y[i+q+3]-2*M.y[i+q]<-.2)return false;for(let q=0;q<34;q++)if(Math.abs(M.k[Math.min(M.n-1,i+q)])>.005)return false;return Math.abs(M.y[i+10]-M.y[i-10])<4&&Math.abs(M.y[i+20]-M.y[i])<5});
   for(let i=0;i<M.n;i++)M.b[i]=clamp(M.k[i]*13,-.15,.15);blur(M.b,5,2);
   // side roads: loops leaving and rejoining the main road
   sides.sort((a,b)=>a-b);const add=(R)=>{W.roads.push(R);return R};
   const freeJ=new Set;
   for(let a=0;a<sides.length;a++)for(let b=a+1;b<Math.min(sides.length,a+3);b++)for(const sd of[1,-1]){const i=sides[a],j=sides[b];if(freeJ.has(i+'|'+sd)||freeJ.has(j+'|'+sd))continue;
-    const P=q=>({x:M.x[q],z:M.z[q],nx:Math.cos(M.h[q])*sd,nz:-Math.sin(M.h[q])*sd}),p=P(i),q=P(j),ch=Math.hypot(p.x-q.x,p.z-q.z);if(ch<220||ch>1700)continue;
-    let best=null;for(const f of[.45,.7,1]){const c=ch*f,pts=[];const B=t=>{const u=1-t,a=u*u*u,b=3*u*u*t,d=3*u*t*t,e=t*t*t;return{x:a*p.x+b*(p.x+p.nx*c)+d*(q.x+q.nx*c)+e*q.x,z:a*p.z+b*(p.z+p.nz*c)+d*(q.z+q.nz*c)+e*q.z}};
-      let last=B(0),acc=0;pts.push(last);for(let t=1;t<=3000;t++){const v=B(t/3000);acc+=Math.hypot(v.x-last.x,v.z-last.z);last=v;if(acc>=STEP){pts.push(v);acc=0}}pts.push(B(1));
-      let ok=true;for(let u=0;u<pts.length&&ok;u+=2){const near=Math.min(u,pts.length-1-u)*STEP;for(const R of W.roads){for(let m=0;m<R.n;m+=3){const d=Math.hypot(R.x[m]-pts[u].x,R.z[m]-pts[u].z);if(d<Math.min(60,near*.8-8)){ok=false;break}if(d>90)m+=Math.floor((d-90)/STEP/3)*3}if(!ok)break}if(ok&&W.natural(pts[u].x,pts[u].z)<4)ok=false}
+    const P=q=>({x:M.x[q],z:M.z[q],nx:Math.cos(M.h[q])*sd,nz:-Math.sin(M.h[q])*sd}),p=P(i),q=P(j),ch=Math.hypot(p.x-q.x,p.z-q.z);if(ch<155||ch>1250)continue;
+    let best=null;for(const f of[.5,.72,1,.32]){const c=ch*f,pts=[];const B=t=>{const u=1-t,a=u*u*u,b=3*u*u*t,d=3*u*t*t,e=t*t*t;return{x:a*p.x+b*(p.x+p.nx*c)+d*(q.x+q.nx*c)+e*q.x,z:a*p.z+b*(p.z+p.nz*c)+d*(q.z+q.nz*c)+e*q.z}};
+      let last=B(0),acc=0;pts.push(last);for(let t=1;t<=3000;t++){const v=B(t/3000);acc+=Math.hypot(v.x-last.x,v.z-last.z);last=v;if(acc>=STEP){pts.push(v);acc=0}}const end=B(1);if(Math.hypot(end.x-pts.at(-1).x,end.z-pts.at(-1).z)<STEP*.55)pts[pts.length-1]=end;else pts.push(end);
+      let ok=true;for(let u=0;u<pts.length&&ok;u+=2){const near=Math.min(u,pts.length-1-u)*STEP;for(const R of W.roads){for(let m=0;m<R.n;m+=3){const d=Math.hypot(R.x[m]-pts[u].x,R.z[m]-pts[u].z);if(d<Math.min(60,near*.8-8)){ok=false;break}if(d>90)m+=Math.floor((d-90)/STEP/3)*3}if(!ok)break}if(ok&&(W.shore(pts[u].x,pts[u].z)<14||W.natural(pts[u].x,pts[u].z)<4))ok=false}
       if(ok){best=pts;break}}
-    if(!best)continue;const R=road(best,4.6,false);for(let u=0;u<R.n;u++)R.y[u]=low(R.x[u],R.z[u]);blur(R.y,16,2);
+    if(!best)continue;const R=road(best,4.6,false);for(let u=0;u<R.n;u++)R.y[u]=low(R.x[u],R.z[u]);blur(R.y,16,2);grade(R,.10);
     const ya=M.y[i],yb=M.y[j];for(let u=0;u<R.n;u++){const e0=smooth(4,40,u),e1=smooth(4,40,R.n-1-u);R.y[u]=lerp(ya,lerp(yb,R.y[u],e1),e0)}
+    // Keep both junctions exactly at the main road while limiting side-road grades.
+    if(Math.abs(ya-yb)>R.len*.11)continue;
+    for(let u=0;u<R.n;u++){const a=R.s[u],b=R.len-a;R.y[u]=clamp(R.y[u],Math.max(ya-a*.11,yb-b*.11),Math.min(ya+a*.11,yb+b*.11))}
+    for(let u=1;u<R.n;u++){const d=(R.s[u]-R.s[u-1])*.11;R.y[u]=clamp(R.y[u],R.y[u-1]-d,R.y[u-1]+d)}
+    for(let u=R.n-2;u>=0;u--){const d=(R.s[u+1]-R.s[u])*.11;R.y[u]=clamp(R.y[u],R.y[u+1]-d,R.y[u+1]+d)}
     for(let u=0;u<R.n;u++)R.b[u]=clamp(R.k[u]*9,-.08,.08)*smooth(3,14,u)*smooth(3,14,R.n-1-u);
     for(const[q,e]of[[i,0],[j,R.n-1]]){const gr=(M.y[q+1]-M.y[q-1])/(2*STEP),dot=Math.sin(M.h[q])*Math.cos(R.h[e])-Math.cos(M.h[q])*Math.sin(R.h[e]);for(let u=0;u<14;u++)R.b[Math.abs(e-u)]-=gr*dot*(1-smooth(3,14,u))}
     add(R);freeJ.add(i+'|'+sd);freeJ.add(j+'|'+sd);W.junctions.push({i,sd},{i:j,sd})}
@@ -130,7 +148,7 @@ export function generate(key,opt={}){
   const nq={};
   W.terrain=(x,z)=>{let y=W.natural(x,z);const a=Math.floor(x/CELL),b=Math.floor(z/CELL);let sw=0,sy=0,d1=1e9,ds=1e9,tun=0,ty=0;
     for(let i=a-3;i<=a+3;i++)for(let j=b-3;j<=b+3;j++){const c=W.hash.get(i+','+j);if(c)for(let q=0;q<c.length;q+=2){const R=W.roads[c[q]],m=c[q+1],d2=(R.x[m]-x)**2+(R.z[m]-z)**2;if(d2>9216)continue;const d=Math.sqrt(d2);if(R.kind[m]){if(d<ds){ds=d;tun=R.kind[m];ty=R.y[m]}}else{const w=1/((d2+6)*(d2+6));sw+=w;sy+=w*R.y[m];if(d<d1)d1=d}}}
-    if(sw>0){let inf=1-smooth(14,86,d1);if(ds<1e8)inf*=clamp(.5+(ds-d1)/(3+.5*Math.min(ds,d1)),0,1);
+    if(sw>0){let inf=1-smooth(14,62,d1);if(ds<1e8)inf*=clamp(.5+(ds-d1)/(3+.5*Math.min(ds,d1)),0,1);
       let t=sy/sw;if(d1<34){W.near(x,z,nq,1);if(nq.r>=0&&nq.kind===0)t=lerp(nq.y,t,smooth(nq.hw+5,nq.hw+20,nq.d))}y=lerp(y,t-.55,inf)}
     if(tun===1&&ds<46&&ds<d1-1)y=Math.max(y,lerp(ty+10.5,y,smooth(20,46,ds)));
     if(tun===2&&ds<30&&ds<d1)y=Math.min(y,ty-5);
@@ -154,12 +172,23 @@ function scatter(W,r){ // trees, rocks, buildings, lamps: {t,x,z,y,s,a}
   const M=W.main,P=W.props=[],grid=W.solid=new Map,o={},B=W.buildings=[];
   const put=(x,z,e)=>{const k=Math.floor(x/16)+','+Math.floor(z/16);(grid.get(k)||grid.set(k,[]).get(k)).push(e)};
   W.lamps=[];
-  // city blocks first
+  const building=(x,z,w,d,h,a,rural)=>{const R=Math.hypot(w,d)/2;W.near(x,z,o,2);if(o.r>=0&&o.d<o.hw+4+R)return;
+    if(B.some(b=>Math.abs(b.x-x)<55&&Math.hypot(b.x-x,b.z-z)<(b.R+R)*.94))return;
+    const y=W.terrain(x,z);if(y<4||W.shore(x,z)<22)return;
+    const slope=Math.max(...[[w/2,0],[-w/2,0],[0,d/2],[0,-d/2]].map(([dx,dz])=>Math.abs(W.terrain(x+dx,z+dz)-y)));if(slope>3.8)return;
+    const b={x,z,y:y-2,w,d,h:h+2,a,R,v:r(),st:r()*4|0,rural};B.push(b);
+    for(let gx=Math.floor((x-R-2)/16);gx<=Math.floor((x+R+2)/16);gx++)for(let gz=Math.floor((z-R-2)/16);gz<=Math.floor((z+R+2)/16);gz++){const k=gx+','+gz;(grid.get(k)||grid.set(k,[]).get(k)).push(b)}};
+  // Compact hamlets with building heights, roof colors and orientations driven by the seed.
+  for(const R of W.roads){const hop=R.main?Math.max(65,Math.floor(R.n/7)):Math.max(38,Math.floor(R.n/3));
+    for(let i=25;i<R.n-25;i+=hop)for(const sd of[1,-1]){if(R.kind[i]||r()<.32)continue;
+      const g=W.regionAt(R.x[i],R.z[i]);if(g==='alpine'&&r()<.55)continue;
+      for(let j=-2;j<=2;j++)for(let row=0;row<2;row++){if(r()<.22)continue;const q=Math.max(1,Math.min(R.n-2,i+j*5)),a=R.h[q],w=7+r()*6,d=8+r()*6,l=sd*(R.hw+16+row*18+r()*4),x=R.x[q]+Math.cos(a)*l,z=R.z[q]-Math.sin(a)*l;
+        building(x,z,w,d,4+r()*6,a+(r()<.4?Math.PI/2:0),true)} }}
+  // City blocks kept to a small-town / harbor scale rather than a skyscraper corridor.
   for(let i=6;i<M.n-4;i+=6)for(const sd of[1,-1]){const c=Math.cos(M.h[i]),s=Math.sin(M.h[i]);if(M.kind[i])continue;
     for(const row of[0,1,2]){const w=15+r()*12,d=15+r()*13,lat=sd*(HW+12+w/2+row*36+r()*4),x=M.x[i]+c*lat,z=M.z[i]-s*lat;if(W.regionAt(x,z)!=='city'||W.regionW(x,z)[W.spec.regions.indexOf('city')]<.75)continue;W.near(x,z,o,2);if(o.d<o.hw+5+Math.hypot(w,d)/2)continue;
       const R=Math.hypot(w,d)/2;if(B.some(b=>Math.abs(b.x-x)<50&&Math.hypot(b.x-x,b.z-z)<(b.R+R)*.86))continue;const y=W.terrain(x,z);if(y<2)continue;
-      const tall=.5+.5*fbm(x/300,z/300,W.seed+9,2)*2,h=12+row*8+r()*r()*(26+90*clamp(tall,0,1)),b={x,z,y:y-4,w,d,h:h+4,a:M.h[i],R,v:r(),st:r()*4|0};B.push(b);
-      for(let gx=Math.floor((x-R-2)/16);gx<=Math.floor((x+R+2)/16);gx++)for(let gz=Math.floor((z-R-2)/16);gz<=Math.floor((z+R+2)/16);gz++){const k=gx+','+gz;(grid.get(k)||grid.set(k,[]).get(k)).push(b)}}}
+      building(x,z,w,d,7+row*3+r()*r()*15,M.h[i],r()<.78)}}
   for(let i=5;i<M.n-2;i+=9){const g=W.regionAt(M.x[i],M.z[i]);if((g==='city'||M.kind[i]===2&&g!=='desert')&&M.kind[i]!==1)for(const sd of[1,-1]){const l=sd*(HW+1.9),q=W.at(M.s[i],l);W.near(q.x,q.z,o);if(o.d<o.hw+1.2)continue;const e={t:'lamp',x:q.x,z:q.z,y:M.kind[i]?q.y:Math.min(q.y,W.terrain(q.x,q.z)+.6),a:q.h+(sd>0?-Math.PI/2:Math.PI/2),s:1,c:.25};W.lamps.push(e);put(e.x,e.z,e)}}
   // vegetation: dense near the road, thinning outward
   W.roads.forEach((R,ri)=>{const per=R.main?7:4;for(let i=1;i<R.n-1;i++)for(let q=0;q<per;q++){const sd=r()<.5?-1:1,f=r(),l=sd*(R.hw+6+f*f*(R.main?190:70)),c=Math.cos(R.h[i]),s=Math.sin(R.h[i]),x=R.x[i]+c*l+(r()-.5)*4,z=R.z[i]-s*l+(r()-.5)*4,g=W.regionAt(x,z),roll=r(),sz=r(),an=r()*6.283;
@@ -171,11 +200,22 @@ function scatter(W,r){ // trees, rocks, buildings, lamps: {t,x,z,y,s,a}
     else{den=.1+clump*.15;t=roll<.8?'oak':'bush'}
     if(r()>den)continue;W.near(x,z,o,1);if(o.d<o.hw+(t==='bush'?3.5:5.5))continue;let hit=false;const k=Math.floor(x/16)+','+Math.floor(z/16);for(const e of grid.get(k)||[])if(e.w?Math.hypot(e.x-x,e.z-z)<e.R+2:Math.hypot(e.x-x,e.z-z)<2.6){hit=true;break}if(hit)continue;
     const y=W.terrain(x,z);if(y<1.5)continue;if(t==='pine'&&y>205)continue;
-    if(o.kind===1&&o.d<22)continue;const sc=t==='rock'?.5+sz*sz*2.2:t==='bush'?.6+sz*.8:.75+sz*.6,e={t,x,z,y:y-.15,s:sc,a:an,c:t==='bush'?0:t==='rock'?sc*.9:.38};P.push(e);if(e.c)put(x,z,e)}})}
+    if(o.kind===1&&o.d<22)continue;const sc=t==='rock'?.5+sz*sz*2.2:t==='bush'?.6+sz*.8:.75+sz*.6,e={t,x,z,y:y-.15,s:sc,a:an,c:t==='bush'?0:t==='rock'?sc*.9:.38};P.push(e);if(e.c)put(x,z,e)}});
+  // Further from the asphalt, clustered groves make the whole landscape readable from the aerial camera.
+  const max=W.island.max;
+  for(let gx=-max;gx<max;gx+=15)for(let gz=-max;gz<max;gz+=15){
+    const x=gx+r()*15,z=gz+r()*15,shore=W.shore(x,z);if(shore<8)continue;
+    const g=W.regionAt(x,z),cl=fbm(x/105,z/105,W.seed+83,3),dens=g==='forest'?.34:g==='alpine'?.20:g==='coast'?.17:g==='city'?.05:.06;
+    if(r()>dens*smooth(-.27,.26,cl))continue;W.near(x,z,o,3);if(o.d<70)continue;
+    const y=W.terrain(x,z);if(y<4||y>210)continue;const t=g==='coast'?'palm':g==='desert'?'cactus':g==='city'?'oak':r()<.8?'pine':'oak';
+    const k=Math.floor(x/16)+','+Math.floor(z/16);if((grid.get(k)||[]).length)continue;
+    const e={t,x,z,y:y-.15,s: .9+r()*.65,a:r()*6.283,c:.38};P.push(e);put(x,z,e);
+  }
+}
 
 // Traffic is a pure function of race time, so a course is identical for every driver and replay.
-function makeTraffic(W,r){const out=[],L=W.main.len;for(let s=190;s<L;s+=200+r()*260)out.push({s0:s,v:19+r()*7,lat:r()<.45?-2.1:-5.5,type:r()*3|0,c:r()*8|0});
-  for(let s=260;s<L+3600;s+=230+r()*300)out.push({s0:s,v:-(19+r()*7),lat:r()<.45?2.1:5.5,type:r()*3|0,c:r()*8|0});return out}
+function makeTraffic(W,r){const out=[],L=W.main.len;for(let s=220;s<L;s+=290+r()*350)out.push({s0:s,v:19+r()*7,lat:-2.65-r()*.35,type:r()*3|0,c:r()*8|0});
+  for(let s=280;s<L+3600;s+=300+r()*380)out.push({s0:s,v:-(19+r()*7),lat:2.65+r()*.35,type:r()*3|0,c:r()*8|0});return out}
 export function trafficS(W,c,t,loop){let s=c.s0+c.v*t;if(loop){const L=W.main.len;s=((s%L)+L)%L}return s}
 
 // ---------------------------------------------------------------- vehicle
@@ -248,7 +288,7 @@ export function place(W,c,s,lat=-2.1){Object.assign(c,{...newCar(W,c.id,clamp(s,
 
 // Stage AI, used for the pace ghost and automated tests.
 export function bot(W,c,traffic,skill=.9){if(W.spec.weather==='rain')skill*=.86;const v=Math.max(5,Math.hypot(c.vx,c.vz)),la=clamp(7+v*.55,8,46);let lane=-clamp(W.at(c.s+la*1.1).k*260,-3.4,3.4)*-1;
-  let best=1e9,pick=lane;for(let L=-5.7;L<=5.8;L+=1.14){let cost=Math.abs(L-lane)*.25+Math.abs(L-(c.aim??c.lat))*.5;for(const t of traffic||[]){const ds=t.s-c.s,cl=v-t.sv,ttc=ds/Math.max(1,cl);if(ds<-6||ds>260)continue;const g=Math.abs(t.lat-L);if(g<3.1&&(ttc<3.2||ds<12))cost+=(3.1-g)*(ttc<1?14:9)*(t.sv<0?1.4:1);if(ds<8&&Math.abs(t.lat-c.lat)<9&&(t.lat-c.lat)*(t.lat-L)<0)cost+=20}if(cost<best){best=cost;pick=L}}
+  let best=1e9,pick=lane;for(let L=-4.2;L<=4.25;L+=1.05){let cost=Math.abs(L-lane)*.25+Math.abs(L-(c.aim??c.lat))*.5;for(const t of traffic||[]){const ds=t.s-c.s,cl=v-t.sv,ttc=ds/Math.max(1,cl);if(ds<-6||ds>260)continue;const g=Math.abs(t.lat-L);if(g<3.1&&(ttc<3.2||ds<12))cost+=(3.1-g)*(ttc<1?14:9)*(t.sv<0?1.4:1);if(ds<8&&Math.abs(t.lat-c.lat)<9&&(t.lat-c.lat)*(t.lat-L)<0)cost+=20}if(cost<best){best=cost;pick=L}}
   c.aim=pick;lane=pick;const q=W.at(c.s+la,lane),e=wrap(Math.atan2(q.x-c.x,q.z-c.z)-c.yaw);let vt=1e9;for(const t of traffic||[]){const ds=t.s-c.s-5;if(ds>0&&ds<70&&Math.abs(t.lat-c.lat)<2.3)vt=Math.min(vt,Math.sqrt(Math.max(0,Math.max(t.sv,4)**2+16*Math.max(0,ds-3))))}const i=W.at(c.s).i;for(let j=0;j<32;j++){const n=Math.min(W.main.n-1,i+j);vt=Math.min(vt,Math.sqrt((W.vref[n]*skill)**2+2*8*j*STEP))}
   return{steer:clamp(e*3.2,-1,1),thr:v<vt-1?1:v<vt?.45:0,brake:v>vt+1.5?clamp((v-vt)/5,0,1):0,hb:0}}
 export function liveTraffic(W,t,out,near=null,loop=false,range=420){out.length=0;for(const c of W.traffic){const s=trafficS(W,c,t,loop);if(s<4||s>W.main.len-6)continue;if(near!=null&&Math.abs(s-near)>range)continue;const q=W.at(s,c.lat,{});out.push({ref:c,s,lat:c.lat,x:q.x,y:q.y,z:q.z,h:c.v<0?q.h+Math.PI:q.h,v:Math.abs(c.v),sv:c.v,bank:c.v<0?-q.bank:q.bank,grade:c.v<0?-q.grade:q.grade,k:q.k,type:c.type,c:c.c})}return out}
