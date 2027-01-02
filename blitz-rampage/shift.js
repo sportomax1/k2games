@@ -4,6 +4,7 @@ import { Intern, PLACES, POSTS, ROLES, TRY_SECS } from './roles.js';
 import { CREW, SETS, PHASE, PHASES, parse } from './staff.js';
 import { makeMini } from './minis.js';
 import * as V from './venue.js';
+import * as N from './nav.js';
 const { PI, abs, hypot, min, max, atan2, sin, cos } = Math, clamp = (v, a, b) => max(a, min(b, v));
 const SPAWN = { locker: [-13, -30, PI], bowl: [V.TUNNEL.x, V.TUNNEL.z + 3, 0], press: [67.8, 53, -PI / 2], lot: [72.4, 52, PI / 2] };
 const POSE = { rhythm: 'clap', talk: 'shout', match: 'ready', mash: 'flex', order: 'clipboard', count: 'clipboard', judge: 'crossed', sort: 'ready', spot: 'crossed', aim: 'ready', fill: 'tray', balance: 'tray', stop: 'ready', trace: 'clipboard', catch: 'ready', scrub: 'pole', dodge: 'ready' };
@@ -12,7 +13,7 @@ export const tasks = (who, length = 'all') => { const P = CREW[who].phases, l = 
 export const starsFor = (pts, n) => clamp(Math.floor(pts / (n * PAY) * 3 + .02), 0, 3);
 
 export class Shift extends Intern {
-  init() { const o = this.a.shift; this.who = o.who; this.C = CREW[o.who]; this.list = tasks(o.who, o.length); this.i = -1; this.yaw = 0; this.log = []; this.done = []; this.runs = 0; this.hop = 0; this.has = false; this.lv = 'bowl'; this.mini = null; this.auto = false; this.ph = null; this.places = new Set(); for (const b of this.list) { if (b.kind === 'job') this.a.posts?.(b.place); else for (const p of (b.place || 'sideline').split('>')) this.places.add(p); } this.step1(); }
+  init() { const o = this.a.shift; this.who = o.who; this.ride = null; this.C = CREW[o.who]; this.list = tasks(o.who, o.length); this.i = -1; this.yaw = 0; this.log = []; this.done = []; this.runs = 0; this.hop = 0; this.has = false; this.lv = 'bowl'; this.mini = null; this.auto = false; this.ph = null; this.places = new Set(); for (const b of this.list) { if (b.kind === 'job') this.a.posts?.(b.place); else for (const p of (b.place || 'sideline').split('>')) this.places.add(p); } this.step1(); }
   get uses() { return this.ph === 'h1' || this.ph === 'h2'; } set uses(v) { /* follows the phase */ }
   get now() { return this.list[this.i] || this.list.at(-1); }
   get par() { return this.list.length * PAY; } get stars() { return starsFor(this.pts, this.list.length); } get post() { return null; }
@@ -24,15 +25,10 @@ export class Shift extends Intern {
     this.a.task?.(b, this.i);
   }
   spawn(g) { // start each part of the day on the right floor, a short walk from the first task
-    let p = SPAWN[g.lv]; if (!p) { const u = V.unpath(g.x, g.z), o = { hall: 21, suite: 19.4, upper: 29.6 }[g.lv], t = u.t + 11 / V.around(o), q = V.path(t, o); p = [q[0], q[1], atan2(g.x - q[0], g.z - q[1])]; } this.lv = g.lv; Object.assign(this.me, { x: p[0], z: p[1], face: p[2], vx: 0, vz: 0 }); const w = V.wayTo(this.lv, this.me, g); this.me.face = this.yaw = atan2(w.x - p[0], w.z - p[1]); this.me.y = V.height(this.lv, p[0], p[1]); this.a.cut(); this.hop = .3;
-  }
-  steer() { // walk there on your own
-    const m = this.me, g = this.goal, no = { mx: 0, mz: 0, press: {}, down: {} }; if (this.here(g, 1.9)) return no;
-    if (g.lv !== this.lv) { if (this.gate && (this.lv === 'lot' || g.lv === 'lot')) return { ...no, press: { A: true } }; const d = V.door(this.lv, m, g); if (d.lift && this.lift) { const f = V.FLOORS, want = { lot: 'hall', locker: 'bowl' }[g.lv] || g.lv; if (want !== this.lv) return { ...no, press: { [f.indexOf(want) > f.indexOf(this.lv) ? 'A' : 'B']: true } }; } }
-    const w = this.way, a = atan2(w.x - m.x, w.z - m.z) - this.yaw, e = atan2(sin(a), cos(a)); return { ...no, mx: clamp(-e * 2, -1, 1), mz: abs(e) < .6 ? 1 : .15, turbo: true };
+    let p = SPAWN[g.lv]; if (!p) { const u = V.unpath(g.x, g.z), o = { hall: 21, suite: 19.4, upper: 29.6 }[g.lv], t = u.t + 11 / V.around(o), q = V.path(t, o); p = [q[0], q[1], atan2(g.x - q[0], g.z - q[1])]; } this.lv = g.lv; Object.assign(this.me, { x: p[0], z: p[1], face: p[2], vx: 0, vz: 0 }); const w = N.wayTo(this.lv, this.me, g, this.prof); this.me.face = this.yaw = atan2(w.x - p[0], w.z - p[1]); this.me.y = V.height(this.lv, p[0], p[1]); this.a.cut(); this.hop = .3;
   }
   tick(dt, i) {
-    if (this.fin) { this.me.vx = this.me.vz = 0; return; } if (this.wait > 0) { this.me.vx = this.me.vz = 0; if ((this.wait -= dt) <= 0) this.step1(); return; }
+    if (this.fin) { this.me.vx = this.me.vz = 0; return; } if (this.ride) { super.tick(dt, i); return; } if (this.wait > 0) { this.me.vx = this.me.vz = 0; if ((this.wait -= dt) <= 0) this.step1(); return; }
     const M = this.mini; if (M) { this.me.vx = this.me.vz = 0; if (!this.me.ad) this.me.anim = POSE[M.key]; M.step(dt, i); for (const e of M.ev.splice(0)) this.sound(e); if (M.done) this.finish(M.score); return; }
     if (i.press.Y) { this.auto = !this.auto; i.press.Y = false; } if (this.auto) { if (hypot(i.mx, i.mz) > .45) this.auto = false; else if (this.here(this.goal, 1.9)) i = { ...i, mx: 0, mz: 0 }; else i = this.steer(); } super.tick(dt, i);
   }
@@ -46,14 +42,13 @@ export class Shift extends Intern {
   helped(k, pts) { const q = clamp(pts / (ROLES[k].par * TRY_SECS / ROLES[k].secs), 0, 1); this.finish(q); return q; }
   played(q) { this.finish(q); }
   final() { if (this.fin || !this.uses || this.short) return; this.short = true; this.list = this.list.filter((b, j) => j <= this.i || b.ph === 'post'); if (this.wait <= 0) { this.list.splice(this.i, 1); this.i--; } this.mini = null; this.wait = .1; } // the match ended first: on to the last part of the day
-  get way() { return V.wayTo(this.lv, this.me, this.goal); }
   buttons() {
     if (this.fin || this.wait > 0) return {}; if (this.mini) return this.mini.buttons(); const o = super.buttons(), b = this.now; delete o.Y; if (this.here(this.goal)) { o.A = b.kind === 'bring' ? this.has ? 'HAND IT OVER' : 'PICK UP' : b.kind === 'job' ? 'START' : b.kind === 'play' ? 'TAKE THE FIELD' : 'START'; delete o.B; } else o.Y = this.auto ? 'STOP' : 'AUTO WALK'; return o;
   }
   marks() {
-    if (this.fin || this.mini || this.wait > 0) return []; const g = this.goal, b = this.now, d = { lv: this.lv, ...V.door(this.lv, this.me, g) }, w = V.wayTo(this.lv, this.me, g), tag = (p, t) => [{ id: 'go', x: p.x, y: V.height(this.lv, p.x, p.z) + 2.9, z: p.z, html: `<span class="mk far">${t}</span>` }];
-    if (g.lv === this.lv) return tag(g, b.kind === 'bring' ? this.has ? b.title + ' here' : 'Get ' + b.title.toLowerCase() : b.title); return this.lv !== 'hall' && this.lv !== 'suite' || hypot(w.x - d.x, w.z - d.z) < 9 ? tag(d, d.lift ? 'Elevator' : d.gate ? this.lv === 'lot' ? 'Main gate' : 'Parking lot' : this.lv === 'bowl' && d.k === undefined ? 'Locker room' : this.lv === 'hall' ? 'To the field' : d.k !== undefined ? 'Concourse' : 'Tunnel') : [];
+    if (this.fin || this.mini || this.wait > 0) return []; if (this.ride) return []; const g = this.goal, b = this.now, d = this.door, w = V.local(this.lv, this.me, d), tag = (p, t) => [{ id: 'go', x: p.x, y: V.height(this.lv, p.x, p.z) + 2.9, z: p.z, html: `<span class="mk far">${t}</span>` }];
+    if (!d.L) return tag(g, b.kind === 'bring' ? this.has ? b.title + ' here' : 'Get ' + b.title.toLowerCase() : b.title); return this.lv !== 'hall' && this.lv !== 'suite' || hypot(w.x - d.x, w.z - d.z) < 9 ? tag(d, N.label(d, this.lv)) : [];
   }
-  hint() { if (this.mini) return this.mini.hint(); if (this.fin || this.wait > 0) return ''; const b = this.now, g = this.goal; return `${b.title}${b.kind === 'bring' ? this.has ? ': deliver' : ': pick up' : ''} · ${g.name}${g.lv === this.lv ? '' : ', ' + V.LEVEL[g.lv].toLowerCase()}`; }
+  hint() { if (this.mini) return this.mini.hint(); if (this.fin || this.wait > 0) return ''; const b = this.now, g = this.goal; const d = this.ride ? {} : this.door; return `${b.title}${b.kind === 'bring' ? this.has ? ': deliver' : ': pick up' : ''} · ${g.name}${g.lv === this.lv ? '' : ', ' + V.LEVEL[g.lv].toLowerCase()}${d.L ? ' · ' + N.says(d, this.lv) : ''}`; }
   get title() { return PHASE[this.ph]; }
 }
