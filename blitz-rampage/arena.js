@@ -1,10 +1,9 @@
 // The stadium kit: small modular pieces (tunnel, stairs, exits, suites, trusses, speakers, flags, cable camera)
 // repeated around the bowl, plus floodlight beams with drifting haze. Everything hangs off world.root.
 import * as T from '../vendor/three-r170.module.min.js';
-import { path } from './roles.js';
+import { path, TUNNEL, inTunnel } from './venue.js';
 const { PI, sin, cos, abs, min, max } = Math, FONT = '"Arial Black",Impact,"Helvetica Neue",Arial,sans-serif', V3 = T.Vector3;
-export const TUNNEL = { x: -13, z: -16, w: 6.4, h: 3.9, d: 11 }; // mouth of the home tunnel, behind the near end zone
-export const inTunnel = (x, y, z) => z < TUNNEL.z + 1.2 && z > TUNNEL.z - TUNNEL.d && abs(x - TUNNEL.x) < TUNNEL.w / 2 + 1.1 && y < TUNNEL.h + 1.6;
+export { TUNNEL, inTunnel };
 const EXITS = 20, exitAt = i => (i + .5) / EXITS;
 export const atExit = (t, row) => { const d = abs((t * EXITS % 1) - .5) / EXITS * 355; return row >= 7 && row <= 10 && d < 1.7; };
 export function merge(list) { // [geometry, colour] pairs into one vertex-coloured mesh
@@ -36,7 +35,7 @@ export class Arena {
     const n = 72, t = tex(1024, 64, (g, w, h) => { g.fillStyle = '#0b1218'; g.fillRect(0, 0, w, h); for (let i = 0; i < 24; i++) { const x = i * w / 24, k = Math.random(), gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, k < .8 ? '#ffe2b0' : '#26323b'); gr.addColorStop(1, k < .8 ? '#8f6a3c' : '#141c22'); g.fillStyle = gr; g.fillRect(x + 2, 5, w / 24 - 4, h - 12); g.fillStyle = '#11161b'; for (let j = 0; j < 4; j++) { const px = x + 5 + Math.random() * (w / 24 - 12), ph = 14 + Math.random() * 14; g.fillRect(px, h - 7 - ph, 6, ph); g.beginPath(); g.arc(px + 3, h - 9 - ph, 3.4, 0, 7); g.fill(); } } }); t.wrapS = T.RepeatWrapping;
     const P = [], U = [], N = [], I = []; for (let i = 0; i <= 120; i++) for (const y of [9.55, 11.3]) { const [x, z, a] = path(i / 120, 16.2); P.push(x, y, z); N.push(-cos(a), 0, -sin(a)); U.push(i / 120 * 6, y > 10 ? 1 : 0); } for (let i = 0; i < 120; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I);
     this.glass = new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: .6, roughness: .12, metalness: .2, side: T.DoubleSide }); this.root.add(new T.Mesh(g, this.glass)); this.put(merge([[box(.18, 2, .3, 0, 0, 0), '#5a6972']]), this.steel, this.ring(n, 16.15, 10.4));
-    const pb = new T.Group(), body = merge([[box(5, 4.4, 46, 1.6, 2.2, 0), '#39464f'], [box(6.4, .35, 48, 1.1, 4.6, 0), '#c9d2d8'], ...Array.from({ length: 11 }, (_, i) => [box(.25, 3.6, .25, -1, 2.2, -22.5 + i * 4.5), '#8996a0'])]); pb.add(new T.Mesh(body, this.con)); const win = new T.Mesh(new T.PlaneGeometry(45, 2.5), this.glass); win.rotation.y = -PI / 2; win.position.set(-.95, 2.4, 0); pb.add(win); pb.position.set(63.2, 29.6, 50); this.root.add(pb);
+    const pb = new T.Group(), body = merge([[box(5, 4.4, 46, 1.6, 2.2, 0), '#39464f'], [box(6.4, .35, 48, 1.1, 4.6, 0), '#c9d2d8'], ...Array.from({ length: 11 }, (_, i) => [box(.25, 3.6, .25, -1, 2.2, -22.5 + i * 4.5), '#8996a0'])]); pb.add(new T.Mesh(body, this.con)); const win = new T.Mesh(new T.PlaneGeometry(45, 2.5), this.glass); win.rotation.y = -PI / 2; win.position.set(-.95, 2.4, 0); pb.add(win); pb.position.set(63.2, 29.6, 50); this.pb = pb; this.root.add(pb);
   }
   roof() { // trusses, light bars and speaker stacks under the canopy
     const tr = []; for (let i = 0; i < 5; i++) { const z = 9.2 - i * 1.84, y = i * -.44, z2 = z - 1.84, y2 = y - .44; tr.push([bar([0, y, z], [0, y2, z2], .09), '#b8c4cc'], [bar([0, y - 1.1 + i * .05, z], [0, y2 - 1.05 + i * .05, z2], .07), '#b8c4cc'], [bar([0, y, z], [0, y2 - 1.05 + i * .05, z2], .05), '#94a2ab'], [bar([0, y, z], [0, y - 1.1 + i * .05, z], .05), '#94a2ab']); } const n = this.lv ? 48 : 24; this.put(merge(tr), this.steel, this.ring(n, 30.2, 30.9));

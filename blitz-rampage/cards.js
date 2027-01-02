@@ -1,8 +1,9 @@
 // Sideline picture boards. Each play has a picture; one board shows the real call and the others are decoys.
+import { ICON } from './playart.js';
 import * as T from '../vendor/three-r170.module.min.js';
 import { Athlete, jobKit } from './athlete.js';
 import { OFF } from './data.js';
-export const ICON = { off: ['🐂', '🔨', '🔄', '🦒', '🧹', '🎨', '📖', '🚀', '🔱', '🚦', '🎈', '🎩', '🍕', '🎣', '🏒', '🍔', '🏁', '🌊', '💪', '🎬', '📮', '🙏'], def: ['🎯', '🔒', '🔍', '🦈', '🌂', '⛺', '🍀', '🚧', '🌋', '🦅', '💣', '🏰'] };
+export { ICON };
 const DECOY = ['🐔', '🦖', '🍩', '🤡', '👽', '🎸', '🧀', '🐙', '🌮', '🚁', '👑', '🦄', '🍉', '🐝', '👻', '🎲'], BG = ['#f4c531', '#e4473a', '#2f7fd6', '#35a35b', '#f2f2ee', '#8a55c4', '#f08a2c', '#14181d'], pick = a => a[Math.floor(Math.random() * a.length)], FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 export class Boards {
   constructor(scene, mat, level) { this.scene = scene; this.mat = mat; this.n = [[1, 1], [2, 1], [3, 2]][level]; this.list = []; this.geo = new T.BoxGeometry(2.3, 1.7, .05); this.edge = new T.MeshStandardMaterial({ color: '#22282d', roughness: .8 }); this.a = new T.Vector3(); this.b = new T.Vector3(); this.key = ''; }

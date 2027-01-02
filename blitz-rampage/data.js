@@ -64,19 +64,25 @@ export const HALF_W = 26.667;
 // 22 starters: offence 0-10, defence 11-21. 7-a-side uses a subset of the same roster.
 export const SLOTS = ['QB', 'R', 'X', 'Z', 'Y', 'T', 'C', 'LG', 'RG', 'LT', 'RT', 'LE', 'RE', 'DT', 'NT', 'ML', 'WL', 'SL', 'LC', 'RC', 'FS', 'SS'];
 const ROLE = { QB: 'QB', R: 'RB', X: 'WR', Z: 'WR', Y: 'WR', T: 'TE', C: 'OL', LG: 'OL', RG: 'OL', LT: 'OL', RT: 'OL', LE: 'DL', RE: 'DL', DT: 'DL', NT: 'DL', ML: 'LB', WL: 'LB', SL: 'LB', LC: 'CB', RC: 'CB', FS: 'S', SS: 'S' };
-const NUMS = [12, 24, 81, 17, 88, 85, 61, 67, 64, 72, 78, 91, 95, 98, 93, 52, 56, 54, 22, 31, 33, 29];
+// Numbers a position really wears, in the order a programme hands them out. Nobody shares one.
+const run = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), NUMBERS = { QB: run(1, 19), RB: [...run(20, 39), ...run(1, 9)], WR: [...run(80, 89), ...run(10, 19), ...run(1, 9)], TE: [...run(80, 89), ...run(40, 49)], C: run(50, 69), G: run(60, 79), T: run(70, 79), DE: run(90, 99), DT: [...run(90, 99), ...run(70, 79)], LB: [...run(50, 59), ...run(40, 49)], CB: run(20, 39), S: run(20, 49) };
+const WEARS = { QB: 'QB', R: 'RB', X: 'WR', Z: 'WR', Y: 'WR', T: 'TE', C: 'C', LG: 'G', RG: 'G', LT: 'T', RT: 'T', LE: 'DE', RE: 'DE', DT: 'DT', NT: 'DT', ML: 'LB', WL: 'LB', SL: 'LB', LC: 'CB', RC: 'CB', FS: 'S', SS: 'S' };
+export const wears = slot => NUMBERS[WEARS[slot]];
+function numbers(stars, i) { // stars pick first and keep their own number when it suits the position
+  const used = new Set(), out = {}, give = (slot, want, k) => { const l = wears(slot), main = l.slice(0, 20); let n = l.includes(want) && !used.has(want) ? want : main[k % main.length]; while (used.has(n)) n = l[(l.indexOf(n) + 1) % l.length]; used.add(n); out[slot] = n; };
+  for (const s of SLOTS) if (stars[s]) give(s, stars[s].num, stars[s].num * 7 + i); SLOTS.forEach((s, j) => { if (!stars[s]) give(s, -1, i * 7 + j * 5); }); return out;
+}
 export const LINEUP = {
   7: { off: ['QB', 'R', 'X', 'Z', 'Y', 'LG', 'RG'], def: ['LE', 'RE', 'ML', 'WL', 'LC', 'RC', 'FS'] },
   11: { off: ['QB', 'R', 'X', 'Z', 'Y', 'T', 'C', 'LG', 'RG', 'LT', 'RT'], def: ['LE', 'RE', 'DT', 'NT', 'ML', 'WL', 'SL', 'LC', 'RC', 'FS', 'SS'] },
 };
 function roster(t, i) {
-  const stars = Object.fromEntries(t[6].split(',').map(e => { const [slot, name, num, skin] = e.split(':'); return [slot, { name, num: +num, skin: +skin }]; })), used = new Set(Object.values(stars).map(s => s.num));
+  const stars = Object.fromEntries(t[6].split(',').map(e => { const [slot, name, num, skin] = e.split(':'); return [slot, { name, num: +num, skin: +skin }]; })), nums = numbers(stars, i);
   return SLOTS.map((slot, j) => {
     const role = ROLE[slot], star = stars[slot], base = star ? Math.max(t[5], 88) + 4 : t[5] + (i * 37 + j * 17 + 11) % 13 - 6;
-    let num = star ? star.num : (NUMS[j] + (i * 7 + j * 3) % 5) % 100; if (!star) while (used.has(num)) num = (num + 1) % 100; used.add(num);
     const v = n => clamp(base + n, 55, 99), is = (...r) => r.includes(role);
     return {
-      id: j, slot, role, num, star: !!star, name: star?.name || first[(i * 3 + j * 7) % 32] + ' ' + last[(i * 9 + j * 3 + 5) % 32], ovr: v(0),
+      id: j, slot, role, num: nums[slot], star: !!star, name: star?.name || first[(i * 3 + j * 7) % 32] + ' ' + last[(i * 9 + j * 3 + 5) % 32], ovr: v(0),
       speed: v(is('WR', 'CB') ? 9 : is('RB', 'S') ? 7 : is('OL', 'DL') ? -14 : is('LB', 'TE') ? -1 : -3),
       strength: v(is('OL', 'DL') ? 8 : is('LB', 'TE') ? 3 : -6), agility: v(is('RB', 'WR', 'CB') ? 7 : is('OL', 'DL') ? -12 : 0),
       throwing: v(is('QB') ? 8 : -18), catching: v(is('WR') ? 8 : is('TE', 'RB') ? 3 : is('CB', 'S') ? -4 : -18), carrying: v(is('RB') ? 8 : is('WR', 'TE') ? 0 : -6),

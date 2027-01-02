@@ -19,3 +19,5 @@ export function drawPlay(cv, i, isDef, mode, flip) {
   if (p.path) arrow([f[p.qb ? 'QB' : 'R'], ...abs(p.path)], G); if (p.give) arrow([f[mesh], ...abs(p.give)], G); if (p.keep) arrow([f.QB, ...abs(p.keep)], '#ff7d5a'); if (p.pitch && p.keep) { const e = p.keep.at(-1); arrow([f[p.pitch], [m * (e[0] + 5), e[1] - 5], [m * (e[0] + 6), e[1] + 4]], '#7fe0a0', 1); }
   for (const s in f) dot(...f[s], s === 'QB' ? '#ff7d5a' : s === 'R' ? '#7fe0a0' : ['X', 'Z', 'Y', 'T'].includes(s) ? '#fff' : '#9fb0bd');
 }
+// the picture on each play's sideline card, in playbook order
+export const ICON = { off: ['🐂', '🔨', '🔄', '🦒', '🧹', '🎨', '📖', '🚀', '🔱', '🚦', '🎈', '🎩', '🍕', '🎣', '🏒', '🍔', '🏁', '🌊', '💪', '🎬', '📮', '🙏'], def: ['🎯', '🔒', '🔍', '🦈', '🌂', '⛺', '🍀', '🚧', '🌋', '🦅', '💣', '🏰'] };
