@@ -1,7 +1,7 @@
 // node tests/blitz-rampage-jobs.test.mjs [job]   plays every game day job with a bot that works and one that stands still
 import assert from 'node:assert/strict';
 import { Sim } from '../blitz-rampage/sim.js';
-import { ROLES, LIVE, dayPlan, makeJob, stars, FOOD, SECS, PLACES, POSTS, ERRANDS } from '../blitz-rampage/roles.js';
+import { ROLES, LIVE, makeJob, stars, FOOD, SECS, PLACES, POSTS, ERRANDS } from '../blitz-rampage/roles.js';
 import * as V from '../blitz-rampage/venue.js';
 const dt = 1 / 60, K = ['X', 'A', 'B', 'Y'], D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const BOT = { // what a decent player does; `p` presses, returns the stick
@@ -29,7 +29,7 @@ T.stadium = () => { // the intern can really walk from anywhere to anywhere, and
   const all = [...Object.values(PLACES), ...Object.values(POSTS)], stuck = []; for (const p of all) { const q = V.walkTo(p.lv, p.x, p.z, p.x, p.z); assert.ok(Math.hypot(q[0] - p.x, q[1] - p.z) < .6, 'somebody stands inside a wall: ' + JSON.stringify(p)); } assert.deepEqual(Object.keys(POSTS).sort(), Object.keys(ROLES).filter(k => k !== 'intern').sort()); for (const e of ERRANDS) assert.ok(PLACES[e[1]] && PLACES[e[2]] && e[1] !== e[2]);
   const cars = []; for (let r = 0; r < 6; r++) for (let i = 0; i < 26; i++) { const x = 76 + r * 11.5, z = 51.65 + (i - 13) * 3.3; if (!(x > 100 && x < 124 && Math.abs(z - 50) < 13) && !V.inLane(z)) cars.push([x, z]); } // a full car park
   for (const a of all) for (const b of all) { if (a === b) continue; let m = { ...a }, lv = a.lv, t = 0; const ok = () => lv === b.lv && Math.hypot(m.x - b.x, m.z - b.z) < 2; while (t < 90 && !ok()) { t += 1 / 30; if (lv !== b.lv) { const d = V.door(lv, m, b), close = Math.hypot(d.x - m.x, d.z - m.z) < 1.9; if (d.lift && close) { const f = V.FLOORS, w = { lot: 'hall', locker: 'bowl' }[b.lv] || b.lv, n = Math.sign(f.indexOf(w) - f.indexOf(lv)) || 1; m = V.ride(lv, d.i, n); lv = m.lv; t++; continue; } if (d.gate && close) { lv = lv === 'lot' ? 'hall' : 'lot'; m = { ...V.GATE[lv] }; t++; continue; } } const w = V.wayTo(lv, m, b), l = Math.hypot(w.x - m.x, w.z - m.z) || 1, s = Math.min(l, .3), [x, z] = V.walkTo(lv, m.x, m.z, m.x + (w.x - m.x) / l * s, m.z + (w.z - m.z) / l * s, cars); m.x = x; m.z = z; assert.ok(Number.isFinite(V.height(lv, x, z))); const d = V.through(lv, x, z); if (d) { m = d; lv = d.lv; } } if (!ok()) stuck.push([a.lv, b.lv, m.x | 0, m.z | 0].join()); }
-  assert.deepEqual(stuck.slice(0, 5), [], 'the arrow leads nowhere');
+  assert.deepEqual([...new Set(stuck)].slice(0, 12), [], 'the arrow leads nowhere');
 };
-T.plan = () => { for (let i = 0; i < 50; i++) { const p = dayPlan(); assert.equal(p.length, 4); assert.equal(new Set(p).size, 4); assert.equal(p[0], 'tailgate'); assert.equal(p[2], 'band'); assert.ok(p.every(k => ROLES[k])); } assert.ok(LIVE.every(k => ROLES[k])); assert.equal(Object.keys(FOOD).length, 4); assert.ok(SECS > 4); };
+T.plan = () => { assert.ok(LIVE.every(k => ROLES[k])); assert.equal(Object.keys(FOOD).length, 4); assert.ok(SECS > 4); };
 for (const [n, f] of Object.entries(T).filter(([n]) => !only || n === only)) try { f(); console.log('ok  ', n); } catch (e) { bad++; console.log('FAIL', n, e.message.split('\n')[0], (e.stack.match(/(test\.mjs|roles\.js|sim\.js):\d+:\d+/) || [''])[0]); } process.exit(bad ? 1 : 0);

@@ -24,7 +24,6 @@ export const ROLES = {
 };
 export const stars = (k, pts) => clamp(Math.floor(pts / ROLES[k].par * 3), 0, 3);
 export const LIVE = ['coach', 'referee', 'chains', 'grounds', 'mascot', 'cannon', 'vendor', 'photo', 'director', 'intern'];
-export const dayPlan = (rnd = Math.random) => { const l = [...LIVE], one = () => l.splice(Math.floor(rnd() * l.length), 1)[0]; return ['tailgate', one(), 'band', one()]; };
 const KEYS = ['X', 'A', 'B', 'Y'];
 
 class Job { // shared by every shift: score, streak, clock and a stand-up or fall for whoever is on their feet
@@ -231,6 +230,11 @@ export const PLACES = { // who wants something and where they stand
   gear: { name: 'Equipment room', lv: 'locker', x: -19.5, z: -37.5 }, train: { name: 'Training table', lv: 'locker', x: -6.5, z: -37.5 }, bench: { name: 'Home bench', lv: 'bowl', x: -28.3, z: 44 }, away: { name: 'Visitors’ bench', lv: 'bowl', x: 28.3, z: 56 }, balls: { name: 'Ball crew', lv: 'bowl', x: 28.6, z: 84 }, tv: { name: 'Sideline reporter', lv: 'bowl', x: -28.8, z: 82 }, net: { name: 'Kicking net', lv: 'bowl', x: 28.8, z: 18 },
   guest: { name: 'Guest services', ...at('hall', .3, 24.4) }, food: { name: 'Snack stand', ...at('hall', .69, 24.4) }, shop: { name: 'Team store', ...at('hall', .955, 24.4) }, owner: { name: 'Owner’s suite', ...at('suite', .645, 18.6) }, scouts: { name: 'Scouts’ suite', ...at('suite', .14, 18.6) }, radio: { name: 'Radio booth', lv: 'press', x: 64.6, z: 34 }, booth: { name: 'Coaches’ booth', lv: 'press', x: 64.6, z: 66 }, camera: { name: 'Camera deck', ...at('upper', V.aisleT(22), 22.7) },
   students: { name: 'Student section', ...row(13, 4) }, fan: { name: 'Section ' + V.section(23), ...row(23, 5) }, gate: { name: 'Main gate', lv: 'lot', x: 71.5, z: 56 }, tent: { name: 'Tailgate tent', lv: 'lot', x: 106.4, z: 56 },
+  // workplaces for the other roles
+  bar: { name: 'Drinks bar', ...at('hall', .76, 24.4) }, closet: { name: 'Supply closet', ...at('hall', .42, 24.4) }, boiler: { name: 'Control room', ...at('hall', .52, 24.4) }, hall2: { name: 'Concourse floor', ...at('hall', .84, 21.6) }, office: { name: 'Front office', ...at('suite', .35, 18.6) },
+  window: { name: 'Ticket window', lv: 'lot', x: 71.5, z: 66 }, check: { name: 'Bag check', lv: 'lot', x: 71.5, z: 46 }, dock: { name: 'Loading dock', lv: 'lot', x: 71.5, z: 30 }, ramp: { name: 'Parking lanes', lv: 'lot', x: 102, z: 62 }, control: { name: 'TV control', lv: 'press', x: 64.6, z: 50 }, replay: { name: 'Replay booth', lv: 'press', x: 64.6, z: 42 }, stats: { name: 'Stats desk', lv: 'press', x: 64.6, z: 30 }, screen: { name: 'Big board desk', lv: 'press', x: 64.6, z: 58 }, media: { name: 'Media desk', lv: 'press', x: 67.6, z: 70 },
+  locker: { name: 'Locker room', lv: 'locker', x: -13, z: -32 }, board: { name: 'Whiteboard', lv: 'locker', x: -13, z: -37.6 }, podium: { name: 'Press podium', lv: 'locker', x: -20, z: -31 }, laundry: { name: 'Laundry', lv: 'locker', x: -5.5, z: -31.5 },
+  mouth: { name: 'Tunnel mouth', lv: 'bowl', x: -13, z: -13 }, mid: { name: 'Midfield', lv: 'bowl', x: 0, z: 50 }, mic: { name: 'Anthem microphone', lv: 'bowl', x: 0, z: 44 }, endzone: { name: 'End zone', lv: 'bowl', x: 0, z: 105 }, sideline: { name: 'Sideline', lv: 'bowl', x: -28.3, z: 62 }, clock: { name: 'Scorer’s table', lv: 'bowl', x: 28.4, z: 31 }, cheer: { name: 'Cheer squad', lv: 'bowl', x: -28.4, z: 14 }, dj: { name: 'DJ booth', lv: 'bowl', x: 14, z: -14 }, stage: { name: 'Band stand', lv: 'bowl', x: 6, z: 113 }, shed: { name: 'Grounds shed', lv: 'bowl', x: -18, z: 112 }, kids: { name: 'Autograph line', lv: 'bowl', x: 28.6, z: 98 }, seat: { name: 'Your seat', ...row(29, 5) },
 };
 export const ERRANDS = [ // what, from, to, and what they say when it lands
   ['Ice bags', 'train', 'bench', 'That ankle feels better already'], ['Spare helmet', 'gear', 'bench', 'Just in time for the next drive'], ['Play sheets', 'booth', 'bench', 'Coach finally has the right page'], ['Headset batteries', 'bench', 'booth', 'Loud and clear upstairs'], ['Dry footballs', 'gear', 'balls', 'The officials approve'], ['Kicking tee', 'gear', 'net', 'The kicker nods. That is a lot from a kicker'], ['Stat sheets', 'radio', 'scouts', 'They only wanted the 40 times'], ['Nachos', 'food', 'owner', 'The owner says keep the change. There is none'],
@@ -240,7 +244,8 @@ export const POSTS = { // where each job is done, so you can walk up and take it
   coach: { lv: 'bowl', x: -28.2, z: 52 }, referee: { lv: 'bowl', x: -27.9, z: 70 }, chains: { lv: 'bowl', x: -28.6, z: 30 }, grounds: { lv: 'bowl', x: 20, z: 113 }, mascot: { lv: 'bowl', x: 9, z: -14 }, cannon: { lv: 'bowl', x: -8, z: 114 }, photo: { lv: 'bowl', x: 28.4, z: 72 }, vendor: { ...at('hall', .62, 19.5) }, tailgate: { lv: 'lot', x: 106.6, z: 47 }, director: { lv: 'press', x: 64.6, z: 50 }, band: { lv: 'bowl', x: -5, z: -14 },
 };
 const TRY = 40; // seconds on a borrowed job
-class Intern extends Job {
+export const TRY_SECS = TRY;
+export class Intern extends Job {
   init() { Object.assign(this.me, { x: V.TUNNEL.x, z: -21, face: 0 }); this.lv = 'bowl'; this.yaw = 0; this.log = []; this.done = []; this.runs = 0; this.from = null; this.item = null; this.ppl = 0; this.hop = 0; this.next(); }
   get indoors() { return V.indoors(this.lv, this.me.z); }
   hops(a, b) { const o = { locker: 0, bowl: 1, hall: 2, lot: 3, suite: 3, upper: 4, press: 5 }; return a.lv === b.lv ? hypot(a.x - b.x, a.z - b.z) / 60 : abs(o[a.lv] - o[b.lv]) + .6; }
@@ -256,8 +261,11 @@ class Intern extends Job {
     const m = this.me, s = this.a.sim; this.hop = max(0, this.hop - dt); this.yaw -= i.mx * dt * (i.mz < -.3 ? 2.6 : 1.9); const h = this.yaw, sn = sin(h), cs = cos(h), x0 = m.x, z0 = m.z, up = this.lv === 'bowl' && V.unpath(m.x, m.z).off > -.6 && !V.indoors('bowl', m.z) || this.lv === 'upper' && V.unpath(m.x, m.z).off < 29;
     this.walk({ mx: sn * i.mz - cs * i.mx, mz: cs * i.mz + sn * i.mx, turbo: i.turbo }, dt, up ? 6 : 9.5); [m.x, m.z] = V.walkTo(this.lv, x0, z0, m.x, m.z, this.cars); m.y = V.height(this.lv, m.x, m.z); const sp = hypot(m.x - x0, m.z - z0) / dt; if (sp < hypot(m.vx, m.vz) * .5) { m.vx *= .6; m.vz *= .6; }
     const d = this.hop ? null : V.through(this.lv, m.x, m.z); if (d) { const was = this.lv; this.put(d); this.a.note(V.LEVEL[this.lv] + (this.lv === 'hall' && was === 'bowl' ? ', section ' + V.section(V.aisleOf(V.unpath(m.x, m.z).t)) : ''), 1); }
-    if (this.lv === 'bowl' && !this.down && s.phase === 'live' && abs(m.x) < W && m.z > -10 && m.z < 110) for (const p of [...s.off, ...s.def]) { const q = this.a.at(p); if (hypot(q.x - m.x, q.z - m.z) < 1.05 && hypot(p.vx, p.vz) > 3) { this.pose('fall', 1.1); this.miss('Interns stay off the field during plays', 60); this.a.shake(.4); this.a.puff(m); break; } }
-    if (this.down || this.hop) return; const g = this.lift;
+    if (this.uses && !this.auto && this.lv === 'bowl' && !this.down && s.phase === 'live' && abs(m.x) < W && m.z > -10 && m.z < 110) for (const p of [...s.off, ...s.def]) { const q = this.a.at(p); if (hypot(q.x - m.x, q.z - m.z) < 1.05 && hypot(p.vx, p.vz) > 3) { this.pose('fall', 1.1); this.miss('Interns stay off the field during plays', 60); this.a.shake(.4); this.a.puff(m); break; } }
+    if (!this.down && !this.hop) this.act(i);
+  }
+  act(i) {
+    const m = this.me, g = this.lift;
     if (i.press.A) { if (this.here(this.goal)) this.hand(); else if (this.post) this.a.help(this.post, TRY); else if (this.gate) { const o = this.lv === 'lot' ? 'hall' : 'lot', q = V.GATE[o]; if (o === 'lot') this.put({ lv: o, x: q.x + 2.2, z: q.z, face: PI / 2 }); else { const u = V.unpath(q.x, q.z), p = path(u.t, 23); this.put({ lv: o, x: p[0], z: p[1], face: Math.atan2(-cos(p[2]), -sin(p[2])) }); } this.a.sfx('ok'); this.a.note(V.LEVEL[o], 1); } else if (g) this.go(1); }
     else if (i.press.B && g) this.go(-1); else if (i.press.X && !m.ad) { this.pose('celebrate', 1.3); this.a.excite(.5); if (this.lv === 'bowl' && V.unpath(m.x, m.z).off > -4 && this.t - (this.wv ?? -20) > 15) { this.wv = this.t; this.win(20, 'The section waves back'); } } else if (i.press.Y) { this.done.push(this.er[0]); this.run = 0; this.next(); this.a.note('New errand', 1); }
   }

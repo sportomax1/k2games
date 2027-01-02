@@ -1,12 +1,23 @@
 // Blitz Rampage rules, physics and AI. Pure logic: no DOM, no rendering, runs in Node for tests.
 // The offence always attacks +z (own goal z=0, target goal z=100). x is sideline to sideline.
-import { teams, LINEUP, OFF, DEF, HALF_W, formation, route } from './data.js';
+import { teams, LINEUP, OFF, DEF, HALF_W, formation, route, fits } from './data.js';
 // Where the game is played. Short fields stay centred on z = 50, so turning the field round works the same everywhere.
 export const VENUES = {
   open: { n: 'Open stadium', g0: 0, w: HALF_W, ez: 10, post: 3.08, bar: 3.33, punts: true, kicks: true },
   dome: { n: 'Dome', g0: 0, w: HALF_W, ez: 10, post: 3.08, bar: 3.33, punts: true, kicks: true, roof: true },
-  arena: { n: 'Indoor arena', g0: 25, w: 14.6, ez: 8, post: 1.55, bar: 5, kicks: true, roof: true, walls: true, net: true, only: 7 },
-  street: { n: 'Street lot', g0: 20, w: 19, ez: 7, post: 3.08, bar: 3.33, walls: true, cars: true, only: 7 },
+  arena: { n: 'Indoor arena', g0: 25, w: 14.6, ez: 8, post: 1.55, bar: 5, kicks: true, roof: true, walls: true, net: true, only: true },
+  street: { n: 'Street lot', g0: 20, w: 19, ez: 7, post: 3.08, bar: 3.33, walls: true, cars: true, only: true },
+  school: { n: 'School field', g0: 10, w: 20, ez: 10, post: 3.89, bar: 3.33, punts: true, kicks: true, only: true },
+};
+// The games on offer: field length and width in yards, players a side, yards for a first down and where each is played.
+export const FORMATS = {
+  sim: { n: 'Simulation', like: 'Full-size football', icon: '🏟️', len: 100, wide: '53⅓', w: HALF_W, size: 11, style: 'normal', toGo: 10, at: ['open', 'dome'] },
+  street: { n: 'Street', like: 'Parking lot, no flags', icon: '🚧', len: 60, wide: '30', w: 15, size: 7, style: 'blitz', toGo: 20, at: ['street'], ez: 7 },
+  arcade: { n: 'Arcade Blitz', like: 'Absurd hits, power-ups', icon: '💥', len: 100, wide: '53⅓', w: HALF_W, size: 7, style: 'blitz', toGo: 30, at: ['open', 'dome'] },
+  arena: { n: 'Arena', like: 'Walls and rebound nets', icon: '🥅', len: 50, wide: '28⅓', w: 14.167, size: 8, style: 'normal', toGo: 10, at: ['arena'], ez: 8 },
+  hs8: { n: 'High school 8-man', like: 'Friday night lights', icon: '🏫', len: 80, wide: '40', w: 20, size: 8, style: 'normal', toGo: 10, at: ['school', 'open', 'dome'] },
+  hs6: { n: 'High school 6-man', like: '15 to go, kicks count double', icon: '🎒', len: 80, wide: '40', w: 20, size: 6, style: 'normal', toGo: 15, at: ['school', 'open', 'dome'], fg: 4, pat: [2, 1] },
+  five: { n: '5-man', like: 'Small field, no kicking', icon: '✋', len: 50, wide: '25', w: 12.5, size: 5, style: 'normal', toGo: 10, at: ['school', 'open', 'dome'], ez: 7, rules: { kicks: false, punts: false } },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -28,12 +39,12 @@ export const PARTY = { // captured dances and flips, with who joins in
   chicken: { lead: 'mc_chicken', len: 5.1, form: 'line' }, salsa: { lead: 'mc_salsa', len: 4.7, form: 'line' }, charleston: { lead: 'mc_charleston', len: 3, form: 'line' }, hops: { lead: 'mc_hops', len: 5.4, form: 'line', open: 'flex' }, happy: { lead: 'mc_happy', len: 4.8, form: 'ring' }, kazatsky: { lead: 'mc_kazatsky', len: 6, form: 'ring' }, breakdance: { lead: 'mc_breakdance', len: 4.2, form: 'ring', open: 'flex' }, backflip: { lead: 'mc_backflip', len: 1.4, form: 'ring' }, sideflip: { lead: 'mc_sideflip', len: 1.4, form: 'ring', open: 'flex' }, bowling: { lead: 'bowl', len: 2.4, form: 'pins', open: 'flex' } };
 export class Sim {
   constructor(o) {
-    this.venue = VENUES[o.venue] ? o.venue : 'open'; if (this.venue === 'street' && o.variant === 'kicks') this.venue = 'open'; const V = this.V = VENUES[this.venue]; this.G0 = V.g0; this.G1 = 100 - V.g0; this.L = 100 - 2 * V.g0; this.EZ = V.ez; this.PZ = this.G1 + V.ez; this.W = V.w;
-    this.mode = V.only || (o.mode === 11 ? 11 : 7);
+    this.venue = VENUES[o.venue] ? o.venue : 'open'; if (this.venue === 'street' && o.variant === 'kicks') this.venue = 'open'; const F = this.F = FORMATS[o.format] || null, base = VENUES[this.venue], V = this.V = F ? { ...base, g0: (100 - F.len) / 2, w: F.w, ez: F.ez || 10, ...F.rules } : base; this.format = F ? o.format : null; this.G0 = V.g0; this.G1 = 100 - V.g0; this.L = 100 - 2 * V.g0; this.EZ = V.ez; this.PZ = this.G1 + V.ez; this.W = V.w;
+    this.mode = F ? F.size : { arena: 8, street: 7, school: 8 }[this.venue] || (o.mode === 11 ? 11 : 7); this.full = this.mode === 11; this.fgPts = F?.fg || 3; this.pat = F?.pat || [1, 2]; // points for kicking and for running the extra point
     this.team = [teams[o.home], teams[o.away]];
     this.difficulty = o.difficulty || 'Normal';
-    this.style = o.style || (this.mode === 7 ? 'blitz' : 'normal'); this.blitz = this.style === 'blitz'; this.powers = []; this.frozen = null; // blitz: 30 to go, power-ups, streaks and hits after the whistle
-    this.toGo = o.toGo || (this.blitz ? { arena: 15, street: 20 }[this.venue] || 30 : 10);
+    this.style = o.style || F?.style || (this.mode === 7 ? 'blitz' : 'normal'); this.blitz = this.style === 'blitz'; this.powers = []; this.frozen = null; // blitz: 30 to go, power-ups, streaks and hits after the whistle
+    this.toGo = o.toGo || (F && this.style === F.style ? F.toGo : this.blitz ? { arena: 15, street: 20, school: 20 }[this.venue] || (this.L < 70 ? 15 : this.L < 100 ? 20 : 30) : F?.size === 6 ? 15 : 10);
     this.quarterLen = (o.minutes || 2) * 60;
     this.variant = o.variant || (o.practice ? 'practice' : 'match'); // match | drill | kicks | tug | practice
     this.practice = this.variant === 'practice'; this.lesson = this.practice ? o.lesson || 'Offense' : null; this.spot = o.spot || 30; this.stageNo = Math.max(1, o.stage || 1);
@@ -63,7 +74,7 @@ export class Sim {
     this.off = []; this.def = [];
   }
   rnd(a = 0, b = 1) { this.seed = (this.seed + 0x6D2B79F5) | 0; let t = Math.imul(this.seed ^ this.seed >>> 15, 1 | this.seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return a + ((t ^ t >>> 14) >>> 0) / 4294967296 * (b - a); }
-  own(n) { return this.V.g0 ? Math.round(this.G0 + n * .32) : n; } // a spot this deep in your own end, on any size of field
+  own(n) { return this.V.g0 ? Math.round(this.G0 + n * (this.L >= 80 ? this.L / 100 : .32)) : n; } // a spot this deep in your own end, on any size of field
   zone(y) { return this.V.g0 ? Math.round(this.G0 + y * this.L / 100) : y; }
   fgd(y = this.g.yard) { return Math.round(this.PZ + 7 - y); } // field goal distance from a line of scrimmage
   wx(x) { const a = Math.abs(x); return this.W === HALF_W || a <= 4.6 ? x : Math.sign(x) * (4.6 + (a - 4.6) * (this.W - 4.6) / (HALF_W - 4.6)); } // squeeze a formation on to a narrow field
@@ -177,7 +188,7 @@ export class Sim {
     const g = this.g, o = side === g.pos, need = g.marker - g.yard;
     if (o) {
       const late = g.q >= 4 && g.clock < 40 && g.scores[side] < g.scores[1 - side];
-      const w = OFF.map(p => p.n === 'Hail Mary' ? (late || need > 24 && this.mode === 11 ? 2 : .1) : p.type === 'run' ? (need < 5 ? 2.2 : need > 14 && g.down > 2 ? .2 : 1) : p.type === 'option' ? (need > 18 && g.down > 2 ? .4 : 1.1) : (need > 8 ? 1.7 : 1) * (late ? 2 : 1));
+      const w = OFF.map(p => p.n === 'Hail Mary' ? (late || need > 24 && this.mode === 11 ? 2 : .1) * +fits(p, this.mode) : !fits(p, this.mode) ? 0 : p.type === 'run' ? (need < 5 ? 2.2 : need > 14 && g.down > 2 ? .2 : 1) : p.type === 'option' ? (need > 18 && g.down > 2 ? .4 : 1.1) : (need > 8 ? 1.7 : 1) * (late ? 2 : 1));
       let r = this.rnd() * w.reduce((a, b) => a + b); return Math.max(0, w.findIndex(v => (r -= v) <= 0));
     }
     const n = g.yard > this.G1 - 7 ? [11, 11, 0, 3] : need > 20 && g.down > 2 ? [4, 5, 6, 7, 0] : need < 4 ? [0, 8, 11, 3, 1] : [0, 1, 2, 3, 4, 5, 5, 4, 6, 8, 9, 10];
@@ -227,9 +238,9 @@ export class Sim {
     const play = this.play = OFF[o.play], df = this.dplay = DEF[d.play], f = formation(play.form, this.mode, o.flip), m = o.flip ? -1 : 1;
     this.mir = m;
     this.keyRead = null;
-    const meshSlot = this.mode === 7 && play.mesh7 || play.mesh;
+    const meshSlot = !this.full && play.mesh7 || play.mesh;
     for (const p of this.off) {
-      let [x, z] = f[p.slot]; x = this.wx(x); if (this.mode === 7 && play.form === 'bone' && p.slot === 'Y') { x = 0; z = -4.4; }
+      let [x, z] = f[p.slot]; x = this.wx(x); 
       const motion = this.V.net && p.slot === 'Y' && Math.abs(x) > 6 && play.routes?.Y && play.routes.Y !== 'block'; if (motion) z = -6.5; p.motion = motion;
       this.place(p, x, Math.max(z0 + z, this.G0 - this.EZ + 1), 0);
       p.home = { x: p.x, z: p.z };
@@ -254,7 +265,7 @@ export class Sim {
     this.targets = this.off.filter(p => p.job === 'route').sort((a, b) => ['X', 'Y', 'T', 'Z', 'R'].indexOf(a.slot) - ['X', 'Y', 'T', 'Z', 'R'].indexOf(b.slot));
     if (this.def.length) this.setDefense(df, z0);
     if (play.mesh || play.pitch) { // the unblocked defender the option attacks
-      const side = play.rpo ? 0 : m, cand = this.def.filter(p => play.rpo ? p.info.role === 'LB' : ['LE', 'RE', 'WL', 'SL'].includes(p.slot) && (this.mode === 7 || p.info.role === 'DL'));
+      const side = play.rpo ? 0 : m, cand = this.def.filter(p => play.rpo ? p.info.role === 'LB' : ['LE', 'RE', 'WL', 'SL'].includes(p.slot) && (!this.full || p.info.role === 'DL'));
       this.keyRead = cand.sort((a, b) => play.rpo ? Math.abs(a.x - 2) - Math.abs(b.x - 2) : b.x * side - a.x * side)[0] || null;
       if (this.keyRead) this.keyRead.read = true;
     }
@@ -265,7 +276,7 @@ export class Sim {
     const D = this.def, by = s => D.find(p => p.slot === s), big = this.mode === 11, el = this.off.filter(p => ['X', 'Z', 'Y', 'T', 'R'].includes(p.slot));
     const deepZ = Math.min(df.soft ? 24 : 14, Math.max(4, this.PZ - 3 - z0)), t = df.tight ? .6 : 1;
     const pos = big ? { LE: [-3.9, 1], DT: [-1.2, .9], NT: [1.2, .9], RE: [3.9, 1], WL: [-5 * t, 4.4 * t], ML: [0, 4.6 * t], SL: [5 * t, 4.4 * t], FS: [-6, deepZ], SS: [7, df.tight ? 4 : 9] }
-      : { LE: [-1.7, 1], RE: [1.7, 1], ML: [2.4, 4.6 * t], WL: [-2.8, 4.6 * t], FS: [0, df.tight ? 5 : deepZ] };
+      : { LE: [this.mode === 8 ? -2.6 : -1.7, 1], RE: [this.mode === 8 ? 2.6 : 1.7, 1], NT: [0, .9], DT: [0, .9], ML: [this.mode === 5 ? 0 : 2.4, 4.6 * t], WL: [-2.8, 4.6 * t], FS: [0, df.tight ? 5 : deepZ] };
     const X = this.off.find(p => p.slot === 'X'), Z = this.off.find(p => p.slot === 'Z'), [lw, rw] = X.x < Z.x ? [X, Z] : [Z, X], cz = df.press ? 1.6 : df.soft ? 9 : df.tight ? 2.5 : 5.5;
     pos.LC = [lw.x + .8, cz]; pos.RC = [rw.x - .8, cz];
     for (const p of D) { this.place(p, pos[p.slot][0], z0 + pos[p.slot][1], Math.PI); p.asn = null; this.anim(p, p.info.role === 'DL' ? 'stance' : 'ready'); }
@@ -446,7 +457,7 @@ export class Sim {
     const g = this.g, p = u.p, o = u.team === g.pos, c = this.carrier;
     if (this.phase === 'pre') return o ? { A: 'SNAP', B: 'AUDIBLE', X: 'FLIP', ...(this.canTimeout(u.team) ? { L: 'TIMEOUT', ...(g.down < 4 ? { R: 'SPIKE' } : {}) } : this.variant === 'drill' && this.clockRun && g.down < 4 ? { R: 'SPIKE' } : {}) } : { B: 'SWITCH', X: 'AUDIBLE' };
     if (this.phase === 'kick') return this.kicker === u.team && this.kick.stage < 2 ? { A: 'KICK', ...(this.practice && !this.kick.stage ? { B: 'WIND', X: 'HASH', L: 'CLOSER', R: 'FARTHER' } : {}) } : {};
-    if (this.phase === 'choice') return u.team === g.pos ? this.V.kicks ? { A: 'EXTRA PT', X: 'GO FOR 2', ...(this.V.net ? { Y: 'DROP KICK 2' } : {}) } : { A: '1 PT FROM THE 2', X: '2 PTS FROM THE 6' } : {};
+    if (this.phase === 'choice') return u.team === g.pos ? this.V.kicks ? { A: this.pat[0] > 1 ? 'KICK FOR 2' : 'EXTRA PT', X: 'GO FOR ' + this.pat[1], ...(this.V.net ? { Y: 'DROP KICK 2' } : {}) } : { A: '1 PT FROM THE 2', X: '2 PTS FROM THE 6' } : {};
     if (this.phase === 'dead') return this.lateOk() ? { A: 'LATE HIT', B: 'SWITCH', Y: 'NEXT PLAY' } : { A: 'SKIP' };
     if (this.phase !== 'live' || !p) return {};
     if (c && c === p) {
@@ -689,7 +700,7 @@ export class Sim {
   }
   heat(side, good) { const g = this.g; if (!this.blitz) return; if (good) { g.fire[side] = Math.min(3, g.fire[side] + 1); if (g.fire[side] >= 3 && !g.onFire[side]) { g.onFire[side] = true; this.emit('onfire', { side }); this.say('ON FIRE!', this.team[side].name, true); } } else { g.fire[side] = 0; g.onFire[side] = false; } }
   touchdown(c) {
-    const g = this.g, own = c.side === g.pos; this.credit(c, own ? this.G1 : this.G0); if (g.conversion) { this.result = { kind: 'conv', good: own }; if (own) this.score(c.side, g.convPts || 2); this.say(own ? g.convPts === 1 ? 'ONE POINT!' : 'TWO POINTS!' : 'NO GOOD', '', true); this.whistle(2); return; }
+    const g = this.g, own = c.side === g.pos; this.credit(c, own ? this.G1 : this.G0); if (g.conversion) { this.result = { kind: 'conv', good: own }; if (own) this.score(c.side, g.convPts || this.pat[1]); this.say(own ? g.convPts === 1 ? 'ONE POINT!' : 'TWO POINTS!' : 'NO GOOD', '', true); this.whistle(2); return; }
     this.score(c.side, this.variant === 'tug' ? 1 : 6); this.stat(c.side, c, 'TD'); if (this.caughtAt !== null && own) this.stat(c.side, this.passer, 'passTD'); this.heat(c.side, true); this.heat(1 - c.side, false);
     for (const p of [...this.off, ...this.def]) p.mood = p.side === c.side ? 'celebrate' : 'dejected'; this.startParty(c); this.result = { kind: 'td', side: c.side }; this.emit('td', { side: c.side, name: c.info.name, x: c.x, z: c.z, long: this.away, pass: this.caughtAt !== null, qb: this.passer?.info.name }); this.big = true; this.say('TOUCHDOWN!', c.info.name + ' · ' + this.team[c.side].abbr, true); this.whistle(5.8);
   }
@@ -744,13 +755,13 @@ export class Sim {
   finish() { this.g.over = true; this.phase = 'over'; this.emit('over'); }
   afterScore(side) { const g = this.g; if (g.q === 5 && g.scores[0] !== g.scores[1]) { this.finish(); return; } g.pos = side; this.quarterCheck(() => { if (this.kickoffs) { g.pos = side; this.startKick('kickoff'); } else { this.begin(1 - side, this.own(25)); this.nextPlay(); } }); }
   fourth() { const g = this.g, need = g.marker - g.yard, late = g.q >= 4 && g.clock < 45 && g.scores[g.pos] < g.scores[1 - g.pos], fg = this.fgd(); if (this.V.kicks && fg <= (this.V.net ? 42 : 52) && !(late && g.scores[1 - g.pos] - g.scores[g.pos] > 3)) this.startKick('fg'); else if (late || !this.V.punts || need <= 2 && g.yard > 45 || g.yard > 60 && need < 8) this.nextPlay(); else this.startKick('punt'); }
-  goForTwo(pts = 2) { const g = this.g; g.conversion = true; g.convPts = pts; g.yard = this.G1 - (this.V.kicks ? 3 : pts === 1 ? 2 : 6); g.down = 1; g.marker = this.G1; this.nextPlay(); }
+  goForTwo(pts = this.pat[1]) { const g = this.g; g.conversion = true; g.convPts = pts; g.yard = this.G1 - (this.V.kicks ? 3 : pts === 1 ? 2 : 6); g.down = 1; g.marker = this.G1; this.nextPlay(); }
   choice() { for (const u of this.users) if (u.team === this.g.pos) { if (u.in.press.A) { this.one(); return; } if (u.in.press.X) { this.goForTwo(); return; } if (u.in.press.Y && this.V.net) { this.startKick('xp', 0, 2); return; } } if (this.t > 15) this.one(); }
   one() { if (this.V.kicks) this.startKick('xp'); else this.goForTwo(1); }
 
   // ---------- kicks ----------
   startKick(k, x = 0, pts = 0) {
-    this.kick = { pts, kind: k, stage: 0, t: 0, power: 0, acc: 0, aim: 0, x, fg: k === 'fg' || k === 'xp' }; this.flight = null; this.phase = 'kick'; this.t = 0; this.kicker = this.g.pos; this.kind = 'kick'; if (k === 'kickoff') this.g.yard = this.V.net ? this.G0 + 2 : 35; if (k === 'xp') this.g.yard = this.G1 - (this.V.net ? 8 : 15); if (k === 'fg') this.stat(this.g.pos, null, 'FGA'); this.lineKick(); this.emit('kickready', { k });
+    this.kick = { pts, kind: k, stage: 0, t: 0, power: 0, acc: 0, aim: 0, x, fg: k === 'fg' || k === 'xp' }; this.flight = null; this.phase = 'kick'; this.t = 0; this.kicker = this.g.pos; this.kind = 'kick'; if (k === 'kickoff') this.g.yard = this.V.net ? this.G0 + 2 : Math.round(this.G0 + .35 * this.L); if (k === 'xp') this.g.yard = this.G1 - (this.V.net ? 8 : 15); if (k === 'fg') this.stat(this.g.pos, null, 'FGA'); this.lineKick(); this.emit('kickready', { k });
   }
   lineKick() {
     const air = this.lesson; this.lesson = null; this.setPlayers(); this.lesson = air; const g = this.g, z = g.yard, k = this.kick?.kind, bx = this.kick?.x || 0, place = k !== 'kickoff' && k !== 'punt'; this.play = OFF[0]; this.dplay = DEF[0]; const n = this.off.length; let i = 0;
@@ -794,20 +805,20 @@ export class Sim {
   }
   judge(good, text) {
     const k = this.kick, s = this.g.pos, d = this.fgd(); k.good = good; k.end = this.t + (good ? 1.5 : 1.3); const xp = k.kind === 'xp';
-    if (good) { this.stat(s, this.qb, xp ? 'XP' : 'FG'); this.say(text, xp ? k.pts ? 'Drop kick, +2' : '+1' : d + ' yards' + (this.variant === 'kicks' && Math.abs(k.cx) < .7 ? ' · dead center' : ''), true); this.emit('good', { d, xp, win: !xp && (this.variant === 'drill' || this.variant === 'match' && this.g.q >= 4 && this.g.clock < 30 && this.g.scores[s] <= this.g.scores[1 - s] && this.g.scores[s] + 3 > this.g.scores[1 - s]), name: this.qb.info.name }); for (const p of this.off) if (p !== this.qb) this.anim(p, 'celebrate', 2); this.qb.mood = 'celebrate'; } else { this.say(text, this.variant === 'kicks' ? ['', 'Two misses left', 'One miss left', 'That\'s three'][Math.min(3, this.ks[s].miss + 1)] : xp || this.practice ? 'No good' : this.team[1 - s].abbr + ' ball'); this.emit('miss'); this.qb.mood = 'dejected'; }
+    if (good) { this.stat(s, this.qb, xp ? 'XP' : 'FG'); this.say(text, xp ? k.pts ? 'Drop kick, +2' : '+' + this.pat[0] : d + ' yards' + (this.variant === 'kicks' && Math.abs(k.cx) < .7 ? ' · dead center' : ''), true); this.emit('good', { d, xp, win: !xp && (this.variant === 'drill' || this.variant === 'match' && this.g.q >= 4 && this.g.clock < 30 && this.g.scores[s] <= this.g.scores[1 - s] && this.g.scores[s] + 3 > this.g.scores[1 - s]), name: this.qb.info.name }); for (const p of this.off) if (p !== this.qb) this.anim(p, 'celebrate', 2); this.qb.mood = 'celebrate'; } else { this.say(text, this.variant === 'kicks' ? ['', 'Two misses left', 'One miss left', 'That\'s three'][Math.min(3, this.ks[s].miss + 1)] : xp || this.practice ? 'No good' : this.team[1 - s].abbr + ' ball'); this.emit('miss'); this.qb.mood = 'dejected'; }
   }
   kickFlight(dt) {
     const k = this.kick, g = this.g; if (k.fg) {
       this.flyKick(dt); if (this.qb.mood && !this.qb.ad) this.qb.anim = this.qb.mood; if (k.good === null || this.t < k.end) { if (this.t > 6 && k.good === null) this.judge(false, 'SHORT'); return; }
-      const s = g.pos; this.flight = null; this.qb.mood = null; if (this.variant === 'kicks' || this.practice) { this.afterKicks(k.good); return; } if (k.good) this.score(s, k.kind === 'xp' ? k.pts || 1 : 3);
+      const s = g.pos; this.flight = null; this.qb.mood = null; if (this.variant === 'kicks' || this.practice) { this.afterKicks(k.good); return; } if (k.good) this.score(s, k.kind === 'xp' ? k.pts || this.pat[0] : this.fgPts);
       if (this.variant === 'drill') { this.close(g.scores[0] > g.scores[1], k.good ? 'Field goal with ' + clock(g.clock) + ' left' : 'The kick was no good'); return; }
       if (k.kind === 'fg' && !k.good && k.net && this.variant === 'match') { this.say('OFF THE NET!', this.team[1 - s].abbr + ' can run it back', true); this.returnKick(100 - this.ball.z, { x: clamp(this.ball.x, -11, 11), y: 1.3, z: this.G0 - this.EZ + this.rnd(2, 8) }, .95, this.ball.y); return; }
       if (k.kind === 'fg' && !k.good) this.quarterCheck(() => { this.begin(1 - s, Math.max(this.own(20), 100 - g.yard)); this.nextPlay(); }); else this.afterScore(s); return; }
     this.move(dt);
     if (this.t < .05) return; // kickoffs and punts become a live return, with the receiving team as the offence
-    const from = 100 - this.ball.z, s = g.pos, isPunt = k.kind === 'punt'; const len = isPunt ? 26 + k.power * 26 : 44 + k.power * 30, zl = isPunt ? 100 - g.yard : 100 - this.g.yard, x = -k.acc * 16; if (isPunt) { this.stat(s, this.qb, 'punt'); this.stat(s, this.qb, 'puntYd', Math.round(clamp(from - len, 0, 100) - zl) * -1); }
+    const from = 100 - this.ball.z, s = g.pos, isPunt = k.kind === 'punt'; const len = isPunt ? 26 + k.power * 26 : (44 + k.power * 30) * (this.L < 80 ? 1 : this.L / 100), zl = isPunt ? 100 - g.yard : 100 - this.g.yard, x = -k.acc * 16; if (isPunt) { this.stat(s, this.qb, 'punt'); this.stat(s, this.qb, 'puntYd', Math.round(clamp(from - len, 0, 100) - zl) * -1); }
     const back = this.G0 - this.EZ + .8, deep = from - len; if (this.V.net && deep < back) { this.returnKick(from, { x: clamp(x, -this.W + 2, this.W - 2), y: 1.3, z: back + this.rnd(1, 6) }, 2.5, 2.5, isPunt, zl, 9); this.flight.net = true; this.emit('netkick'); return; }
-    this.returnKick(from, { x: clamp(x, -this.W + 6, this.W - 6), y: 1.3, z: Math.max(deep, -10) }, isPunt ? 2.9 : 2.7, 2.5, isPunt, zl, 11);
+    this.returnKick(from, { x: clamp(x, -this.W + 6, this.W - 6), y: 1.3, z: Math.max(deep, this.G0 - this.EZ) }, isPunt ? 2.9 : 2.7, 2.5, isPunt, zl, 11);
   }
   returnKick(from, land, dur, y0, isPunt, zl = clamp(from + 14, 0, 72), arc = 1.5) { // the receiving side becomes the offence and the ball is live
     const g = this.g, s = g.pos, f0 = { x: this.ball.x * (arc > 5 ? 0 : -1), y: y0, z: from }; if (arc <= 5) land.x *= -1; const lo = this.G0 + 3;

@@ -75,6 +75,9 @@ function numbers(stars, i) { // stars pick first and keep their own number when 
 export const LINEUP = {
   7: { off: ['QB', 'R', 'X', 'Z', 'Y', 'LG', 'RG'], def: ['LE', 'RE', 'ML', 'WL', 'LC', 'RC', 'FS'] },
   11: { off: ['QB', 'R', 'X', 'Z', 'Y', 'T', 'C', 'LG', 'RG', 'LT', 'RT'], def: ['LE', 'RE', 'DT', 'NT', 'ML', 'WL', 'SL', 'LC', 'RC', 'FS', 'SS'] },
+  8: { off: ['QB', 'R', 'X', 'Z', 'Y', 'C', 'LG', 'RG'], def: ['LE', 'RE', 'NT', 'ML', 'WL', 'LC', 'RC', 'FS'] },
+  6: { off: ['QB', 'R', 'X', 'Z', 'Y', 'C'], def: ['DT', 'ML', 'WL', 'LC', 'RC', 'FS'] },
+  5: { off: ['QB', 'R', 'X', 'Z', 'C'], def: ['DT', 'ML', 'LC', 'RC', 'FS'] },
 };
 function roster(t, i) {
   const stars = Object.fromEntries(t[6].split(',').map(e => { const [slot, name, num, skin] = e.split(':'); return [slot, { name, num: +num, skin: +skin }]; })), nums = numbers(stars, i);
@@ -98,7 +101,7 @@ export const teams = rawTeams.map((t, i) => ({ id: i, city: t[0], name: t[1], ab
 
 // Formation offsets from the ball: [x, z], z negative = backfield.
 const LINE = { C: [0, -.75], LG: [-1.35, -.9], RG: [1.35, -.9], LT: [-2.75, -1.1], RT: [2.75, -1.1] };
-const LINE7 = { LG: [-.85, -.8], RG: [.85, -.8] };
+const LINES = { 8: { C: [0, -.75], LG: [-1.35, -.9], RG: [1.35, -.9] }, 6: { C: [0, -.75] }, 5: { C: [0, -.75] } }, LINE7 = { LG: [-.85, -.8], RG: [.85, -.8] };
 const FORMS = {
   gun: { QB: [0, -5], R: [2.3, -5.3], X: [-20, -.8], Z: [20, -1.6], Y: [-11, -1.6], T: [4.2, -1] },
   spread: { QB: [0, -5], R: [-2.3, -5.3], X: [-21, -.8], Z: [21, -.8], Y: [12.5, -1.6], T: [-11.5, -1.6] },
@@ -110,11 +113,13 @@ const FORMS = {
   heavy: { QB: [0, -1.5], R: [0, -6.4], X: [-5.6, -1.7], Z: [5.6, -1.7], Y: [-4.2, -1], T: [4.2, -1] },
 };
 export function formation(name, mode, flip) {
-  const f = { ...FORMS[name], ...(mode === 7 ? LINE7 : LINE) }, o = {};
-  for (const k in f) o[k] = [f[k][0] * (flip ? -1 : 1), f[k][1]];
+  const f = { ...FORMS[name], ...(mode === 7 ? LINE7 : LINES[mode] || LINE) }, o = {}, on = LINEUP[mode]?.off; if (mode < 11 && name === 'bone') f.Y = [0, -4.4];
+  for (const k in f) if (!on || on.includes(k)) o[k] = [f[k][0] * (flip ? -1 : 1), f[k][1]];
   return o;
 }
 
+// Plays a side this small can run: every man the play needs has to be on the field.
+export const fits = (p, mode) => { const on = LINEUP[mode].off, m = mode < 11 && p.mesh7 || p.mesh; return (!m || on.includes(m)) && (!p.pitch || on.includes(p.pitch)); };
 // Route points relative to the receiver; s points towards the middle of the field.
 export function route(name, x) {
   const s = x < 0 ? 1 : -1;
