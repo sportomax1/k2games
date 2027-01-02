@@ -21,19 +21,19 @@ export class Crew {
     const sp = Math.hypot(p.vx, p.vz), want = sp > 3.4 ? Math.atan2(p.vx, p.vz) : Math.atan2(look.x - p.x, look.z - p.z), df = Math.atan2(Math.sin(want - p.face), Math.cos(want - p.face)); p.face += df * Math.min(1, dt * 7);
   }
   update(dt, time, sim, world, focus, show) {
-    if (this.sig && (this.sig.t -= dt) <= 0) this.sig = null; const b = sim.ball, live = sim.phase === 'live' || sim.phase === 'dead', los = sim.g.yard, kick = sim.kick && sim.phase.startsWith('kick'), fg = kick && sim.kick.fg, flip = world.flipped, first = sim.kind === 'scrimmage' && sim.g.marker < 100 ? sim.g.marker : null;
-    this.poles = [];
+    if (this.sig && (this.sig.t -= dt) <= 0) this.sig = null; const b = sim.ball, live = sim.phase === 'live' || sim.phase === 'dead', los = sim.g.yard, kick = sim.kick && sim.phase.startsWith('kick'), fg = kick && sim.kick.fg, flip = world.flipped, first = sim.kind === 'scrimmage' && sim.g.marker < sim.G1 ? sim.g.marker : null;
+    this.poles = []; const S = world.S, hw = S.hw, tight = hw < 20, pz = sim.PZ;
     for (const m of this.list) {
       const p = m.p; let vis = show && !this.hide?.(m), anim = 'idle', x = 0, z = 0, top = 7.5, look = b;
       if (m.off) {
-        const o = m.off, side = Math.abs(o.x) > 20; x = o.x; z = los + o.z + (live ? (b.z - los) * o.f : 0); if (live && !side) x += b.x * .35;
-        if (fg) { if (o.k === 'line') { x = Math.sign(o.x) * 3.9; z = 111.6; look = { x: b.x, z: b.z - 1 }; } else if (o.k === 'back') { z = los + 8; x = 12; } } else if (kick) z = los + o.z * 1.5 + (o.k === 'back' ? 22 : 0);
-        z = clamp(z, -9, 111.8); if (!side && live) { const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz); if (d < 5) { x = b.x + (d ? dx / d : 1) * 5; z = b.z + (d ? dz / d : 0) * 5; } }
+        const o = m.off, side = Math.abs(o.x) > 20; x = side && tight ? Math.sign(o.x) * (hw - .7) : o.x; z = los + o.z + (live ? (b.z - los) * o.f : 0); if (live && !side) x += b.x * .35;
+        if (fg) { if (o.k === 'line') { x = Math.sign(o.x) * 3.9; z = pz + (tight ? -.6 : 1.6); look = { x: b.x, z: b.z - 1 }; } else if (o.k === 'back') { z = los + 8; x = 12; } } else if (kick) z = los + o.z * 1.5 + (o.k === 'back' ? 22 : 0);
+        z = tight ? clamp(z, 51 - S.hl, 49 + S.hl) : clamp(z, -9, 111.8); if (!side && live) { const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz); if (d < 5) { x = b.x + (d ? dx / d : 1) * 5; z = b.z + (d ? dz / d : 0) * 5; } }
         const s = this.sig; if (s && (s.kind !== 'sigFirst' || o.k === 'ref') && (s.kind !== 'sigDown' || side) && !(s.kind === 'sigTD' && o.k === 'umpire')) { anim = s.kind; if (anim === 'sigFirst') look = { x: p.x, z: p.z + 9 }; } else if (sim.phase === 'pre' && o.k === 'ref') anim = 'crossed';
       } else if (m.chain !== undefined) {
-        z = m.chain === 0 ? los : first === null ? null : m.chain === 1 ? first : first - 10; x = -W - 2.35 - (m.chain ? 0 : .75); vis &&= z !== null && !sim.g.conversion && !fg; top = 4.6; if (live) z = p.z; anim = 'pole'; look = { x: 0, z: p.z };
+        z = m.chain === 0 ? los : first === null ? null : m.chain === 1 ? first : first - 10; x = -W - 2.35 - (m.chain ? 0 : .75); vis &&= !tight && z !== null && !sim.g.conversion && !fg; top = 4.6; if (live) z = p.z; anim = 'pole'; look = { x: 0, z: p.z };
       } else { // coaches pace their own sideline
-        const s = (m.side ? 1 : -1) * (flip ? -1 : 1), by = flip ? 100 - b.z : b.z, lane = clamp(by + (m.i ? 7 : -5) + Math.sin(time * .23 + m.i * 2 + m.side) * 3, 37, 63); x = s * (28.9 + m.i * .3); z = flip ? 100 - lane : lane; top = 2.1; const mood = sim.phase === 'dead' && sim.result; m.clock -= dt; if (m.clock < 0) { m.clock = 3 + Math.abs(Math.sin(time * 7 + m.side * 3 + m.i)) * 5; m.pose = ['clipboard', 'crossed', 'clap', 'shout', 'idle'][Math.floor(Math.abs(Math.sin(time * 3.1 + m.i * 5 + m.side)) * 4.99)]; }
+        const s = (m.side ? 1 : -1) * (flip ? -1 : 1), by = flip ? 100 - b.z : b.z, lane = clamp(by + (m.i ? 7 : -5) + Math.sin(time * .23 + m.i * 2 + m.side) * 3, 37, 63); x = s * ((tight ? S.bench - .3 : 28.9) + m.i * .3); z = flip ? 100 - lane : lane; top = 2.1; const mood = sim.phase === 'dead' && sim.result; m.clock -= dt; if (m.clock < 0) { m.clock = 3 + Math.abs(Math.sin(time * 7 + m.side * 3 + m.i)) * 5; m.pose = ['clipboard', 'crossed', 'clap', 'shout', 'idle'][Math.floor(Math.abs(Math.sin(time * 3.1 + m.i * 5 + m.side)) * 4.99)]; }
         anim = mood?.side === m.side && ['td', 'turnover'].includes(mood.kind) ? 'celebrate' : live && sim.phase === 'live' ? 'shout' : m.pose || 'crossed';
       }
       if (z !== null) { if (this.cut || Math.hypot(x - p.x, z - p.z) > 45) { p.x = x; p.z = z; p.vx = p.vz = 0; p.face = Math.atan2(look.x - x, look.z - z); m.a.face = p.face; m.a.fast = true; } else this.walk(p, x, z, dt, look, top); }
