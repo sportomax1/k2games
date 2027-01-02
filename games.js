@@ -5,7 +5,7 @@ window.K2_GAMES = [
   { f: 'draw-and-drive.html', t: 'Draw & Drive — Circuit Racing', i: '🏎️', c: '2026-12-23T18:37:03Z', u: '2027-01-01T22:24:05Z', cl: false },
   { f: 'water-sports.html', t: 'Water Sports', i: '🌊', c: '2027-01-02T01:35:40Z', u: '2027-01-01T18:36:54-07:00', cl: false },
   { f: 'route-rush.html', t: 'Route Rush', i: '🏎️', c: '2027-01-01T18:10:33+00:00', u: '2027-01-01T14:47:47-07:00', cl: false },
-  { f: 'duck-game.html', t: 'Duck Game', i: '🦆', c: '2027-01-01T20:30:28Z', u: '2027-01-01T13:47:34-07:00', cl: false },
+  { f: 'duck-game.html', t: 'Duck Game', i: '🦆', c: '2027-01-01T20:30:28Z', u: '2027-01-01T22:06:53Z', cl: false },
   { f: 'alpine-air.html', t: 'Alpine Air', i: '🛩️', c: '2027-01-01T18:39:24Z', u: '2027-01-01T11:39:35-07:00', cl: false },
   { f: 'fowl-traffic.html', t: 'Fowl Traffic', i: '🚚', c: '2027-01-01T18:27:37Z', u: '2027-01-01T11:28:15-07:00', cl: false },
   { f: 'endless-america.html', t: 'Endless America', i: '🚗', c: '2026-12-31T19:55:53-07:00', u: '2027-01-01T09:21:58-07:00', cl: false },
