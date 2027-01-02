@@ -10,7 +10,7 @@ const I = Object.fromEntries(B.map((n, i) => [n, i]));
 const PARENT = [-1, 0, 1, 2, 2, 4, 5, 2, 7, 8, 0, 10, 11, 0, 13, 14];
 const POS = [[0, .98, 0], [0, 1.1, 0], [0, 1.32, 0], [0, 1.64, .01], [.275, 1.53, 0], [.3, 1.24, 0], [.31, .98, 0], [-.275, 1.53, 0], [-.3, 1.24, 0], [-.31, .98, 0], [.115, .95, 0], [.125, .52, 0], [.13, .1, -.01], [-.115, .95, 0], [-.125, .52, 0], [-.13, .1, -.01]];
 // region: [roughness, metalness]
-const REG = { jersey: [.72, 0], pants: [.6, .03], helmet: [.16, .35], trim: [.6, 0], skin: [.55, 0], glove: [.5, 0], shoe: [.45, 0], sock: [.8, 0], mask: [.32, .55], dark: [.9, 0], white: [.55, 0], visor: [.06, .8], num: [.65, 0], stripe: [.18, .35], face: [.55, 0], band: [.7, 0], hat: [.7, 0], hair: [.85, 0], set: [.4, .1] };
+const REG = { jersey: [.72, 0], pants: [.6, .03], helmet: [.16, .35], trim: [.6, 0], skin: [.535, 0], glove: [.5, 0], shoe: [.45, 0], sock: [.8, 0], mask: [.32, .55], dark: [.9, 0], white: [.55, 0], visor: [.06, .8], num: [.65, 0], stripe: [.18, .35], face: [.535, 0], lip: [.535, 0], band: [.7, 0], hat: [.7, 0], hair: [.85, 0], set: [.4, .1] };
 const RK = Object.keys(REG);
 
 let base = null, DET = 1;
@@ -82,8 +82,9 @@ function build() {
   }
   // head
   const HB = [['head', 1]], hy = 1.79;
-  ball(0, hy - .02, .03, .092, .125, .105, HB, 'face', { u: 14, v: 10 }); ball(0, hy - .03, .137, .014, .022, .018, HB, 'face', { u: 6, v: 5 });
-  for (const s of [1, -1]) { ball(s * .035, hy + .005, .123, .017, .009, .01, HB, 'white', { u: 8, v: 5 }); ball(s * .035, hy + .005, .131, .007, .008, .005, HB, 'dark', { u: 6, v: 4 }); }
+  const G = (v, c, w) => Math.exp(-(((v - c) / w) ** 2)), sculpt = (x, y, z) => { const f = max(0, z), ax = abs(x); return 1 + f * (.17 * G(x, 0, .13) * G(y, -.2, .17) * (y < -.22 ? G(y, -.22, .08) : 1) + .035 * G(y, .3, .1) * G(ax, .3, .35) - .085 * G(ax, .36, .17) * G(y, .1, .11) + .035 * G(ax, .55, .2) * G(y, -.15, .18) + .045 * G(x, 0, .26) * (G(y, -.5, .055) + G(y, -.63, .06)) - .03 * G(x, 0, .3) * G(y, -.745, .05) + .06 * G(x, 0, .24) * G(y, -.88, .12)) - .11 * max(0, -.3 - y) * ax * (1 - f * .5); };
+  ball(0, hy - .02, .03, .092, .128, .105, HB, (x, y, z) => z > .4 && abs(x) < .3 - abs(y + .565) * 1.6 && y < -.45 && y > -.68 ? 'lip' : 'face', { u: 34, v: 30, warp: sculpt, ao: (x, y, z) => z > .3 ? 1 - .2 * G(abs(x), .36, .16) * G(y, .1, .1) - .35 * G(x, 0, .22) * G(y, -.565, .025) : y < -.6 ? .75 : 1 });
+  for (const s of [1, -1]) { ball(s * .0335, hy - .006, .1145, .0155, .0088, .0125, HB, 'white', { u: 12, v: 8 }); ball(s * .033, hy - .006, .1242, .0062, .0066, .0045, HB, 'dark', { u: 10, v: 6 }); ball(s * .0335, hy + .0025, .116, .0185, .0062, .0125, HB, 'face', { u: 12, v: 6 }); ball(s * .0335, hy - .0155, .1135, .0175, .005, .0115, HB, 'face', { u: 12, v: 6 }); tube([[s * .014, hy + .0165, .1325], [s * .034, hy + .0235, .1285], [s * .054, hy + .0155, .112]], [.0035, .0048, .0025], HB, 'hair', 6); }
   const open = (x, y, z) => z > .42 && y < .3 && y > -.95 && abs(x) < .66;
   const shell = () => 'helmet', wp = (x, y, z) => y < -.45 ? .97 : 1 + max(0, -z) * .04;
   const helmStart = IDX.length; ball(0, hy + .015, .005, .148, .165, .172, HB, shell, { u: 56, v: 36, cut: (x, y, z) => open(x, y, z) || y < -.72, warp: wp });
@@ -165,9 +166,9 @@ export const SKIN = ['#6b4331', '#8d5b3f', '#c68f69', '#4b2f25', '#e0b08c', '#a8
 
 let digits = null;
 function atlas() { const c = document.createElement('canvas'); c.width = 1408; c.height = 192; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1408, 192); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 190px "Arial Black",Impact,"Helvetica Neue",Arial,sans-serif'; for (let i = 0; i < 10; i++) { g.save(); g.translate(i * 128 + 64, 104); const w = g.measureText(i).width; g.scale(112 / w, 1); g.fillText(i, 0, 0); g.restore(); } g.fillRect(1280, 0, 128, 192); const t = new T.CanvasTexture(c); t.anisotropy = 4; return t; }
-export function athleteMaterial() {
+export function athleteMaterial(fine) {
   digits ||= atlas();
-  const m = new T.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: true }); m.userData.u = { uDigits: { value: digits }, uRim: { value: new T.Color('#9fc4ff') }, uRimK: { value: .35 }, uWet: { value: 0 }, uDirt: { value: new T.Vector4() }, uKey: { value: 0 } };
+  const m = fine ? new T.MeshPhysicalMaterial({ vertexColors: true, alphaToCoverage: true, clearcoat: 1, clearcoatRoughness: .09, sheen: 1, sheenRoughness: .55, sheenColor: new T.Color('#fff') }) : new T.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: true }); m.userData.u = { uDigits: { value: digits }, uRim: { value: new T.Color('#9fc4ff') }, uRimK: { value: .35 }, uWet: { value: 0 }, uDirt: { value: new T.Vector4() }, uKey: { value: 0 } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aSurf;attribute vec2 aDig;varying vec2 vSurf;varying vec2 vDig;varying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf=aSurf;vDig=aDig;vObj=position;');
@@ -184,8 +185,14 @@ export function athleteMaterial() {
         { float cl=step(.58,vSurf.x); if(cl>0.&&vDig.x<0.){ // creases pull across the cloth
           float h=(sin(vObj.y*46.+sin(vObj.x*17.+vObj.z*11.)*2.2)*sin(vObj.x*21.-vObj.y*9.)*.0016+sin(vObj.y*19.+vObj.x*27.+sin(vObj.z*23.)*1.7)*.0028)*smoothstep(40.,8.,length(vViewPosition));
           vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx); float dt=dot(sx,r1); vec3 gr=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(dt)*normal-gr); } }`)
-      .replace('#include <roughnessmap_fragment>', 'float scuff=vSurf.x<.3?smoothstep(.62,.8,an(vObj*vec3(60.,14.,60.)))*.3:0.; float roughnessFactor=clamp(mix(vSurf.x+scuff*smoothstep(12.,2.,length(vViewPosition)),.92,gDirt*.8)-max(uWet,uDirt.z)*.28,.05,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
-      .replace('#include <opaque_fragment>', 'float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.35));outgoingLight+=uRim*rim*uRimK; if(uKey>0.){vec3 kv=normalize(vViewPosition),kl=normalize(kv+vec3(-.45,.75,.1));outgoingLight+=diffuseColor.rgb*saturate(dot(normal,kl))*uKey+pow(saturate(dot(normal,normalize(kl+kv))),40.)*(1.-roughnessFactor)*uKey;}\n#include <opaque_fragment>');
+      .replace('#include <roughnessmap_fragment>', 'float scuff=vSurf.x<.3?smoothstep(.62,.8,an(vObj*vec3(60.,14.,60.)))*.3:0.; float roughnessFactor=clamp(mix(vSurf.x+scuff*smoothstep(12.,2.,length(vViewPosition)),.92,gDirt*.8)-max(uWet,uDirt.z)*.28+uKey*.45*step(.58,vSurf.x),.05,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat*=(vSurf.x<.33&&vSurf.y<.5?1.:0.)*(1.-gDirt); // lacquered shells
+          material.sheenColor=diffuseColor.rgb*.3*step(.58,vSurf.x)+vec3(.015)*step(.58,vSurf.x); // knit jerseys catch light at the edge
+        #endif`)
+      .replace('#include <opaque_fragment>', `{ float sk=step(.525,vSurf.x)*step(vSurf.x,.545); float ew=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.); outgoingLight+=sk*ew*diffuseColor.rgb*vec3(.34,.09,.04)*(.4+saturate(normal.y+.4)); } // light through skin
+#include <opaque_fragment>`).replace('#include <opaque_fragment>', 'float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*(.35+.65*saturate(normal.y+.35));outgoingLight+=uRim*rim*uRimK; if(uKey>0.){vec3 kv=normalize(vViewPosition),kl=normalize(kv+vec3(-.45,.75,.1));outgoingLight+=diffuseColor.rgb*saturate(dot(normal,kl))*uKey+pow(saturate(dot(normal,normalize(kl+kv))),40.)*(1.-roughnessFactor)*uKey;}\n#include <opaque_fragment>');
   };
   return m;
 }
@@ -206,7 +213,7 @@ export class Athlete {
     this.p = p; const inf = p.info, g = this.geo = new T.BufferGeometry(); const st = o.staff; g.setAttribute('position', shape(st === 'coach' ? 'CO' : st ? 'ST' : inf.role)); g.setAttribute('normal', base.N); g.setAttribute('skinIndex', base.SI); g.setAttribute('skinWeight', base.SW); g.setAttribute('aSurf', base.surf);
     const visor = (inf.id * 7 + p.side * 3 + inf.num) % 3 === 0; g.setIndex(st ? base.IDX.slice(0, base.helm).filter((_, i) => !base.gear.some(([a, b]) => i >= a && i < b)).concat(base.IDX.slice(base.staff, o.bare ? base.hat : base.set[0]), st === 'coach' ? base.IDX.slice(...base.set) : []) : visor ? base.IDX.slice(0, base.staff) : base.IDX.slice(0, base.visor[0]).concat(base.IDX.slice(base.visor[1], base.staff)));
     const col = new Float32Array(base.n * 3), sk = new T.Color(SKIN[inf.skin % SKIN.length]), sleeves = (inf.id + inf.num) % 4 === 0;
-    if (st) { k.sock = k.pants; k.stripeLeg = k.pants; } const cs = RK.map(r => st && ['skin', 'glove', 'band', 'face'].includes(r) ? sk : r === 'hair' ? new T.Color(HAIR[(inf.id * 3 + inf.num) % 5]) : r === 'skin' ? sleeves ? k.dark : sk : r === 'face' ? sk : r === 'band' ? sleeves ? k.dark : k.band : k[r] || k.white);
+    if (st) { k.sock = k.pants; k.stripeLeg = k.pants; } const cs = RK.map(r => st && ['skin', 'glove', 'band', 'face'].includes(r) ? sk : r === 'hair' ? new T.Color(HAIR[(inf.id * 3 + inf.num) % 5]) : r === 'skin' ? sleeves ? k.dark : sk : r === 'face' ? sk : r === 'lip' ? sk.clone().multiply(new T.Color(1, .72, .7)) : r === 'band' ? sleeves ? k.dark : k.band : k[r] || k.white);
     for (let i = 0; i < base.n; i++) { const c = st && RK[base.RG[i]] === 'trim' && base.P.array[i * 3 + 1] < 1.09 && abs(base.P.array[i * 3]) < .25 ? k.pants : cs[base.RG[i]], a = base.AO[i]; col[i * 3] = c.r * a; col[i * 3 + 1] = c.g * a; col[i * 3 + 2] = c.b * a; } g.setAttribute('color', new T.BufferAttribute(col, 3));
     const uv = new Float32Array(base.UV), d = String(inf.num).padStart(2, '0'); for (const q of base.nums) { const one = inf.num < 10, n = one ? inf.num : +d[q.which]; for (let i = q.st; i < q.end; i++) { if (one) uv[i * 2] = clamp(uv[i * 2] + (q.which ? .5 : -.5), 0, 1); /* single digits sit across both halves */ uv[i * 2] = (n + .03 + uv[i * 2] * .94) / 11; uv[i * 2 + 1] = .02 + uv[i * 2 + 1] * .96; } } if (st && st !== 'coach' && st !== 'chain') for (let i = 0; i < base.n; i++) if (RK[base.RG[i]] === 'jersey') uv[i * 2] = -2; g.setAttribute('aDig', new T.BufferAttribute(uv, 2));
     this.coarse = g; this.role = st === 'coach' ? 'CO' : st ? 'ST' : inf.role;

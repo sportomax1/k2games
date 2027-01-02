@@ -34,8 +34,8 @@ const canvas = $('#gl'); let R;
 try { R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { const e = $('#err'); e.hidden = false; e.innerHTML = '<h2>3D graphics are off</h2><p>Turn on hardware acceleration in this browser, or try another one.</p><a href="index.html">Back to K2 Games</a>'; throw new Error('WebGL unavailable'); }
 const QS = { Low: { detail: .5, dpr: 1, shadow: 1024, crowd: 3200, turf: 2048, aniso: 4, drops: 500, post: false, bench: false, parts: 420, blades: 0, crew: 0 }, Medium: { detail: .68, dpr: 1.5, shadow: 1536, crowd: 6500, turf: 4096, aniso: 8, drops: 1100, post: false, bench: true, parts: 900, blades: 9000, crew: 1 }, High: { detail: 1, dpr: 2, shadow: 2048, crowd: 9500, turf: 4096, aniso: 16, drops: 2200, post: true, bench: true, parts: 1800, blades: 30000, crew: 2 } };
 const qName = QS[cfg.gfx] ? cfg.gfx : coarse || (navigator.hardwareConcurrency || 8) <= 4 ? 'Medium' : 'High', Q = { ...QS[qName] }; Q.turf = Math.min(Q.turf, R.capabilities.maxTextureSize); Q.aniso = Math.min(Q.aniso, R.capabilities.getMaxAnisotropy());
-setDetail(Q.detail); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping; R.outputColorSpace = T.SRGBColorSpace;
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(46, 1, .3, 900), mat = athleteMaterial(), world = new World(scene, R, Q), fx = new Particles(scene, Q.parts), post = Q.post ? new Post(R) : null, ball = makeBall(), crew = new Crew(scene, mat, Q.crew); scene.add(ball);
+setDetail(Q.detail); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = Q.post ? T.AgXToneMapping : T.ACESFilmicToneMapping; R.outputColorSpace = T.SRGBColorSpace;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(46, 1, .3, 900), mat = athleteMaterial(Q.post), world = new World(scene, R, Q), fx = new Particles(scene, Q.parts), post = Q.post ? new Post(R) : null, ball = makeBall(), crew = new Crew(scene, mat, Q.crew); scene.add(ball);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches; let zoom = 0, zoomT = 0; const zoomAt = { x: 0, y: 1, z: 0 }, punch = (x, z, k = 1, y = 1) => { if (calm) return; zoomT = Math.max(zoomT, k); zoomAt.x = x; zoomAt.y = y; zoomAt.z = z; };
 let dpr = Math.min(devicePixelRatio || 1, Q.dpr); const maxDpr = dpr;
 function resize() { const w = innerWidth, h = innerHeight; R.setPixelRatio(dpr); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); post?.size(Math.round(w * dpr), Math.round(h * dpr)); } addEventListener('resize', resize); resize();
@@ -347,6 +347,9 @@ function visuals(dt) {
   placePowers(); world.wind = screen === 'game' ? sim.wind : .4;
   rings.forEach((r, i) => { const u = sim.users[i], p = u?.p; r.visible = !!p && p.on && screen === 'game' && !show && !tdCam && !['kick', 'kickflight', 'choice', 'call'].includes(sim.phase); if (r.visible) { r.position.set(p.x, .045, p.z); r.rotation.y = Math.hypot(p.vx, p.vz) > .5 ? Math.atan2(p.vx, p.vz) : p.face; } });
 }
+function lensFor() { // shallow focus whenever the camera is close and nobody is playing
+  let d = 0, k = .9; if (screen === 'menu') { d = cam.position.distanceTo(wantL.set(1.6, 1.2, 45)); k = .75; } else if (show?.lens) { d = show.lens; } else if (fanOn) d = cam.position.distanceTo(cl) * (stands.on.kind === 'pan' ? .78 : 1); else if (tdCam || replay?.shot?.tight) { d = cam.position.distanceTo(wantL.set(focus.x, 1, focus.z)); k = .7; } else if (gd?.lens) { d = gd.lens; k = gd.lensK ?? .8; } post.focus = d || null; post.fk = k;
+}
 function frame(now) {
   requestAnimationFrame(frame); let dt = clamp((now - last) / 1000, 0, .1); last = now; time += dt; input.poll();
   if (screen === 'game' && !paused && sim) {
@@ -364,7 +367,7 @@ function frame(now) {
   if (tipT > 0 && (tipT -= dt) <= 0) $('#tip').className = '';
   hit = Math.max(0, hit - dt * 3); if (!paused) { tdShow(dt); fx.update(dt * (tSlow < .97 ? tSlow : 1)); } camera(paused ? 0 : dt); world.update(paused ? 0 : dt, focus, cam.position, { ahead: screen === 'menu' || replay ? 0 : camYaw * 8, look: screen === 'menu' ? { x: 2, z: 44 } : lk }); snd.crowdLevel(Math.min(1, world.u.uEx.value) * (gd?.job.indoors ? .35 : 1), screen === 'game' && !paused);
   if (Q.post) for (const a of cast()) { if (!a.mesh.visible) continue; const d = a.mesh.position.distanceTo(cam.position) / (46 / cam.fov); a.detail(d < (a.isFine ? 9 : 7.5)); }
-  if (post) { post.comp.uniforms.hit.value = hit; post.render(scene, cam, world.L.bloom); } else R.render(scene, cam); if (gd && screen === 'game' && !paused) { gd.marks(); if (gd.fd) gd.drawFeeds(); gd.capture(); } if (screen === 'game' && !replay && !show && !fanOn) placeLabels();
+  if (post) { post.comp.uniforms.hit.value = hit; lensFor(); { const u = post.comp.uniforms, L = world.L; u.hz.value.set(L.fog); u.hk.value = L.haze ?? .1; u.lift.value.set(...(L.grade || [1, 1, 1])); } post.render(scene, cam, world.L.bloom); } else R.render(scene, cam); if (gd && screen === 'game' && !paused) { gd.marks(); if (gd.fd) gd.drawFeeds(); gd.capture(); } if (screen === 'game' && !replay && !show && !fanOn) placeLabels();
   // keep the frame rate up by easing resolution
   if (!document.hidden && dt < .099) { fpsT += dt; fpsN++; if (fpsT > 2.5) { const f = fpsN / fpsT; fpsT = fpsN = 0; if (f < 44 && dpr > .7) { dpr = Math.max(.7, dpr * .85); resize(); } else if (f > 58 && dpr < maxDpr) { stepD++; if (stepD > 2) { stepD = 0; dpr = Math.min(maxDpr, dpr * 1.1); resize(); } } } }
 }
