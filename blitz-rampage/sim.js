@@ -235,6 +235,7 @@ export class Sim {
   lineUp() {
     const g = this.g, z0 = g.yard, o = this.call[g.pos], d = this.call[1 - g.pos];
     const keepReady = this.phase; this.setPlayers(); this.phase = keepReady;
+    if (!fits(OFF[o.play], this.mode)) o.play = 0; // a play that needs somebody this team does not have
     const play = this.play = OFF[o.play], df = this.dplay = DEF[d.play], f = formation(play.form, this.mode, o.flip), m = o.flip ? -1 : 1;
     this.mir = m;
     this.keyRead = null;
