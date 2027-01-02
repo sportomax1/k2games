@@ -3,6 +3,7 @@
 // They stay put when possession changes; `a.at` and `a.sc` convert from and to the simulation's frame.
 import { OFF, DEF } from './data.js';
 import * as V from './venue.js';
+import * as N from './nav.js';
 import { W, path, PERIM, seatAt } from './venue.js';
 const { PI, sin, cos, abs, hypot, min, max } = Math, clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 export { W, path, PERIM, seatAt } from './venue.js';
@@ -246,9 +247,9 @@ export const POSTS = { // where each job is done, so you can walk up and take it
 const TRY = 40; // seconds on a borrowed job
 export const TRY_SECS = TRY;
 export class Intern extends Job {
-  init() { Object.assign(this.me, { x: V.TUNNEL.x, z: -21, face: 0 }); this.lv = 'bowl'; this.yaw = 0; this.log = []; this.done = []; this.runs = 0; this.from = null; this.item = null; this.ppl = 0; this.hop = 0; this.next(); }
+  init() { Object.assign(this.me, { x: V.TUNNEL.x, z: -21, face: 0 }); this.lv = 'bowl'; this.who = 'intern'; this.ride = null; this.yaw = 0; this.log = []; this.done = []; this.runs = 0; this.from = null; this.item = null; this.ppl = 0; this.hop = 0; this.next(); }
   get indoors() { return V.indoors(this.lv, this.me.z); }
-  hops(a, b) { const o = { locker: 0, bowl: 1, hall: 2, lot: 3, suite: 3, upper: 4, press: 5 }; return a.lv === b.lv ? hypot(a.x - b.x, a.z - b.z) / 60 : abs(o[a.lv] - o[b.lv]) + .6; }
+  hops(a, b) { return N.eta(a.lv, a, b, 'intern') / 12; } // how far, in the time it really takes to walk and climb there
   next() { const m = { lv: this.lv, ...this.me }, l = ERRANDS.filter(e => !this.done.includes(e[0])).map(e => [e, this.hops(m, PLACES[e[1]]) * 1.3 + this.hops(PLACES[e[1]], PLACES[e[2]]) + this.rnd(1.4)]).sort((a, b) => a[1] - b[1]); if (!l.length) { this.done = []; return this.next(); } this.er = l[0][0]; this.has = false; this.er0 = this.t; this.route = 0; }
   get goal() { return PLACES[this.er[this.has ? 2 : 1]]; }
   here(p, r = 2.2) { return p.lv === this.lv && hypot(p.x - this.me.x, p.z - this.me.z) < r; }
@@ -256,31 +257,46 @@ export class Intern extends Job {
   get lift() { return V.lifts(this.lv).find(e => hypot(e.x - this.me.x, e.z - this.me.z) < 2.1); }
   get gate() { const g = V.GATE[this.lv]; return g && this.here({ lv: this.lv, ...g }); }
   put(p) { this.lv = p.lv; Object.assign(this.me, { x: p.x, z: p.z, face: p.face ?? this.me.face, vx: 0, vz: 0 }); this.yaw = this.me.face; this.a.cut(); this.hop = .45; }
-  go(by) { const e = this.lift, p = e && V.ride(this.lv, e.i, by); if (p) { this.put(p); this.a.sfx('ui'); this.a.note(V.LEVEL[p.lv], 1); } }
+  get prof() { return N.profileKey(this.who || 'intern', this.has); } // how this worker gets about: see nav.js
+  get door() { const g = this.goal, k = this.t + this.lv + g.x + g.z + this.has; if (this._dk !== k) { this._dk = k; this._d = N.door(this.lv, this.me, g, this.prof, this.keep ||= new Map()); } return this._d; } // the next stop on this floor: the goal, or the way off it (worked out once a frame)
+  get want() { const d = this.door; return d.L && d.L.a === this.lv ? d.L.b : this.goal.lv; } // the floor to head for next
+  get rides() { return V.rideAt(this.lv, this.me.x, this.me.z); } // escalators and stairs you could take from right here
+  rideBy(dir) { const l = this.rides.filter(l => l.dir === dir), w = this.want; return l.find(l => l.b === w) || l.sort((a, b) => a.rise - b.rise)[0] || null; } // up: the floor you want if it is that way, or the next one
+  go(by) { const e = this.lift; if (!e) return; const p = V.ride(this.lv, e.i, by); if (p) this.board(V.elevator(e.i, this.lv, p.lv)); }
+  board(l) { if (!l) return; this.ride = { l, k: 0 }; const m = this.me; m.vx = m.vz = 0; this.a.sfx('ui'); this.a.note(`${l.kind === 'elevator' ? 'Elevator' : l.name} to ${V.LEVEL[l.b].toLowerCase()}`, 1); }
+  riding(dt) { // on the escalator, in the stairwell or in the lift: the body follows the ride, the camera cuts to the new floor on the way
+    const r = this.ride, l = r.l, m = this.me, x0 = m.x, z0 = m.z; r.k += dt; if (r.k >= l.dur) { const o = l.out; this.lv = l.b; Object.assign(m, { x: o.x, z: o.z, y: V.height(l.b, o.x, o.z), face: o.face, vx: 0, vz: 0 }); this.yaw = o.face; this.ride = null; this.hop = .35; this.a.note(V.LEVEL[l.b], 1); return; }
+    const p = V.along(l, r.k); if (p.lv !== this.lv) { this.lv = p.lv; this.a.cut(); } m.x = p.x; m.z = p.z; m.y = p.y; const walk = p.moving && (l.kind !== 'escalator' || p.flat); m.vx = walk ? (m.x - x0) / dt : 0; m.vz = walk ? (m.z - z0) / dt : 0; if (p.moving) { m.face = p.face; this.yaw += Math.atan2(sin(p.face - this.yaw), cos(p.face - this.yaw)) * min(1, dt * 6); } if (m.anim !== 'idle' && !m.ad) m.anim = 'idle';
+  }
+  steer() { // walk there on your own: the same way nav.js would go, pressing the buttons a person would press
+    const m = this.me, g = this.goal, no = { mx: 0, mz: 0, press: {}, down: {} }; if (this.here(g, 1.9)) return no; const d = this.door, l = d.L;
+    if (l) { if (l.kind === 'gate' && this.gate) return { ...no, press: { A: true } }; if (l.kind === 'elevator' && this.lift?.i === l.shaft) return { ...no, lift: l.b }; if (l.A && l.kind !== 'elevator' && hypot(l.in.x - m.x, l.in.z - m.z) < 1.15) return { ...no, ride: l }; }
+    const w = V.local(this.lv, m, d), a = Math.atan2(w.x - m.x, w.z - m.z) - this.yaw, e = Math.atan2(sin(a), cos(a)); return { ...no, mx: clamp(-e * 2, -1, 1), mz: abs(e) < .6 ? 1 : .15, turbo: true };
+  }
   tick(dt, i) {
-    const m = this.me, s = this.a.sim; this.hop = max(0, this.hop - dt); this.yaw -= i.mx * dt * (i.mz < -.3 ? 2.6 : 1.9); const h = this.yaw, sn = sin(h), cs = cos(h), x0 = m.x, z0 = m.z, up = this.lv === 'bowl' && V.unpath(m.x, m.z).off > -.6 && !V.indoors('bowl', m.z) || this.lv === 'upper' && V.unpath(m.x, m.z).off < 29;
-    this.walk({ mx: sn * i.mz - cs * i.mx, mz: cs * i.mz + sn * i.mx, turbo: i.turbo }, dt, up ? 6 : 9.5); [m.x, m.z] = V.walkTo(this.lv, x0, z0, m.x, m.z, this.cars); m.y = V.height(this.lv, m.x, m.z); const sp = hypot(m.x - x0, m.z - z0) / dt; if (sp < hypot(m.vx, m.vz) * .5) { m.vx *= .6; m.vz *= .6; }
+    const m = this.me, s = this.a.sim; this.hop = max(0, this.hop - dt); if (this.ride) { this.riding(dt); return; } if (i.ride || i.lift) { if (i.ride) this.board(i.ride); else this.go(i.lift); if (this.ride) return; } this.yaw -= i.mx * dt * (i.mz < -.3 ? 2.6 : 1.9); const h = this.yaw, sn = sin(h), cs = cos(h), x0 = m.x, z0 = m.z, up = this.lv === 'bowl' && V.unpath(m.x, m.z).off > -.6 && !V.indoors('bowl', m.z) || this.lv === 'upper' && V.unpath(m.x, m.z).off < 29;
+    this.walk({ mx: sn * i.mz - cs * i.mx, mz: cs * i.mz + sn * i.mx, turbo: i.turbo }, dt, up ? 6 : 9.5); [m.x, m.z] = V.walkTo(this.lv, x0, z0, m.x, m.z, this.cars); m.y = V.height(this.lv, m.x, m.z); const on = !this.hop && !this.down && V.board(this.lv, m.x, m.z, m.vx, m.vz, this.want); if (on) { this.board(on); return; } const sp = hypot(m.x - x0, m.z - z0) / dt; if (sp < hypot(m.vx, m.vz) * .5) { m.vx *= .6; m.vz *= .6; }
     const d = this.hop ? null : V.through(this.lv, m.x, m.z); if (d) { const was = this.lv; this.put(d); this.a.note(V.LEVEL[this.lv] + (this.lv === 'hall' && was === 'bowl' ? ', section ' + V.section(V.aisleOf(V.unpath(m.x, m.z).t)) : ''), 1); }
     if (this.uses && !this.auto && this.lv === 'bowl' && !this.down && s.phase === 'live' && abs(m.x) < W && m.z > -10 && m.z < 110) for (const p of [...s.off, ...s.def]) { const q = this.a.at(p); if (hypot(q.x - m.x, q.z - m.z) < 1.05 && hypot(p.vx, p.vz) > 3) { this.pose('fall', 1.1); this.miss('Interns stay off the field during plays', 60); this.a.shake(.4); this.a.puff(m); break; } }
     if (!this.down && !this.hop) this.act(i);
   }
   act(i) {
     const m = this.me, g = this.lift;
-    if (i.press.A) { if (this.here(this.goal)) this.hand(); else if (this.post) this.a.help(this.post, TRY); else if (this.gate) { const o = this.lv === 'lot' ? 'hall' : 'lot', q = V.GATE[o]; if (o === 'lot') this.put({ lv: o, x: q.x + 2.2, z: q.z, face: PI / 2 }); else { const u = V.unpath(q.x, q.z), p = path(u.t, 23); this.put({ lv: o, x: p[0], z: p[1], face: Math.atan2(-cos(p[2]), -sin(p[2])) }); } this.a.sfx('ok'); this.a.note(V.LEVEL[o], 1); } else if (g) this.go(1); }
-    else if (i.press.B && g) this.go(-1); else if (i.press.X && !m.ad) { this.pose('celebrate', 1.3); this.a.excite(.5); if (this.lv === 'bowl' && V.unpath(m.x, m.z).off > -4 && this.t - (this.wv ?? -20) > 15) { this.wv = this.t; this.win(20, 'The section waves back'); } } else if (i.press.Y) { this.done.push(this.er[0]); this.run = 0; this.next(); this.a.note('New errand', 1); }
+    if (i.press.A) { if (this.here(this.goal)) this.hand(); else if (this.post) this.a.help(this.post, TRY); else if (this.rides.length && this.rideBy(1) || this.rides.some(l => l.kind === 'escalator')) this.board(this.rideBy(1) || this.rides[0]); else if (this.gate) { const o = this.lv === 'lot' ? 'hall' : 'lot', q = V.GATE[o]; if (o === 'lot') this.put({ lv: o, x: q.x + 2.2, z: q.z, face: PI / 2 }); else { const u = V.unpath(q.x, q.z), p = path(u.t, 23); this.put({ lv: o, x: p[0], z: p[1], face: Math.atan2(-cos(p[2]), -sin(p[2])) }); } this.a.sfx('ok'); this.a.note(V.LEVEL[o], 1); } else if (g) this.go(1); }
+    else if (i.press.B && (g || this.rideBy(-1))) { if (g) this.go(-1); else this.board(this.rideBy(-1)); } else if (i.press.X && !m.ad) { this.pose('celebrate', 1.3); this.a.excite(.5); if (this.lv === 'bowl' && V.unpath(m.x, m.z).off > -4 && this.t - (this.wv ?? -20) > 15) { this.wv = this.t; this.win(20, 'The section waves back'); } } else if (i.press.Y) { this.done.push(this.er[0]); this.run = 0; this.next(); this.a.note('New errand', 1); }
   }
   hand() { const e = this.er; if (!this.has) { this.has = true; this.a.note('Picked up: ' + e[0], 1); this.a.sfx('ok'); return; } const t = this.t - this.er0; this.win(150 + max(0, Math.round(90 - t)), e[3]); this.pose('celebrate', .8); this.runs++; this.done.push(e[0]); this.next(); }
   helped(k, pts) { const n = clamp(Math.floor(pts / (ROLES[k].par * TRY / ROLES[k].secs) * 3), 0, 3), first = !this.log.some(l => l.k === k); this.log.push({ k, n }); if (pts <= 0) this.miss(`${ROLES[k].name}: nothing done`); else this.win(80 + n * 70 + (first ? 40 : 0), `${ROLES[k].name} ${'★'.repeat(n)}${'☆'.repeat(3 - n)}`); return n; }
-  get way() { return V.wayTo(this.lv, this.me, this.goal); }
+  get way() { return V.local(this.lv, this.me, this.door); }
   buttons() {
-    const o = {}, g = this.lift, f = V.FLOORS, k = f.indexOf(this.lv), up = g && f[k + 1], dn = g && f[k - 1]; if (this.down) return o;
-    if (this.here(this.goal)) o.A = this.has ? 'HAND IT OVER' : 'PICK UP'; else if (this.post) o.A = 'HELP OUT'; else if (this.gate) o.A = this.lv === 'lot' ? 'GO INSIDE' : 'PARKING LOT'; else if (up) o.A = 'UP: ' + V.LEVEL[up].toUpperCase(); if (dn) o.B = 'DOWN: ' + V.LEVEL[dn].toUpperCase(); return { ...o, X: 'WAVE', Y: 'SKIP ERRAND' };
+    const o = {}, g = this.lift, S = g && V.SHAFTS[g.i], k = S ? S.indexOf(this.lv) : -1, up = g && S[k + 1], dn = g && k > 0 && S[k - 1]; if (this.down || this.ride) return o;
+    if (this.here(this.goal)) o.A = this.has ? 'HAND IT OVER' : 'PICK UP'; else if (this.post) o.A = 'HELP OUT'; else if (this.rides.length) { const u = this.rideBy(1), d = this.rideBy(-1), e = this.rides.find(l => l.kind === 'escalator'); if (e && !u && !d) o.A = e.name.toUpperCase(); else { if (u) o.A = (u.kind === 'escalator' ? 'UP: ' : 'STAIRS UP: ') + V.LEVEL[u.b].toUpperCase(); if (d) o.B = (d.kind === 'escalator' ? 'DOWN: ' : 'STAIRS DOWN: ') + V.LEVEL[d.b].toUpperCase(); } } else if (this.gate) o.A = this.lv === 'lot' ? 'GO INSIDE' : 'PARKING LOT'; else if (up) o.A = 'UP: ' + V.LEVEL[up].toUpperCase(); if (dn && !o.B) o.B = 'DOWN: ' + V.LEVEL[dn].toUpperCase(); return { ...o, X: 'WAVE', Y: 'SKIP ERRAND' };
   }
   marks() {
-    const l = [], g = this.goal, tag = (id, p, html, y = 2.5) => l.push({ id, x: p.x, y: V.height(this.lv, p.x, p.z) + y, z: p.z, html }), w = V.wayTo(this.lv, this.me, g), d = { lv: this.lv, ...V.door(this.lv, this.me, g) }; if (g.lv === this.lv) tag('go', g, `<span class="mk far">${this.has ? this.er[0] + ' here' : 'Get ' + this.er[0].toLowerCase()}</span>`, 2.9); else if (this.lv !== 'hall' && this.lv !== 'suite' || hypot(w.x - d.x, w.z - d.z) < 9) tag('go', d, `<span class="mk far">${d.lift ? 'Elevator' : d.gate ? this.lv === 'lot' ? 'Main gate' : 'Parking lot' : this.lv === 'bowl' && d.k === undefined ? 'Locker room' : this.lv === 'hall' ? 'To the field' : d.k !== undefined ? 'Concourse' : 'Tunnel'}</span>`);
+    const l = [], g = this.goal, tag = (id, p, html, y = 2.5) => l.push({ id, x: p.x, y: V.height(this.lv, p.x, p.z) + y, z: p.z, html }), d = this.ride ? null : this.door; if (!d) return l; const w = V.local(this.lv, this.me, d); if (!d.L) tag('go', g, `<span class="mk far">${this.has ? this.er[0] + ' here' : 'Get ' + this.er[0].toLowerCase()}</span>`, 2.9); else if (this.lv !== 'hall' && this.lv !== 'suite' || hypot(w.x - d.x, w.z - d.z) < 9) tag('go', d, `<span class="mk far">${N.label(d, this.lv)}</span>`);
     for (const k in POSTS) { const p = POSTS[k]; if (p.lv === this.lv && !this.log.some(q => q.k === k) && hypot(p.x - this.me.x, p.z - this.me.z) < 26) tag('p' + k, p, `<span class="mk" style="--k:#8fd3ff">${ROLES[k].name}</span>`, 2.4); } return l;
   }
-  hint() { const g = this.goal; return `${V.LEVEL[this.lv]}. ${this.has ? `Take ${this.er[0].toLowerCase()} to` : `Get ${this.er[0].toLowerCase()} from`} ${g.name.replace(/^(Home|Visitors|Ball|Sideline|Kicking|Guest|Snack|Team|Owner|Scouts|Radio|Coaches|Camera|Student|Main|Tailgate|Equipment|Training)/, 'the $1').replace(/the (\w)/, (_, c) => 'the ' + c.toLowerCase())}${g.lv === this.lv ? '' : ', ' + V.LEVEL[g.lv].toLowerCase()}`; }
+  hint() { const g = this.goal; return `${V.LEVEL[this.lv]}. ${this.has ? `Take ${this.er[0].toLowerCase()} to` : `Get ${this.er[0].toLowerCase()} from`} ${g.name.replace(/^(Home|Visitors|Ball|Sideline|Kicking|Guest|Snack|Team|Owner|Scouts|Radio|Coaches|Camera|Student|Main|Tailgate|Equipment|Training)/, 'the $1').replace(/the (\w)/, (_, c) => 'the ' + c.toLowerCase())}${g.lv === this.lv ? '' : ', ' + V.LEVEL[g.lv].toLowerCase()}${this.ride ? '' : (d => d.L ? ' · ' + N.says(d, this.lv) : '')(this.door)}`; }
 }
 const JOBS = { coach: Coach, referee: Referee, chains: Chains, grounds: Grounds, mascot: Mascot, cannon: Cannon, band: Band, vendor: Vendor, tailgate: Tailgate, photo: Photo, director: Director, intern: Intern };
 export const makeJob = (k, a) => new JOBS[k](a);
