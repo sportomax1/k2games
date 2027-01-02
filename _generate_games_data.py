@@ -13,6 +13,7 @@ EXCLUDED_FILES = {
 }
 
 icon_rules = [
+    (re.compile(r"campus|university|college", re.I), "🎓"),
     (re.compile(r"weather|forecast", re.I), "🌦️"),
     (re.compile(r"\bseat(s|ing)?\b", re.I), "🪑"),
     (re.compile(r"duck|mallard|quack", re.I), "🦆"),
