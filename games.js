@@ -2,6 +2,7 @@
 // Every active root-level HTML game must appear exactly once.
 window.K2_GAMES = [
   { f: 'mower-mayhem.html', t: 'Mower Mayhem', i: '🌿', c: '2026-06-14T11:18:32-06:00', u: '2027-01-02T06:05:10+00:00', cl: false },
+  { f: 'csu-campus.html', t: 'CSU Campus Quest 3D', i: '🎓', c: '2027-01-02T06:01:52+00:00', u: '2027-01-02T06:01:52Z', cl: false },
   { f: 'blitz-rampage.html', t: 'Blitz Rampage', i: '🏈', c: '2026-04-11T15:01:54-06:00', u: '2027-01-02T05:25:04+00:00', cl: false },
   { f: 'draw-and-drive.html', t: 'Draw & Drive — Circuit Racing', i: '🏎️', c: '2026-12-23T18:37:03Z', u: '2027-01-01T22:24:05+00:00', cl: false },
   { f: 'water-sports.html', t: 'Water Sports', i: '🌊', c: '2027-01-02T01:35:40Z', u: '2027-01-01T21:54:54-07:00', cl: false },
