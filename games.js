@@ -3,6 +3,7 @@
 window.K2_GAMES = [
   { f: 'blitz-rampage.html', t: 'Blitz Rampage', i: '🏈', c: '2026-04-11T15:01:54-06:00', u: '2027-01-02T00:36:30Z', cl: false },
   { f: 'draw-and-drive.html', t: 'Draw & Drive — Circuit Racing', i: '🏎️', c: '2026-12-23T18:37:03Z', u: '2027-01-01T22:24:05Z', cl: false },
+  { f: 'descent-dash.html', t: 'Flappy Bird', i: '🐦', c: '2026-03-27T21:12:56-06:00', u: '2027-01-01T21:25:03-07:00', cl: false },
   { f: 'duck-game.html', t: 'Duck Game', i: '🦆', c: '2027-01-01T20:30:28Z', u: '2027-01-01T19:43:36-07:00', cl: false },
   { f: 'water-sports.html', t: 'Water Sports', i: '🌊', c: '2027-01-02T01:35:40Z', u: '2027-01-01T18:36:54-07:00', cl: false },
   { f: 'route-rush.html', t: 'Route Rush', i: '🏎️', c: '2027-01-01T18:10:33+00:00', u: '2027-01-01T14:47:47-07:00', cl: false },
@@ -213,7 +214,6 @@ window.K2_GAMES = [
   { f: 'critter-creek.html', t: 'Frogger Ultra', i: '🐸', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'foursquare.html', t: 'Four Square', i: '🟦', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: true },
   { f: 'floor-is-lava.html', t: 'Floor Is Lava!', i: '🌋', c: '2026-07-15T10:38:59-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
-  { f: 'descent-dash.html', t: 'Flappy Bird', i: '🐦', c: '2026-03-27T21:12:56-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'fists.html', t: 'Fists', i: '🥊', c: '2026-02-27T15:58:53-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'fin-and-flow.html', t: 'Fin & Flow — Ocean Dash', i: '🐟', c: '2026-11-04T20:46:09-07:00', u: '2026-12-27T09:06:11-07:00', cl: false },
   { f: 'fetch-frenzy.html', t: 'Fetch Frenzy', i: '🐕', c: '2026-04-07T14:11:41-06:00', u: '2026-12-27T09:06:11-07:00', cl: false },
