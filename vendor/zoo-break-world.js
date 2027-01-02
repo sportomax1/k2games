@@ -40,6 +40,7 @@ function texture(key,base,accent,kind='grain'){
  if(kind==='horse'){ctx.strokeStyle=accent;ctx.lineWidth=12;for(let i=-35;i<300;i+=32){ctx.beginPath();ctx.moveTo(i,0);ctx.bezierCurveTo(i+38,78,i-35,170,i+17,256);ctx.stroke()}}
  if(kind==='giraffe'||kind==='snake'){for(let y=-1;y<9;y++)for(let x=-1;x<9;x++){let px=x*34+(y%2)*17,py=y*34;ctx.fillStyle=accent;ctx.beginPath();for(let j=0;j<6;j++){let a=j*Math.PI/3,l=kind==='snake'?10:13+r()*3;ctx.lineTo(px+Math.cos(a)*l,py+Math.sin(a)*l)}ctx.closePath();ctx.fill()}}
  if(kind==='raccoon'){ctx.fillStyle=accent;for(let y=0;y<256;y+=48){ctx.fillRect(0,y,256,19)}}
+ if(key.startsWith('animal')||key.startsWith('accent')){for(let i=0;i<5500;i++){let x=r()*256,y=r()*256;ctx.strokeStyle=r()>.5?'rgba(255,255,255,.065)':'rgba(0,0,0,.065)';ctx.lineWidth=.45+r()*.6;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+1+r()*2,y+2+r()*4);ctx.stroke()}}
  for(let i=0;i<(kind==='stone'?13000:9000);i++){let x=r()*256,y=r()*256;ctx.fillStyle=r()>.47?'rgba(255,255,255,.08)':'rgba(0,0,0,.10)';ctx.fillRect(x,y,kind==='grain'?1+r()*2:1+r()*3,1+r()*3)}
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;texCache.set(cacheKey,t);return t;
 }
@@ -55,7 +56,7 @@ function surfaceMaps(kind){
 export function mat(color,rough=.8,metal=0,key='',accent='',kind='grain'){
  const id=[color,rough,metal,key,accent,kind].join('|');if(matCache.has(id))return matCache.get(id);
  const c=new T.Color(color),m=new T.MeshStandardMaterial({color:key?0xffffff:c,roughness:rough,metalness:metal});
- if(key){m.map=texture(key,'#'+c.getHexString(),accent||'#'+c.getHexString(),kind);let maps=surfaceMaps(kind);m.normalMap=maps.nm;m.roughnessMap=maps.rm;m.normalScale.setScalar(key.startsWith('animal')?.42:.7)}
+ if(key){m.map=texture(key,'#'+c.getHexString(),accent||'#'+c.getHexString(),kind);let maps=surfaceMaps(kind);m.normalMap=maps.nm;m.roughnessMap=maps.rm;m.normalScale.setScalar(key.startsWith('animal')?.22:key.startsWith('leaves')?.32:.48);let repeat=key==='grass'?8:key==='outerGrass'?32:key==='dirt'?8:key==='path'?12:key==='sandwater'?6:1;if(repeat>1){m.map.repeat.set(repeat,repeat);m.normalMap=m.normalMap.clone();m.roughnessMap=m.roughnessMap.clone();m.normalMap.repeat.set(repeat,repeat);m.roughnessMap.repeat.set(repeat,repeat)}}
  matCache.set(id,m);return m;
 }
 const geom=(name,fn)=>{if(!geoCache.has(name))geoCache.set(name,fn());return geoCache.get(name)};
@@ -118,15 +119,23 @@ function finishInstances(scene){
 }
 function building(scene,x,z,w,h,d,title,col=0x8b7558){
  let g=new T.Group();scene.add(g);box(g,mat(col,.85,0,'wall'+title),x,h/2,z,w,h,d);box(g,mat('#354c40',.62,0,'roof'),x,h+.2,z,w+.7,.4,d+.7);box(g,mat('#243933',.55),x,1.25,z+d/2+.03,1.25,2.4,.16);for(let s of [-1,1]){let win=box(g,mat('#9db6a8',.2,.25),x+s*w*.30,h*.55,z+d/2+.04,w*.22,1,.09);win.material.envMapIntensity=1.3}sign(g,title,x,h+.32,z+d/2+.22,Math.min(w,6));return g}
-function tree(scene,x,z,scale,r){
- let y=scale;instance(scene,'trunk',geom('cylTree',()=>new T.CylinderGeometry(.35,.58,1,10)),mat('#69543b',.95,0,'bark'),x,y*.48,z,.47*scale,scale, .47*scale);
- for(let i=0;i<5;i++){let k=i*Math.PI*2/5;let col=i%2?'#698653':'#557746';instance(scene,col,sgeo(14),mat(col,.96,0,'leaves'+col),x+Math.cos(k)*y*.25,y*(1+.15*(i%2)),z+Math.sin(k)*y*.25,y*.45,y*.42,y*.45,r()*6)}
+function naturalGeo(key,detail){
+ return geom(key+detail,()=>{let g=new T.IcosahedronGeometry(1,detail),p=g.attributes.position;for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i),w=1+.11*Math.sin(x*9+y*4)*Math.cos(z*7-y*3)+.06*Math.sin(z*13+x*6);p.setXYZ(i,x*w,y*w,z*w)}g.computeVertexNormals();return g})
 }
+function tree(scene,x,z,scale,r){
+ let y=scale,treeType=r(),bark=mat('#69543b',.95,0,'bark'), trunk=geom('cylTree',()=>new T.CylinderGeometry(.26,.5,1,12));
+ instance(scene,'trunk',trunk,bark,x,y*.50,z,.46*y,y,.46*y,r()*6,.03,.06);
+ for(let i=0;i<4;i++){let k=i*Math.PI/2+r()*.4;let root=naturalGeo('root',1);instance(scene,'root',root,bark,x+Math.cos(k)*y*.22,.12,z+Math.sin(k)*y*.22,y*.3,.12,y*.07,-k)}
+ for(let i=0;i<6;i++){let k=i*Math.PI*2/6+r()*.34,offset=y*(.17+r()*.19),height=y*(.96+(i%3)*.10);let col=['#4e7045','#5f8050','#78945e'][i%3];let w=y*(.29+r()*.13),h=y*(treeType<.35?.22:.32);instance(scene,'canopy'+col,naturalGeo('canopy',2),mat(col,.94,0,'leaves'+col),x+Math.cos(k)*offset,height,z+Math.sin(k)*offset,w,h,w,r()*6,.08,.05);
+ let bx=Math.cos(k)*offset*.47,bz=Math.sin(k)*offset*.47;instance(scene,'branch',trunk,bark,x+bx,y*.79,z+bz,.13*y,y*.44,.13*y,-k,Math.sin(k)*.65,Math.cos(k)*.65);
+ }
+}
+
 function reed(scene,x,z,s,r){for(let i=0;i<5;i++)instance(scene,'reed',geom('reed',()=>new T.ConeGeometry(1,1,5)),mat('#84945b',.91),x+(r()-.5)*.45,.3*s,z+(r()-.5)*.45,.055*s,.6*s,.055*s,r()*6,.12*(r()-.5),.3*(r()-.5))}
 export function buildWorld(scene,quality='high'){
  const rnd=rng(8324),g=new T.Group();scene.add(g);
  const grass=mat(palette.grass,.96,0,'grass'),path=mat(palette.path,.88,0,'path'),fence=mat(palette.fence,.62,.25),post=mat('#556353',.76,.08),dirt=mat('#9f936e',.98,0,'dirt');
- box(g,grass,0,-.27,0,105,.5,105,false);
+ box(g,mat(palette.grass,.96,0,'outerGrass'),0,-.27,0,105,.5,105,false);
  // Repetitive paths, paving seams and four rows of habitats.
  for(let i=-2;i<=2;i++){box(g,path,i*20,0,0,4.7,.07,86,false);box(g,path,0,.008,i*20,86,.07,5.7,false)}
  for(let i=0;i<4;i++)for(let j=0;j<18;j++){let x=(i-1.5)*20,z=-42+j*4.8;instance(scene,'seam',geom('box',()=>new T.BoxGeometry(1,1,1)),mat('#a69377',.9),x+10,.05,z,4.45,.012,.045)}
@@ -142,10 +151,14 @@ export function buildWorld(scene,quality='high'){
   let gate=new T.Group();gate.position.set(x-2.25,0,z+7);g.add(gate);box(gate,post,2.25,.25,0,4.5,.12,.12);box(gate,post,2.25,1.61,0,4.5,.12,.12);for(let n=0;n<10;n++)box(gate,fence,n*.49,.93,0,.075,1.4,.075);
   box(g,mat('#6c5942',.8),x,.7,z+7.35,3.5,.25,.22);sign(g,a.name,x,1.11,z+7.39,3.4,0,a.zone);
   if(wet){let pool=ell(g,new T.MeshPhysicalMaterial({color:a.id==='penguin'?0x87bbc1:0x508a90,roughness:.18,metalness:.2,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.4}),x+3.2,.095,z-1.2,3.25,.085,4.45,48);pool.castShadow=false;for(let i=0;i<12;i++){let t=i*Math.PI/6;reed(scene,x+3.2+Math.cos(t)*3.4,z-1.2+Math.sin(t)*4.3,.8+rnd(),rnd)}}
-  let rocks=wet?'#b3c0ba':'#91897c';for(let n=0;n<8;n++){let rx=x+(rnd()-.5)*11,rz=z-2.5+rnd()*3;if(Math.abs(rx-x)<2)rx+=3;let sz=.35+rnd()*.65;instance(scene,'rock'+rocks,geom('rock',()=>new T.IcosahedronGeometry(1,2)),mat(rocks,.98,0,'rock'+rocks),rx,sz*.3,rz,sz,sz*.38,sz*.8,rnd()*6,.2,.1)}
+  let rocks=wet?'#b3c0ba':'#91897c';for(let n=0;n<8;n++){let rx=x+(rnd()-.5)*11,rz=z-2.5+rnd()*3;if(Math.abs(rx-x)<2)rx+=3;let sz=.35+rnd()*.65;instance(scene,'rock'+rocks,naturalGeo('rock',2),mat(rocks,.98,0,'rock'+rocks),rx,sz*.3,rz,sz,sz*.38,sz*.8,rnd()*6,.2,.1)}
   for(let n=0;n<3;n++){let tx=x-5.4+n*5.1,tz=z-4.9;tree(scene,tx,tz,1.7+rnd()*1.5,rnd)}
   // Raised keeper shelter and enrichment log.
-  box(g,mat('#7c6449',.85,0,'shelter'),x-4.8,.95,z-2.1,2.6,1.9,2.6);box(g,mat('#495c45',.9),x-4.8,2.03,z-2.1,3.1,.25,3.0);box(g,mat('#303d31',.95),x-4.8,.65,z-.78,.9,1.3,.07);
+  box(g,mat('#8d7354',.85,0,'shelter'),x-4.8,.95,z-2.1,2.6,1.9,2.6);let roof=mat('#485a45',.87,0,'roof');for(let s of [-1,1]){let slab=box(g,roof,x-4.8+s*.76,2.18,z-2.1,1.76,.18,3.1);slab.rotation.z=-s*.28}box(g,mat('#303d31',.95),x-4.8,.65,z-.78,.9,1.3,.07);
+  let beam=mat('#624b36',.95,0,'bark');for(let s of [-1,1])instance(scene,'cabinTrim',cube,beam,x-4.8+s*1.25,1.0,z-.76,.11,1.96,.1);for(let j=0;j<6;j++)instance(scene,'cabinSlats',cube,beam,x-4.8, .25+j*.27,z-.755,2.5,.028,.025);
+  // Enrichment logs, tufts and small native ground plants.
+  let log=instance(scene,'enrichmentLog',geom('log',()=>new T.CylinderGeometry(.17,.22,1.8,12)),beam,x+1.9,.24,z-3.8,1,1,1,.3,Math.PI/2,0);
+  for(let j=0;j<30;j++){let px=x+(rnd()-.5)*13.6,pz=z+(rnd()-.5)*12.4;if(Math.abs(px-x)<1.5&&pz>z+1)continue;if(wet&&px>x)continue;let sz=.15+rnd()*.18;for(let k=0;k<3;k++)instance(scene,'grassTuft',geom('grassBlade',()=>new T.ConeGeometry(1,1,4)),mat(sand?'#8b8658':'#81965d',.96),px+(rnd()-.5)*.14,sz*.5,pz+(rnd()-.5)*.14,.025,sz,.025,rnd()*6,(rnd()-.5)*.5,(rnd()-.5)*.5)}
   let marker=new T.Group();marker.position.set(x,0,z+3);g.add(marker);let ring=mesh(marker,new T.TorusGeometry(.72,.07,12,48),new T.MeshStandardMaterial({color:0xe7b56c,emissive:0xb0782c,emissiveIntensity:.65}),0,.14,0,false);ring.rotation.x=-Math.PI/2;let jewel=mesh(marker,new T.OctahedronGeometry(.27),new T.MeshStandardMaterial({color:0xe7b56c,emissive:0xb0782c,emissiveIntensity:.5}),0,1.05,0,false);markers.push({g:marker,jewel,ring});
   let npc=makeAnimal(a,'low');npc.position.set(x+2.3,0,z-1.2);npc.rotation.y=.5;scene.add(npc);npcAnimals.push(npc);
   habitats.push({a,gate,open:false,marker});
@@ -166,6 +179,7 @@ export function buildWorld(scene,quality='high'){
   if(Math.abs(x)>30||Math.abs(z)>30)tree(scene,x+(x<0?-7:7),z,3.2+rnd()*2,rnd);
  }
  for(let z=-20;z<=20;z+=20)for(let x of [-20,20]){box(g,mat('#8b6c47',.9),x+.8,.43,z-1.3,2.3,.16,.65);box(g,mat('#786143',.9),x+.8,.8,z-1.61,2.3,.44,.1);for(let d of [-1,1])box(g,post,x+.8+d*.9,.21,z-1.3,.12,.42,.48)}
+ for(let i=0;i<16;i++){let t=-48+i*6.4;tree(scene,t,-49,2.5+rnd()*2.5,rnd);tree(scene,-49,t,2.3+rnd()*2,rnd)}
  finishInstances(scene);
  const itemMeshes=ITEMS.map(it=>{let m=new T.Group();m.position.set(it.x,.3,it.z);scene.add(m);let ico=mesh(m,new T.BoxGeometry(.65,.5,.22,2,2,1),mat('#f3c475',.35,.55),0,.6,0);ico.rotation.y=.3;let ring=mesh(m,new T.TorusGeometry(.82,.055,10,40),new T.MeshStandardMaterial({color:0xe7b56c,emissive:0xb0782c,emissiveIntensity:.9}),0,0,0,false);ring.rotation.x=-Math.PI/2;return m});
  const routeMeshes=ROUTES.map(rt=>{let m=new T.Group();m.position.set(rt.x,.08,rt.z);scene.add(m);let r=mesh(m,new T.TorusGeometry(1.25,.12,12,48),new T.MeshStandardMaterial({color:0xe7b56c,emissive:0xac7e37,emissiveIntensity:.9}),0,0,0,false);r.rotation.x=-Math.PI/2;return m});
