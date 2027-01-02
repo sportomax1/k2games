@@ -1,4 +1,4 @@
-import {T,ANIMALS,HAB,LIMIT,ROUTES,ITEMS,buildWorld,makeAnimal,animateAnimal,makePerson,animatePerson,mat} from './zoo-break-world.js';
+import {T,ANIMALS,HAB,LIMIT,ROUTES,ITEMS,buildWorld,makeAnimal,animateAnimal,makePerson,animatePerson,mat} from './zoo-break-world.js?v=20270102-2';
 import {MiniGames} from './zoo-break-mini.js';
 const $=id=>document.getElementById(id), clamp=(v,l=0,h=100)=>Math.max(l,Math.min(h,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z), mod=(v,n)=>(v%n+n)%n;
 const KEY='k2-zoo-break-v1',PREF='k2-zoo-break-settings-v1',DAY=115,NIGHT=180;
@@ -18,14 +18,20 @@ if(!['high','balanced','low'].includes(preferences.quality))preferences.quality=
 let saved=read(KEY,null),records=read(KEY+'-records',{}),selected=saved?.animal??0,selectedMode='career',state=null,paused=true,menuView='start',player=null,playerPerson=null,world,scene,camera,renderer,amb,sun,nightLight,sky,pmrem,lamps=[],guards=[],visitors=[],escapees=[],time=0,saveTimer=0,toastTimer=0,abilityCooldown=0,abilityTime=0,abilityKind='',sneak=false,context=null,cameraMode=clamp(preferences.camera,0,2),last=performance.now(),frame=0,perfTime=0,perfFrames=0,gamepadPrev=[],gamepadIndex=-1;
 const keys=new Set(),joy={id:null,x:0,y:0,ox:0,oy:0},velocity=new T.Vector2(),cameraGoal=new T.Vector3(),lookGoal=new T.Vector3(),look=new T.Vector3();
 const sceneDay=new T.Color('#b8d8ca'),sceneNight=new T.Color('#162738'),fogDay=new T.Color('#b5c9b3'),fogNight=new T.Color('#263a43');
-function newState(mode,a){return {version:1,mode,animal:a,day:1,phase:mode==='keeper'||mode==='chaos'?'night':'day',clock:0,trust:mode==='chaos'?30:0,suspicion:0,energy:100,points:0,mischief:0,completed:0,recruited:[],open:[],items:[],escaped:0,catches:0,keeperTagged:[],pos:null,facing:Math.PI,finished:false}}
+function newState(mode,a){return {version:1,mode,animal:a,day:1,phase:mode==='keeper'||mode==='chaos'?'night':'day',clock:0,trust:mode==='chaos'?30:0,suspicion:0,energy:100,points:0,mischief:0,completed:0,recruited:[],open:[],items:[],escaped:0,catches:0,keeperTagged:[],pos:null,facing:0,finished:false}}
 function sanitize(s){if(!s||s.version!==1||!modes.some(m=>m[0]===s.mode)||!Number.isInteger(s.animal)||!ANIMALS[s.animal])return null;let n={...newState(s.mode,s.animal),...s};for(let x of ['recruited','open','items','keeperTagged'])if(!Array.isArray(n[x]))n[x]=[];n.open=n.open.filter(i=>Number.isInteger(i)&&ANIMALS[i]);n.recruited=n.recruited.filter(i=>Number.isInteger(i)&&ANIMALS[i]);n.trust=clamp(+n.trust||0);n.suspicion=clamp(+n.suspicion||0);n.energy=clamp(+n.energy||0);n.day=Math.max(1,+n.day||1);n.clock=clamp(+n.clock||0,0,n.phase==='day'?DAY:NIGHT);if(!['day','night'].includes(n.phase))n.phase='day';return n}
 saved=sanitize(saved);selected=saved?.animal??0;
 function applyQuality(){const q=preferences.quality;renderer.setPixelRatio(Math.min(devicePixelRatio,q==='high'?1.75:q==='balanced'?1.25:1));renderer.shadowMap.enabled=q!=='low';sun.shadow.mapSize.set(q==='high'?2048:1024,q==='high'?2048:1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}renderer.setSize(innerWidth,innerHeight,false);write(PREF,preferences)}
 function init(){
  try{renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,powerPreference:'high-performance'})}catch(e){$('error').style.display='grid';$('overlay').classList.remove('show');return false}
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;renderer.outputColorSpace=T.SRGBColorSpace;
- scene=new T.Scene();scene.background=sceneDay.clone();scene.fog=new T.FogExp2(fogDay.clone(),.012);camera=new T.PerspectiveCamera(58,innerWidth/innerHeight,.1,160);
+ scene=new T.Scene();scene.background=sceneDay.clone();scene.fog=new T.FogExp2(fogDay.clone(),.012);
+ const skyMat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{night:{value:0}},vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 vDir;uniform float night;
+ float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+ void main(){vec3 d=normalize(vDir);float e=max(0.,d.y);vec3 day=mix(vec3(.76,.83,.74),vec3(.27,.55,.75),pow(e,.58));vec3 dark=mix(vec3(.13,.20,.23),vec3(.025,.053,.105),pow(e,.6));vec2 uv=d.xz/(e+.28)*2.2;float cloud=n(uv*2.)*.55+n(uv*4.)*.28+n(uv*8.)*.17;cloud=smoothstep(.53,.85,cloud)*smoothstep(.02,.22,e);day=mix(day,vec3(.97,.95,.85),cloud*.72);float stars=step(.997,h(floor(d.xz*1100.)))*smoothstep(.08,.6,e);dark+=stars*.45;gl_FragColor=vec4(mix(day,dark,night),1.);}
+ `});sky=new T.Mesh(new T.SphereGeometry(100,40,24),skyMat);sky.renderOrder=-100;sky.frustumCulled=false;scene.add(sky);
+ camera=new T.PerspectiveCamera(58,innerWidth/innerHeight,.1,160);
  // A procedural studio-sky HDR-like reflection probe, no remote texture dependencies.
  const env=new T.Scene();env.background=new T.Color(0xb7c7bb);let room=new T.Mesh(new T.SphereGeometry(50,32,16),new T.MeshBasicMaterial({color:0x9ba693,side:T.BackSide}));env.add(room);
  for(let p of [[-8,9,6,0xffe1a5],[8,5,-9,0xc5e1e7],[0,-8,0,0x77836a]]){let m=new T.Mesh(new T.PlaneGeometry(10,10),new T.MeshBasicMaterial({color:p[3],side:T.DoubleSide}));m.position.set(p[0],p[1],p[2]);m.lookAt(0,0,0);env.add(m)}
@@ -43,7 +49,7 @@ function init(){
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false)}
 function setPlayer(index,pos=null){
  if(player){scene.remove(player);if(player.userData?.parts)player.traverse(o=>{if(o.isMesh&&o.geometry.type==='TubeGeometry')o.geometry.dispose()})}
- let a=ANIMALS[index];player=state?.mode==='keeper'?makePerson(true):makeAnimal(a,preferences.quality==='low'?'medium':'high');scene.add(player);player.position.set(pos?.x??a.x,0,pos?.z??a.z-1);player.rotation.y=state?.facing??Math.PI;world.npcAnimals.forEach((o,i)=>o.visible=state?.mode==='keeper'||i!==index);velocity.set(0,0);if(state){state.animal=index;state.pos={x:player.position.x,z:player.position.z}}$('animalName').textContent=state?.mode==='keeper'?'Zoo Keeper':a.name;$('abilityName').textContent=state?.mode==='keeper'?'Whistle':a.ability;abilityCooldown=0;abilityTime=0;abilityKind='';
+ let a=ANIMALS[index];player=state?.mode==='keeper'?makePerson(true):makeAnimal(a,preferences.quality==='low'?'medium':'high');scene.add(player);player.position.set(pos?.x??a.x,0,pos?.z??a.z-1);player.rotation.y=state?.facing??0;world.npcAnimals.forEach((o,i)=>o.visible=state?.mode==='keeper'||i!==index);velocity.set(0,0);if(state){state.animal=index;state.pos={x:player.position.x,z:player.position.z}}$('animalName').textContent=state?.mode==='keeper'?'Zoo Keeper':a.name;$('abilityName').textContent=state?.mode==='keeper'?'Whistle':a.ability;abilityCooldown=0;abilityTime=0;abilityKind='';
 }
 function resetWorld(){
  for(let i=0;i<world.habitats.length;i++){let h=world.habitats[i];h.open=state?.open.includes(i)||state?.mode==='sandbox'||state?.mode==='keeper';h.gate.rotation.y=h.open?-Math.PI*.48:0;world.npcAnimals[i].position.set(h.a.x+2.3,0,h.a.z-1.2);world.npcAnimals[i].visible=state?.mode==='keeper'||i!==state?.animal}
@@ -159,7 +165,7 @@ function movement(dt){
  let dx=input.x*Math.cos(angle)+input.y*Math.sin(angle),dz=-input.x*Math.sin(angle)+input.y*Math.cos(angle);
  velocity.lerp(new T.Vector2(dx*speed,dz*speed),1-Math.exp(-dt*11));let p=player.position,nx=clamp(p.x+velocity.x*dt,-LIMIT+.4,LIMIT-.4),nz=clamp(p.z+velocity.y*dt,-LIMIT+.4,LIMIT-.4);
  if(!blocked(nx,p.z,p.x,p.z))p.x=nx;else velocity.x=0;if(!blocked(p.x,nz,p.x,p.z))p.z=nz;else velocity.y=0;
- let move=velocity.length();if(move>.12){let desired=Math.atan2(velocity.x,velocity.y);if(cameraMode!==1||Math.abs(input.x)>.09||input.y<0)player.rotation.y+=mod(desired-player.rotation.y+Math.PI,Math.PI*2)-Math.PI; }
+ let move=velocity.length();if(move>.12){let desired=Math.atan2(velocity.x,velocity.y);if(cameraMode!==1||Math.abs(input.x)>.09||input.y<0)player.rotation.y+=(mod(desired-player.rotation.y+Math.PI,Math.PI*2)-Math.PI)*Math.min(1,dt*12); }
  if(state.mode==='keeper')animatePerson(player,time,move>.12);else animateAnimal(player,dt,Math.min(1,move/Math.max(1,a.speed)),abilityTime>0?1:0,sneaking);
  if(abilityTime>0&&abilityKind==='vault')p.y=Math.sin(Math.PI*clamp(abilityTime/1.7,0,1))*.7;else p.y=Math.max(0,p.y-dt*4);
  state.energy=clamp(state.energy+dt*(move<.2?4:-(sneaking?.08:.37)));sneakVisual(sneaking)
@@ -178,7 +184,7 @@ function updateSecurity(dt){
 function updateKeeper(dt){if(state.mode!=='keeper')return;for(let e of escapees){if(e.tagged)continue;if(e.freeze>0){e.freeze-=dt;continue}let o=e.o.position,p=e.path[e.index],dx=p[0]-o.x,dz=p[1]-o.z,d=Math.hypot(dx,dz);if(d<.6)e.index=(e.index+1)%e.path.length;else{let s=1.8+state.day*.18;o.x+=dx/d*s*dt;o.z+=dz/d*s*dt;e.o.rotation.y=Math.atan2(dx,dz);animateAnimal(e.o,dt,.7)}}}
 function updateWorld(dt){
  let night=state?.phase==='night',mix=night?1:0;scene.background.lerp(night?sceneNight:sceneDay,dt*2);scene.fog.color.lerp(night?fogNight:fogDay,dt*2);scene.fog.density=night?.014:.009;amb.intensity+=( (night?.76:2.1)-amb.intensity)*dt*2;sun.intensity+=((night?.10:2.65)-sun.intensity)*dt*2;nightLight.intensity+=((night?1.45:0)-nightLight.intensity)*dt*2;renderer.toneMappingExposure=night?1.12:1;scene.environmentIntensity=night?.35:.70;let candidates=[];for(let z=-38;z<=38;z+=19)for(let x=-39;x<=39;x+=19)candidates.push({x,z});candidates.sort((a,b)=>dist(a,player.position)-dist(b,player.position));lamps.forEach((l,i)=>{let p=candidates[i];l.position.set(p.x,3.08,p.z);l.intensity=night?22:0});
- if(state?.phase==='night'&&state.mode==='keeper'&&!paused&&!mini.active)updateKeeper(dt);
+ sky.material.uniforms.night.value+=(mix-sky.material.uniforms.night.value)*Math.min(1,dt*2);if(state?.phase==='night'&&state.mode==='keeper'&&!paused&&!mini.active)updateKeeper(dt);
  for(let i=0;i<world.npcAnimals.length;i++){let npc=world.npcAnimals[i];if(!npc.visible||escapees.some(e=>e.i===i&&!e.tagged))continue;let a=ANIMALS[i],t=time*.28+i*.72;if(!paused){npc.position.x=a.x+2.5+Math.sin(t)*1.3;npc.position.z=a.z-1.9+Math.cos(t)*1.1;npc.rotation.y=t+Math.PI/2;animateAnimal(npc,dt,.24)}}
  for(let h of world.habitats)h.gate.rotation.y+=((h.open?-Math.PI*.48:0)-h.gate.rotation.y)*Math.min(1,dt*8);
  for(let marker of world.markers){marker.jewel.rotation.y+=dt;marker.jewel.position.y=1.2+Math.sin(time*2)*.18}
@@ -187,10 +193,10 @@ function updateWorld(dt){
 }
 function updateCamera(dt){
  let p=player.position,a=ANIMALS[state?.animal??selected],h=state?.mode==='keeper'?1.6:Math.max(.9,a.size*1.1);
- if(cameraMode===0){let distance=mobile?9.5:8.8;cameraGoal.set(p.x+3.2,p.y+6.2+h*.2,p.z+distance);lookGoal.set(p.x,p.y+h*.65,p.z-.9)}
+ if(cameraMode===0){let distance=(mobile?6.5:6.0)+h*.95;cameraGoal.set(p.x+2.1,p.y+3.7+h*.75,p.z+distance);lookGoal.set(p.x,p.y+h*.70,p.z-.7)}
  if(cameraMode===1){let d=new T.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));cameraGoal.set(p.x-d.x*2.2,p.y+h+1.3,p.z-d.z*2.2);lookGoal.set(p.x+d.x*5,p.y+h*.75,p.z+d.z*5)}
  if(cameraMode===2){cameraGoal.set(p.x,p.y+25,p.z+.1);lookGoal.set(p.x,p.y,p.z)}
- let k=1-Math.exp(-dt*7);camera.position.lerp(cameraGoal,k);look.lerp(lookGoal,k);camera.lookAt(look);
+ let k=1-Math.exp(-dt*7);camera.position.lerp(cameraGoal,k);look.lerp(lookGoal,k);camera.lookAt(look);sky.position.copy(camera.position);
  sun.position.set(p.x-24,36,p.z+19);sun.target.position.set(p.x,0,p.z);
 }
 function cameraCycle(){cameraMode=(cameraMode+1)%3;preferences.camera=cameraMode;write(PREF,preferences);toast(['Trailing camera','Over-shoulder camera','Tactical camera'][cameraMode]);}
@@ -213,9 +219,9 @@ for(let evt of ['pointerup','pointercancel','lostpointercapture'])canvas.addEven
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('.dialog'))e.preventDefault()});document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(mini.active){if(k==='escape'){mini.finish(false,true);e.preventDefault();return}if(!e.repeat&&mini.keyDown(k))e.preventDefault();else if([' ','arrowleft','arrowright','arrowup','arrowdown'].includes(k))e.preventDefault();return}if([' ','tab','arrowup','arrowdown','arrowleft','arrowright'].includes(k)&&!paused)e.preventDefault();if(e.repeat)return;if(k==='escape'){if(!state)return;if(paused&&menuView!=='result')resumePlay();else if(!paused)showMenu();return}if(paused)return;keys.add(k);if(k==='e')interact();if(k===' ')ability();if(k==='c')cameraCycle();if(k==='tab')showSwitch()});
 document.addEventListener('keyup',e=>{let k=e.key.toLowerCase();keys.delete(k);mini.keyUp(k)});window.addEventListener('blur',()=>{keys.clear();clearJoy();sneak=false;save()});document.addEventListener('visibilitychange',()=>{if(document.hidden){save();keys.clear();clearJoy();if(state&&!paused&&!mini.active)showMenu()}});
 $('camera').onclick=cameraCycle;$('menu').onclick=()=>state?showMenu():showStart();$('interact').onclick=interact;$('ability').onclick=ability;$('sneak').onclick=()=>{sneak=!sneak;sneakVisual(sneak)};
-function tick(now){let dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;pollPad();if(state&&!paused&&!mini.active&&!state.finished){state.clock+=dt;abilityCooldown=Math.max(0,abilityCooldown-dt);abilityTime=Math.max(0,abilityTime-dt);movement(dt);updateSecurity(dt);if(!paused&&state.mode!=='sandbox'&&state.clock>=(state.phase==='day'?DAY:NIGHT)){if(state.phase==='day')phase('night');else endNight(false,state.mode==='keeper'?'Your shift ended.':'Dawn arrived before the escape.')}if(!paused){saveTimer+=dt;if(saveTimer>5){saveTimer=0;save()}}}
+function tick(now){let realDt=Math.min(.3,(now-last)/1000),dt=Math.min(.075,realDt);last=now;time+=dt;pollPad();if(state&&!paused&&!mini.active&&!state.finished){state.clock+=realDt;abilityCooldown=Math.max(0,abilityCooldown-dt);abilityTime=Math.max(0,abilityTime-dt);movement(dt);updateSecurity(dt);if(!paused&&state.mode!=='sandbox'&&state.clock>=(state.phase==='day'?DAY:NIGHT)){if(state.phase==='day')phase('night');else endNight(false,state.mode==='keeper'?'Your shift ended.':'Dawn arrived before the escape.')}if(!paused){saveTimer+=dt;if(saveTimer>5){saveTimer=0;save()}}}
  updateWorld(dt);updateCamera(dt);if(++frame%5===0){hud();drawMap()}renderer.render(scene,camera);
  // Responsive pixel-density reduction on sustained slow hardware (never lowers model detail).
- if(!paused){perfTime+=dt;perfFrames++;if(perfTime>3){let fps=perfFrames/perfTime;if(fps<30&&renderer.getPixelRatio()>1)renderer.setPixelRatio(Math.max(1,renderer.getPixelRatio()-.2));perfTime=perfFrames=0}}
+ if(!paused){perfTime+=realDt;perfFrames++;if(perfTime>3){let fps=perfFrames/perfTime;if(fps<30&&renderer.getPixelRatio()>1)renderer.setPixelRatio(Math.max(1,renderer.getPixelRatio()-.2));perfTime=perfFrames=0}}
  requestAnimationFrame(tick)}
 if(init()){showStart();drawMap();requestAnimationFrame(tick)}
